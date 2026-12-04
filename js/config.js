@@ -1,11 +1,12 @@
 /**
  * Supabase 前端連線設定（可安心放在 GitHub 公開 Repo）
  * 注意：
- * 1. 這裡只能放 Project URL 與 anon / publishable key，絕對不要放 service_role key。
- * 2. 尚未填入前，網站會自動以「本機離線預覽模式 (localStorage)」運作，仍可完整測試畫記與作答。
+ * 1. 這裡僅放置 Project URL 與 Publishable (anon) key，所有資料讀寫均由 PostgreSQL RLS 嚴格保護。
+ * 2. 若使用者登入時輸入不含 "@" 的簡短代號（例如 "chen-yu"），系統會自動補上 DEFAULT_EMAIL_DOMAIN。
  */
 window.CHEM_CONFIG = {
-  SUPABASE_URL: "",      // 例如 "https://abcdefghijklm.supabase.co"
-  SUPABASE_ANON_KEY: "", // 例如 "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+  SUPABASE_URL: "https://zvlwuyymdxxnnklnxzsj.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_0yXqFIXFlwo0vRwZCB6DlA_xfZCLWed",
+  DEFAULT_EMAIL_DOMAIN: "tutor.com",
   APP_TITLE: "選修化學 I｜平板互動筆記與精選題庫"
 };
