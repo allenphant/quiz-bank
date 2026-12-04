@@ -492,7 +492,11 @@
 
     qs("loginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const email = qs("loginEmail").value.trim();
+      let email = qs("loginEmail").value.trim().toLowerCase();
+      const domain = (window.CHEM_CONFIG && window.CHEM_CONFIG.DEFAULT_EMAIL_DOMAIN) || "";
+      if (email && !email.includes("@") && domain) {
+        email = `${email}@${domain}`;
+      }
       const password = qs("loginPassword").value;
       els.modalMsg.className = "form-msg info";
       els.modalMsg.textContent = "驗證中...";
