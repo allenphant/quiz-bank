@@ -1,0 +1,9 @@
+{
+  "name": "選修化學 I｜平板互動筆記題庫",
+  "short_name": "化學平板筆記",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f4c5c",
+  "lang": "zh-Hant"
+}

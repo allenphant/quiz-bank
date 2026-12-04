@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="化學平板筆記">
+  <meta name="theme-color" content="#0f4c5c">
+  <title>選修化學 I｜平板互動筆記與精選題庫</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f4c5c'/%3E%3Cpath d='M13 6v6l-5 10a2 2 0 0 0 1.8 3h12.4A2 2 0 0 0 24 22l-5-10V6m-7 0h8' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <!-- Sticky Top Navigation -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 2v7.31"></path><path d="M14 9.3V1.99"></path><path d="M8.5 2h7"></path>
+            <path d="M14 9.3a6.5 6.5 0 1 1-4 0"></path><path d="M5.52 16h12.96"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">選修化學 I・平板互動題庫</div>
+          <div class="brand-sub" id="brandSub">108 課綱｜物質與能量</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="chapter-switcher" id="chapterSwitcher" role="tablist" aria-label="章節切換"></div>
+        <div class="status-pill" id="statusPill">
+          <span class="status-dot"></span>
+          <span id="statusText">初始化中...</span>
+        </div>
+        <button type="button" class="btn" id="authBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+          <span id="authBtnText">雲端登入</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Teacher Review Bar (visible only when logged in as teacher) -->
+  <div class="teacher-bar hidden" id="teacherBar">
+    <div class="teacher-bar-inner">
+      <div><strong>老師檢視模式：</strong>可切換查看任一學生的選項作答、向量手寫筆跡，並於每題下方填寫課後批註。</div>
+      <div class="teacher-controls">
+        <label for="studentSelect">檢視對象：</label>
+        <select id="studentSelect" class="teacher-select"></select>
+        <button type="button" class="btn" id="refreshStudentBtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+            <path d="M3 3v5h5"></path>
+          </svg>
+          <span>重新整理紀錄</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Category Sub-Navigation -->
+  <nav class="subnav" aria-label="題型分類">
+    <div class="subnav-inner">
+      <div class="cat-tabs" id="catTabs"></div>
+      <div class="cat-summary-banner" id="catSummary"></div>
+    </div>
+  </nav>
+
+  <!-- Questions Stream -->
+  <main class="main-wrap" id="questionsList"></main>
+
+  <!-- Floating Apple-Pencil Style Dock -->
+  <div class="pencil-dock" role="toolbar" aria-label="手寫畫記工具列">
+    <span class="dock-target-badge" id="dockTargetBadge">目前畫布：第 1 題</span>
+    <div class="dock-sep"></div>
+
+    <!-- Primary Drawing & Editing Row (Pen / Highlighter / Eraser / Undo / Expand / Clear) -->
+    <div class="dock-group">
+      <button type="button" class="dock-btn active" data-tool="pen" title="鋼筆">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path>
+        </svg>
+        <span class="dock-text">鋼筆</span>
+      </button>
+
+      <button type="button" class="dock-btn" data-tool="highlighter" title="螢光筆">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m9 11-6 6v3h9l3-3"></path>
+          <path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"></path>
+        </svg>
+        <span class="dock-text">螢光筆</span>
+      </button>
+
+      <button type="button" class="dock-btn" data-tool="eraser" title="筆劃橡皮擦">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"></path>
+          <path d="M22 21H7"></path><path d="m5 11 9 9"></path>
+        </svg>
+        <span class="dock-text">橡皮擦</span>
+      </button>
+
+      <button type="button" class="dock-btn" id="dockUndo" title="復原上一步（含加大空白）">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 14 4 9l5-5"></path>
+          <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"></path>
+        </svg>
+        <span class="dock-text">復原</span>
+      </button>
+
+      <button type="button" class="dock-btn" id="dockExpand" title="加大本題空白計算區（可復原）">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 5v14"></path><path d="M5 12h14"></path>
+        </svg>
+        <span class="dock-text">加大空白</span>
+      </button>
+
+      <button type="button" class="dock-btn danger" id="dockClear" title="清除本題筆跡">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path>
+          <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
+        </svg>
+        <span class="dock-text">清除筆跡</span>
+      </button>
+    </div>
+
+    <div class="dock-sep"></div>
+
+    <!-- Ink Colors -->
+    <div class="dock-group" aria-label="筆色">
+      <button type="button" class="color-dot active" data-color="#1e293b" style="background:#1e293b;" title="墨黑"></button>
+      <button type="button" class="color-dot" data-color="#2563eb" style="background:#2563eb;" title="藍筆"></button>
+      <button type="button" class="color-dot" data-color="#dc2626" style="background:#dc2626;" title="紅筆"></button>
+      <button type="button" class="color-dot" data-color="#0d9488" style="background:#0d9488;" title="綠筆"></button>
+    </div>
+
+    <div class="dock-sep"></div>
+
+    <!-- Stroke Widths -->
+    <div class="dock-group" aria-label="筆觸粗細">
+      <button type="button" class="width-btn" data-width="1.6" title="細"><span style="width:5px;height:5px;"></span></button>
+      <button type="button" class="width-btn active" data-width="2.4" title="中"><span style="width:8px;height:8px;"></span></button>
+      <button type="button" class="width-btn" data-width="4.0" title="粗"><span style="width:12px;height:12px;"></span></button>
+    </div>
+
+    <div class="dock-sep"></div>
+
+    <!-- Apple Pencil vs Finger Mode Toggle -->
+    <div class="dock-group">
+      <button type="button" class="dock-btn" id="dockFinger" title="預設僅 Apple Pencil 可畫記，手指專用於捲動與點擊選項">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"></path>
+          <path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"></path>
+          <path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"></path>
+          <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.8-5.9-2.4L3.1 16a2 2 0 0 1 2.8-2.8L8 15"></path>
+        </svg>
+        <span class="dock-text">僅筆繪</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Login / Supabase Account Modal -->
+  <div class="modal-backdrop" id="loginModal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="loginTitle">雲端帳號登入（Supabase）</h2>
+        <button type="button" class="icon-close" id="closeModalBtn" aria-label="關閉">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18"></path><path d="m6 6 12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <p style="margin:0 0 12px; font-size:13px; color:#475569;">
+        登入後所有選項作答、四步自我核對與 Apple Pencil 向量筆跡皆會自動加密同步至個人雲端紀錄。
+      </p>
+      <div class="form-msg" id="modalMsg"></div>
+      <form id="loginForm">
+        <div class="form-field">
+          <label for="loginEmail">電子郵件</label>
+          <input type="email" id="loginEmail" required autocomplete="username" placeholder="student@example.com">
+        </div>
+        <div class="form-field">
+          <label for="loginPassword">密碼</label>
+          <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="請輸入密碼">
+        </div>
+        <button type="submit" class="btn primary" style="width:100%; justify-content:center; padding:9px 14px;">
+          登入並同步紀錄
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./js/config.js"></script>
+  <script src="./js/data/ch2_gas.js"></script>
+  <script src="./js/data/ch3_solution.js"></script>
+  <script src="./js/canvas.js"></script>
+  <script src="./js/supabase_sync.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
