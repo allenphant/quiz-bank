@@ -1,5 +1,5 @@
 -- ============================================================================
--- 選修化學 I 平板互動家教系統 — Supabase PostgreSQL Schema & RLS Policies
+-- 選修化學 I 平板互動練習題庫 — Supabase PostgreSQL Schema & RLS Policies
 -- 使用方式：複製整份內容貼到 Supabase Dashboard -> SQL Editor -> Run
 -- ============================================================================
 
