@@ -4,21 +4,42 @@ window.CHEM_CHAPTERS.push({
   "code": "第 3 章",
   "title": "液態與溶液",
   "subtitle": "選修化學 I（物質與能量・3-1～3-3）",
+  "description": "涵蓋加熱曲線、純物質蒸氣壓、完全汽化折點與相對濕度、非揮發／雙揮發拉午耳定律、密閉鐘罩水轉移、正負偏差與亨利定律。",
   "checks": [
     "座標／邊界",
     "液相 X／氣相 Y",
     "總量與單位",
     "問法與因果"
   ],
-  "categories": [
+  "overview": [
     {
-      "id": 1,
-      "title": "題型 1｜加熱曲線、相變潛熱與純物質蒸氣壓判讀",
-      "short": "加熱曲線與純物質蒸氣壓",
-      "summary": "① 加熱曲線斜段由 Q = msΔT 判比熱（<b>斜率愈陡、比熱愈小</b>），水平段長度正比於熔化熱或汽化熱。② 純物質蒸氣壓因果鏈：<b>同溫蒸氣壓愈大 ⇔ 分子引力愈小 ⇔ 莫耳汽化熱愈小 ⇔ 正常沸點愈低</b>；正常沸點時所有物質蒸氣壓皆為 760 mmHg。",
+      "title": "分子間作用力與飽和蒸氣壓",
+      "body": "液態分子間作用力愈強，分子愈難掙脫液面進入氣相，因此同溫下飽和蒸氣壓愈小、莫耳汽化熱愈大、正常沸點愈高。"
+    },
+    {
+      "title": "為什麼正常沸點定義在 760 mmHg",
+      "body": "沸騰是液體內部形成氣泡並往上冒的現象，氣泡內飽和蒸氣壓必須撐得住外界壓力（P飽和 = P外界）才不會被壓扁；「正常沸點」即外界為標準 1 atm (760 mmHg) 時的沸騰溫度。"
+    },
+    {
+      "title": "拉午耳定律與液相 X／氣相 Y",
+      "body": "非揮發溶質 P = P°X溶劑、ΔP = P°X溶質；鐘罩平衡時最終水量正比於溶質總莫耳數 n。雙揮發理想溶液須嚴格區分液相 X 與氣相 Y（Y = P/P總），氣相平均分子量必用 Y 加權。"
+    },
+    {
+      "title": "非理想偏差因果鏈與亨利定律",
+      "body": "異種引力變弱 ⇒ 易揮發（正偏差上凸、吸熱 ΔH > 0、膨脹 ΔV > 0）；異種引力變強 ⇒ 難揮發（負偏差下凹、放熱 ΔH < 0、縮小 ΔV < 0）。亨利定律 S = kH·P分壓 必代該氣體分壓。"
+    }
+  ],
+  "rows": [
+    {
+      "rowId": "r1",
+      "catId": 1,
+      "catShort": "加熱曲線與蒸氣壓",
+      "title": "加熱曲線：熔點、沸點、比熱與相變潛熱",
+      "summary": "由 Q = msΔT 得比熱與斜率成反比（斜率愈陡、比熱愈小）；水平段長度正比於熔化熱或汽化熱。",
       "questions": [
         {
           "no": 1,
+          "variantLabel": "經典母題",
           "label": "經典母題 1-1",
           "type": "非選計算題",
           "svg": "<svg width=\"208\" height=\"142\" viewBox=\"0 0 265 180\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Noto Sans CJK TC, sans-serif\">\n      <g stroke=\"#e2e8f0\" stroke-width=\"1\">\n        <line x1=\"42\" y1=\"114\" x2=\"232\" y2=\"114\"/><line x1=\"42\" y1=\"84\" x2=\"232\" y2=\"84\"/>\n        <line x1=\"42\" y1=\"54\" x2=\"232\" y2=\"54\"/><line x1=\"42\" y1=\"24\" x2=\"232\" y2=\"24\"/>\n        <line x1=\"76\" y1=\"22\" x2=\"76\" y2=\"144\"/><line x1=\"110\" y1=\"22\" x2=\"110\" y2=\"144\"/>\n        <line x1=\"144\" y1=\"22\" x2=\"144\" y2=\"144\"/><line x1=\"178\" y1=\"22\" x2=\"178\" y2=\"144\"/>\n        <line x1=\"212\" y1=\"22\" x2=\"212\" y2=\"144\"/>\n      </g>\n      <line x1=\"42\" y1=\"144\" x2=\"246\" y2=\"144\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <line x1=\"42\" y1=\"144\" x2=\"42\" y2=\"12\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <polygon points=\"246,144 239,140 239,148\" fill=\"#0f172a\"/>\n      <polygon points=\"42,12 38,19 46,19\" fill=\"#0f172a\"/>\n      <text x=\"196\" y=\"174\" font-size=\"11\" font-weight=\"700\" fill=\"#0f172a\">時間 (秒)</text>\n      <text x=\"20\" y=\"16\" font-size=\"10.5\" font-weight=\"700\" fill=\"#0f172a\">溫度</text>\n      <text x=\"18\" y=\"29\" font-size=\"10\" fill=\"#475569\">(°C)</text>\n      <g font-size=\"10.5\" fill=\"#475569\" text-anchor=\"middle\">\n        <text x=\"42\" y=\"159\">0</text><text x=\"76\" y=\"159\">200</text><text x=\"110\" y=\"159\">400</text>\n        <text x=\"144\" y=\"159\">600</text><text x=\"178\" y=\"159\">800</text><text x=\"212\" y=\"159\">1000</text>\n      </g>\n      <g font-size=\"10.5\" fill=\"#475569\" text-anchor=\"end\">\n        <text x=\"36\" y=\"118\">20</text><text x=\"36\" y=\"88\">40</text><text x=\"36\" y=\"58\">60</text>\n      </g>\n      <!-- scale: x = 42 + t*0.17, y = 144 - T*1.5 -->\n      <!-- 甲: (0,0)->(200,60)->(500,60)->(640,72) -->\n      <polyline points=\"42,144 76,54 127,54 152,36\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2.3\"/>\n      <line x1=\"127\" y1=\"54\" x2=\"127\" y2=\"144\" stroke=\"#2563eb\" stroke-dasharray=\"3,2\" stroke-width=\"1\"/>\n      <!-- 乙: (0,0)->(300,40)->(700,40)->(850,56) -->\n      <polyline points=\"42,144 93,84 161,84 186,60\" fill=\"none\" stroke=\"#dc2626\" stroke-width=\"2.3\"/>\n      <line x1=\"93\" y1=\"84\" x2=\"93\" y2=\"144\" stroke=\"#dc2626\" stroke-dasharray=\"3,2\" stroke-width=\"1\"/>\n      <line x1=\"161\" y1=\"84\" x2=\"161\" y2=\"144\" stroke=\"#dc2626\" stroke-dasharray=\"3,2\" stroke-width=\"1\"/>\n      <!-- 丙: (0,0)->(400,30)->(900,30)->(1040,44) -->\n      <polyline points=\"42,144 110,99 195,99 220,76\" fill=\"none\" stroke=\"#0d9488\" stroke-width=\"2.3\"/>\n      <line x1=\"195\" y1=\"99\" x2=\"195\" y2=\"144\" stroke=\"#0d9488\" stroke-dasharray=\"3,2\" stroke-width=\"1\"/>\n      <text x=\"156\" y=\"37\" font-size=\"12\" font-weight=\"700\" fill=\"#2563eb\">甲</text>\n      <text x=\"190\" y=\"61\" font-size=\"12\" font-weight=\"700\" fill=\"#dc2626\">乙</text>\n      <text x=\"224\" y=\"77\" font-size=\"12\" font-weight=\"700\" fill=\"#0d9488\">丙</text>\n      <text x=\"36\" y=\"103\" font-size=\"10\" font-weight=\"700\" fill=\"#0d9488\" text-anchor=\"end\">30</text>\n    </svg>",
@@ -31,7 +52,31 @@ window.CHEM_CHAPTERS.push({
           "sol": "(1) 由水平線高度讀出熔點：甲 (60°C) > 乙 (40°C) > 丙 (30°C) → <b>甲 > 乙 > 丙</b>。<br>(2) 同質量下，每克熔化熱正比於水平段時間：甲(500−200) : 乙(700−300) : 丙(900−400) = 300 : 400 : 500 = <b>3 : 4 : 5</b>。<br>(3) s ∝ <span class=\"frac\"><span class=\"num\">t</span><span class=\"den\">ΔT</span></span>：甲 : 乙 : 丙 = <span class=\"frac\"><span class=\"num\">200</span><span class=\"den\">60</span></span> : <span class=\"frac\"><span class=\"num\">300</span><span class=\"den\">40</span></span> : <span class=\"frac\"><span class=\"num\">400</span><span class=\"den\">30</span></span> = <span class=\"frac\"><span class=\"num\">10</span><span class=\"den\">3</span></span> : <span class=\"frac\"><span class=\"num\">15</span><span class=\"den\">2</span></span> : <span class=\"frac\"><span class=\"num\">40</span><span class=\"den\">3</span></span> = 20 : 45 : 80 = <b>4 : 9 : 16</b>。<br>(4) 丙於 400～900 s 熔化（共 500 s），600 s 時已熔 200 s（液）、未熔 300 s（固）→ 固 : 液 = 300 : 200 = <b>3 : 2</b>。"
         },
         {
+          "no": 3,
+          "variantLabel": "類題 1",
+          "label": "延伸類題 1-A",
+          "type": "非選計算題",
+          "svg": "<svg width=\"204\" height=\"142\" viewBox=\"0 0 262 182\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Noto Sans CJK TC, sans-serif\">\n      <g stroke=\"#e2e8f0\" stroke-width=\"1\">\n        <line x1=\"54\" y1=\"120\" x2=\"238\" y2=\"120\"/><line x1=\"54\" y1=\"92\" x2=\"238\" y2=\"92\"/>\n        <line x1=\"54\" y1=\"64\" x2=\"238\" y2=\"64\"/><line x1=\"54\" y1=\"36\" x2=\"238\" y2=\"36\"/>\n        <line x1=\"86\" y1=\"26\" x2=\"86\" y2=\"148\"/><line x1=\"118\" y1=\"26\" x2=\"118\" y2=\"148\"/>\n        <line x1=\"150\" y1=\"26\" x2=\"150\" y2=\"148\"/><line x1=\"182\" y1=\"26\" x2=\"182\" y2=\"148\"/>\n        <line x1=\"214\" y1=\"26\" x2=\"214\" y2=\"148\"/>\n      </g>\n      <line x1=\"54\" y1=\"148\" x2=\"250\" y2=\"148\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <line x1=\"54\" y1=\"148\" x2=\"54\" y2=\"18\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <polygon points=\"250,148 243,144 243,152\" fill=\"#0f172a\"/>\n      <polygon points=\"54,18 50,25 58,25\" fill=\"#0f172a\"/>\n      <text x=\"194\" y=\"177\" font-size=\"11\" font-weight=\"700\" fill=\"#0f172a\">時間 (分)</text>\n      <text x=\"54\" y=\"12\" font-size=\"10.5\" font-weight=\"700\" fill=\"#0f172a\" text-anchor=\"middle\">溫度 (°C)</text>\n      <g font-size=\"10.5\" fill=\"#475569\" text-anchor=\"middle\">\n        <text x=\"54\" y=\"163\">0</text><text x=\"86\" y=\"163\">2</text><text x=\"118\" y=\"163\">4</text>\n        <text x=\"150\" y=\"163\">6</text><text x=\"182\" y=\"163\">8</text><text x=\"214\" y=\"163\">10</text>\n      </g>\n      <g font-size=\"10.5\" fill=\"#475569\" text-anchor=\"end\">\n        <text x=\"48\" y=\"124\">20</text><text x=\"48\" y=\"96\">40</text>\n        <text x=\"48\" y=\"68\">60</text><text x=\"48\" y=\"40\">80</text>\n      </g>\n      <!-- (0,0)->(2,20)->(4,20)->(6,60)->(10,60)->(11.5,82) -->\n      <polyline points=\"54,148 86,120 118,120 150,64 214,64 236,32\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2.6\"/>\n      <circle cx=\"86\" cy=\"120\" r=\"3\" fill=\"#2563eb\"/><circle cx=\"118\" cy=\"120\" r=\"3\" fill=\"#2563eb\"/>\n      <circle cx=\"150\" cy=\"64\" r=\"3\" fill=\"#dc2626\"/><circle cx=\"214\" cy=\"64\" r=\"3\" fill=\"#dc2626\"/>\n    </svg>",
+          "stem": "將 100 g 的某固體純物質 X 在定壓下由 0°C 起以均勻熱源加熱，每分鐘供熱 500 cal，其溫度與時間關係如右圖所示（0→2 分升至 20°C；2→4 分水平；4→6 分升至 60°C；6→10 分水平）。試求：<br>(1) 物質 X 在該壓力下的沸點為多少 °C？<br>(2) 該液體的比熱為多少 cal/(g·°C)？<br>(3) 在沸點時，100 g 液態 X 完全汽化至少需吸熱多少 cal？（每克汽化熱為多少 cal/g？）",
+          "given": "",
+          "options": [],
+          "ans": "(1) 60°C　(2) 0.25 cal/(g·°C)　(3) 2000 cal（20 cal/g）",
+          "answerKeys": [],
+          "note": "區分兩段水平線：第一段（20°C）為熔點、第二段（60°C）為沸點；中間斜段（4→6 分）才是純液體升溫。",
+          "sol": "(1) 第二段水平線對應汽化沸騰過程，故沸點為 <b>60°C</b>。<br>(2) 純液體升溫為 4→6 分（2 min），吸熱 Q = 2 × 500 = 1000 cal，ΔT = 60 − 20 = 40°C → s<sub>液</sub> = <span class=\"frac\"><span class=\"num\">1000</span><span class=\"den\">100 × 40</span></span> = <b>0.25 cal/(g·°C)</b>。<br>(3) 汽化段為 6→10 分（4 min），總吸熱 = 4 × 500 = <b>2000 cal</b>；每克汽化熱 = 2000 ÷ 100 = <b>20 cal/g</b>。"
+        }
+      ]
+    },
+    {
+      "rowId": "r2",
+      "catId": 1,
+      "catShort": "加熱曲線與蒸氣壓",
+      "title": "純物質蒸氣壓曲線、正常沸點與降壓先沸騰",
+      "summary": "同溫蒸氣壓愈大 ⇔ 分子引力愈小 ⇔ 汽化熱愈小 ⇔ 正常沸點愈低；正常沸點時所有純物質蒸氣壓皆為 760 mmHg。",
+      "questions": [
+        {
           "no": 2,
+          "variantLabel": "經典母題",
           "label": "經典母題 1-2",
           "type": "多選題",
           "svg": "<svg width=\"204\" height=\"148\" viewBox=\"0 0 255 185\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Noto Sans CJK TC, sans-serif\">\n      <g stroke=\"#e2e8f0\" stroke-width=\"1\">\n        <line x1=\"56\" y1=\"122\" x2=\"232\" y2=\"122\"/><line x1=\"56\" y1=\"94\" x2=\"232\" y2=\"94\"/>\n        <line x1=\"56\" y1=\"66\" x2=\"232\" y2=\"66\"/>\n        <line x1=\"98\" y1=\"28\" x2=\"98\" y2=\"150\"/><line x1=\"140\" y1=\"28\" x2=\"140\" y2=\"150\"/>\n        <line x1=\"182\" y1=\"28\" x2=\"182\" y2=\"150\"/><line x1=\"224\" y1=\"28\" x2=\"224\" y2=\"150\"/>\n      </g>\n      <line x1=\"56\" y1=\"44\" x2=\"232\" y2=\"44\" stroke=\"#dc2626\" stroke-dasharray=\"4,3\" stroke-width=\"1.3\"/>\n      <line x1=\"56\" y1=\"150\" x2=\"244\" y2=\"150\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <line x1=\"56\" y1=\"150\" x2=\"56\" y2=\"14\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <polygon points=\"244,150 237,146 237,154\" fill=\"#0f172a\"/>\n      <polygon points=\"56,14 52,21 60,21\" fill=\"#0f172a\"/>\n      <text x=\"190\" y=\"178\" font-size=\"11\" font-weight=\"700\" fill=\"#0f172a\">溫度 (°C)</text>\n      <text x=\"12\" y=\"20\" font-size=\"10.5\" font-weight=\"700\" fill=\"#0f172a\">蒸氣壓</text>\n      <text x=\"6\" y=\"34\" font-size=\"10\" fill=\"#475569\">(mmHg)</text>\n      <g font-size=\"10.5\" fill=\"#475569\" text-anchor=\"middle\">\n        <text x=\"56\" y=\"165\">0</text><text x=\"98\" y=\"165\">30</text><text x=\"140\" y=\"165\">60</text>\n        <text x=\"182\" y=\"165\">90</text><text x=\"224\" y=\"165\">120</text>\n      </g>\n      <g font-size=\"10.5\" fill=\"#475569\" text-anchor=\"end\">\n        <text x=\"50\" y=\"126\">200</text><text x=\"50\" y=\"98\">400</text><text x=\"50\" y=\"70\">600</text>\n      </g>\n      <text x=\"50\" y=\"48\" font-size=\"10.5\" font-weight=\"700\" fill=\"#dc2626\" text-anchor=\"end\">760</text>\n      <!-- 甲: hits 760 at ~35°C (x=105) -->\n      <path d=\"M 56,118 Q 88,104 105,44\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2.4\"/>\n      <!-- 乙: hits 760 at ~78°C (x=165) -->\n      <path d=\"M 56,136 Q 124,126 165,44\" fill=\"none\" stroke=\"#0d9488\" stroke-width=\"2.4\"/>\n      <!-- 丙: hits 760 at 100°C (x=196) -->\n      <path d=\"M 56,144 Q 148,138 196,44\" fill=\"none\" stroke=\"#d97706\" stroke-width=\"2.4\"/>\n      <text x=\"102\" y=\"34\" font-size=\"12\" font-weight=\"700\" fill=\"#2563eb\">甲</text>\n      <text x=\"163\" y=\"34\" font-size=\"12\" font-weight=\"700\" fill=\"#0d9488\">乙</text>\n      <text x=\"197\" y=\"34\" font-size=\"12\" font-weight=\"700\" fill=\"#d97706\">丙</text>\n    </svg>",
@@ -53,20 +98,8 @@ window.CHEM_CHAPTERS.push({
           "sol": "• (A) 對：同溫垂直線由高到低為 <b>甲 > 乙 > 丙</b>。<br>• (B)(C)(D) 皆錯：蒸氣壓愈小代表分子引力愈強、愈難揮發，故正常沸點、粒子作用力與莫耳汽化熱均為 <b>丙 > 乙 > 甲</b>。<br>• (E) 對：正常沸點即飽和蒸氣壓達 <b>760 mmHg</b> 時的溫度，故三者相等。選 <b>(A)(E)</b>。"
         },
         {
-          "no": 3,
-          "label": "延伸類題 1-A",
-          "type": "非選計算題",
-          "svg": "<svg width=\"204\" height=\"142\" viewBox=\"0 0 262 182\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Noto Sans CJK TC, sans-serif\">\n      <g stroke=\"#e2e8f0\" stroke-width=\"1\">\n        <line x1=\"54\" y1=\"120\" x2=\"238\" y2=\"120\"/><line x1=\"54\" y1=\"92\" x2=\"238\" y2=\"92\"/>\n        <line x1=\"54\" y1=\"64\" x2=\"238\" y2=\"64\"/><line x1=\"54\" y1=\"36\" x2=\"238\" y2=\"36\"/>\n        <line x1=\"86\" y1=\"26\" x2=\"86\" y2=\"148\"/><line x1=\"118\" y1=\"26\" x2=\"118\" y2=\"148\"/>\n        <line x1=\"150\" y1=\"26\" x2=\"150\" y2=\"148\"/><line x1=\"182\" y1=\"26\" x2=\"182\" y2=\"148\"/>\n        <line x1=\"214\" y1=\"26\" x2=\"214\" y2=\"148\"/>\n      </g>\n      <line x1=\"54\" y1=\"148\" x2=\"250\" y2=\"148\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <line x1=\"54\" y1=\"148\" x2=\"54\" y2=\"18\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <polygon points=\"250,148 243,144 243,152\" fill=\"#0f172a\"/>\n      <polygon points=\"54,18 50,25 58,25\" fill=\"#0f172a\"/>\n      <text x=\"194\" y=\"177\" font-size=\"11\" font-weight=\"700\" fill=\"#0f172a\">時間 (分)</text>\n      <text x=\"54\" y=\"12\" font-size=\"10.5\" font-weight=\"700\" fill=\"#0f172a\" text-anchor=\"middle\">溫度 (°C)</text>\n      <g font-size=\"10.5\" fill=\"#475569\" text-anchor=\"middle\">\n        <text x=\"54\" y=\"163\">0</text><text x=\"86\" y=\"163\">2</text><text x=\"118\" y=\"163\">4</text>\n        <text x=\"150\" y=\"163\">6</text><text x=\"182\" y=\"163\">8</text><text x=\"214\" y=\"163\">10</text>\n      </g>\n      <g font-size=\"10.5\" fill=\"#475569\" text-anchor=\"end\">\n        <text x=\"48\" y=\"124\">20</text><text x=\"48\" y=\"96\">40</text>\n        <text x=\"48\" y=\"68\">60</text><text x=\"48\" y=\"40\">80</text>\n      </g>\n      <!-- (0,0)->(2,20)->(4,20)->(6,60)->(10,60)->(11.5,82) -->\n      <polyline points=\"54,148 86,120 118,120 150,64 214,64 236,32\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2.6\"/>\n      <circle cx=\"86\" cy=\"120\" r=\"3\" fill=\"#2563eb\"/><circle cx=\"118\" cy=\"120\" r=\"3\" fill=\"#2563eb\"/>\n      <circle cx=\"150\" cy=\"64\" r=\"3\" fill=\"#dc2626\"/><circle cx=\"214\" cy=\"64\" r=\"3\" fill=\"#dc2626\"/>\n    </svg>",
-          "stem": "將 100 g 的某固體純物質 X 在定壓下由 0°C 起以均勻熱源加熱，每分鐘供熱 500 cal，其溫度與時間關係如右圖所示（0→2 分升至 20°C；2→4 分水平；4→6 分升至 60°C；6→10 分水平）。試求：<br>(1) 物質 X 在該壓力下的沸點為多少 °C？<br>(2) 該液體的比熱為多少 cal/(g·°C)？<br>(3) 在沸點時，100 g 液態 X 完全汽化至少需吸熱多少 cal？（每克汽化熱為多少 cal/g？）",
-          "given": "",
-          "options": [],
-          "ans": "(1) 60°C　(2) 0.25 cal/(g·°C)　(3) 2000 cal（20 cal/g）",
-          "answerKeys": [],
-          "note": "區分兩段水平線：第一段（20°C）為熔點、第二段（60°C）為沸點；中間斜段（4→6 分）才是純液體升溫。",
-          "sol": "(1) 第二段水平線對應汽化沸騰過程，故沸點為 <b>60°C</b>。<br>(2) 純液體升溫為 4→6 分（2 min），吸熱 Q = 2 × 500 = 1000 cal，ΔT = 60 − 20 = 40°C → s<sub>液</sub> = <span class=\"frac\"><span class=\"num\">1000</span><span class=\"den\">100 × 40</span></span> = <b>0.25 cal/(g·°C)</b>。<br>(3) 汽化段為 6→10 分（4 min），總吸熱 = 4 × 500 = <b>2000 cal</b>；每克汽化熱 = 2000 ÷ 100 = <b>20 cal/g</b>。"
-        },
-        {
           "no": 4,
+          "variantLabel": "類題 1",
           "label": "延伸類題 1-B",
           "type": "單選題",
           "svg": "",
@@ -89,13 +122,15 @@ window.CHEM_CHAPTERS.push({
       ]
     },
     {
-      "id": 2,
-      "title": "題型 2｜飽和蒸氣壓邊界（完全汽化折點）、定溫壓縮與相對濕度",
-      "short": "飽和邊界與相對濕度",
-      "summary": "① 定溫有液態水共存時，水蒸氣壓固定為飽和值 P°；膨脹超過「<b>完全汽化折點</b>」後，水蒸氣才隨體積遵守波以耳定律。② 密閉容器加水一律先假設「全汽化」算 P<sub>假想</sub>：若 <b>P<sub>假想</sub> ≥ P°</b> 則達飽和取 P°（有液共存）；若 <b>P<sub>假想</sub> < P°</b> 則全汽化取 P<sub>假想</sub>。",
+      "rowId": "r3",
+      "catId": 2,
+      "catShort": "飽和邊界與相對濕度",
+      "title": "含水容器定溫壓縮與「完全汽化折點」判讀",
+      "summary": "定溫有液態水共存時水蒸氣壓固定為飽和值 P°；體積膨脹超過「完全汽化折點」後，水蒸氣才遵守波以耳定律。",
       "questions": [
         {
           "no": 5,
+          "variantLabel": "經典母題",
           "label": "經典母題 2-1",
           "type": "單選題",
           "svg": "",
@@ -117,6 +152,7 @@ window.CHEM_CHAPTERS.push({
         },
         {
           "no": 6,
+          "variantLabel": "類題 1",
           "label": "經典母題 2-2",
           "type": "單選題",
           "svg": "<svg width=\"204\" height=\"128\" viewBox=\"0 0 255 160\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Noto Sans CJK TC, sans-serif\">\n      <line x1=\"48\" y1=\"126\" x2=\"236\" y2=\"126\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <line x1=\"48\" y1=\"126\" x2=\"48\" y2=\"18\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <polygon points=\"236,126 229,122 229,130\" fill=\"#0f172a\"/>\n      <polygon points=\"48,18 44,25 52,25\" fill=\"#0f172a\"/>\n      <text x=\"196\" y=\"152\" font-size=\"11.5\" font-weight=\"700\" fill=\"#0f172a\">V (L)</text>\n      <text x=\"52\" y=\"14\" font-size=\"11\" font-weight=\"700\" fill=\"#0f172a\">P (mmHg)</text>\n      <g stroke=\"#94a3b8\" stroke-dasharray=\"3,2\" stroke-width=\"1.1\">\n        <line x1=\"92\" y1=\"54\" x2=\"92\" y2=\"126\"/>\n        <line x1=\"136\" y1=\"54\" x2=\"136\" y2=\"126\"/>\n        <line x1=\"180\" y1=\"78\" x2=\"180\" y2=\"126\"/>\n      </g>\n      <!-- Flat at P=27 (y=54) from V=0 to 10 (x=136), then hyperbola P=270/V: at V=15 (x=180), P=18 (y=78); at V=20 (x=224), P=13.5 (y=90) -->\n      <path d=\"M 48,54 L 136,54 Q 158,69 180,78 Q 202,85 224,90\" fill=\"none\" stroke=\"#dc2626\" stroke-width=\"2.5\"/>\n      <circle cx=\"136\" cy=\"54\" r=\"3.8\" fill=\"#dc2626\"/>\n      <text x=\"42\" y=\"58\" font-size=\"11\" font-weight=\"700\" fill=\"#dc2626\" text-anchor=\"end\">27</text>\n      <g font-size=\"11\" fill=\"#475569\" text-anchor=\"middle\">\n        <text x=\"92\" y=\"141\">5</text><text x=\"136\" y=\"141\" font-weight=\"700\" fill=\"#0f172a\">10</text><text x=\"180\" y=\"141\">15</text>\n      </g>\n      <text x=\"144\" y=\"46\" font-size=\"10\" font-weight=\"700\" fill=\"#dc2626\">完全汽化折點</text>\n    </svg>",
@@ -135,9 +171,19 @@ window.CHEM_CHAPTERS.push({
           ],
           "note": "10 L 是「完全汽化折點」：V ≤ 10 L 時水蒸氣鎖定 27 mmHg；但 V = 15 L 已超過折點，水蒸氣必須按 10/15 降壓！",
           "sol": "• (A) 對：以折點 10 L（全汽化且 P = 27/760 atm）算總水重 w = <span class=\"frac\"><span class=\"num\">(27/760) × 10 × 18</span><span class=\"den\">0.082 × 300</span></span> ≈ <b>0.26 g</b>。<br>• (B) <b>錯</b>：15 L 超過折點，水蒸氣壓降為 27 × <span class=\"frac\"><span class=\"num\">10</span><span class=\"den\">15</span></span> = 18 mmHg，N<sub>2</sub> 為 600 × <span class=\"frac\"><span class=\"num\">1</span><span class=\"den\">15</span></span> = 40 mmHg → 總壓 = <b>58 mmHg</b>（非 67）。<br>• (C)(D)(E) 對：3 L 未達折點，總壓 = 27 + 600/3 = 227 mmHg；液態水佔 7/10 約 0.18 g；大於 10 L 全為氣態。選 <b>(B)</b>。"
-        },
+        }
+      ]
+    },
+    {
+      "rowId": "r4",
+      "catId": 2,
+      "catShort": "飽和邊界與相對濕度",
+      "title": "相對濕度與密閉容器加水「是否達飽和」邊界",
+      "summary": "一律先假設全汽化算 P假想：若 P假想 ≥ P° 則達飽和取 P°（有液共存）；若 P假想 < P° 則全汽化取 P假想（無液殘留）。",
+      "questions": [
         {
           "no": 7,
+          "variantLabel": "經典母題",
           "label": "延伸類題 2-A",
           "type": "非選計算題",
           "svg": "<svg width=\"204\" height=\"145\" viewBox=\"0 0 255 182\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Noto Sans CJK TC, sans-serif\">\n      <g stroke=\"#e2e8f0\" stroke-width=\"1\">\n        <line x1=\"52\" y1=\"126\" x2=\"230\" y2=\"126\"/><line x1=\"52\" y1=\"104\" x2=\"230\" y2=\"104\"/>\n        <line x1=\"52\" y1=\"82\" x2=\"230\" y2=\"82\"/><line x1=\"52\" y1=\"60\" x2=\"230\" y2=\"60\"/>\n        <line x1=\"52\" y1=\"38\" x2=\"230\" y2=\"38\"/>\n        <line x1=\"94\" y1=\"24\" x2=\"94\" y2=\"148\"/><line x1=\"136\" y1=\"24\" x2=\"136\" y2=\"148\"/>\n        <line x1=\"157\" y1=\"24\" x2=\"157\" y2=\"148\"/><line x1=\"178\" y1=\"24\" x2=\"178\" y2=\"148\"/>\n        <line x1=\"220\" y1=\"24\" x2=\"220\" y2=\"148\"/>\n      </g>\n      <line x1=\"52\" y1=\"148\" x2=\"242\" y2=\"148\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <line x1=\"52\" y1=\"148\" x2=\"52\" y2=\"16\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <polygon points=\"242,148 235,144 235,152\" fill=\"#0f172a\"/>\n      <polygon points=\"52,16 48,23 56,23\" fill=\"#0f172a\"/>\n      <text x=\"188\" y=\"177\" font-size=\"11\" font-weight=\"700\" fill=\"#0f172a\">溫度 (°C)</text>\n      <text x=\"14\" y=\"20\" font-size=\"10.5\" font-weight=\"700\" fill=\"#0f172a\">蒸氣壓</text>\n      <text x=\"14\" y=\"33\" font-size=\"10\" fill=\"#475569\">(atm)</text>\n      <g font-size=\"10.5\" fill=\"#475569\" text-anchor=\"middle\">\n        <text x=\"52\" y=\"163\">0</text><text x=\"94\" y=\"163\">10</text><text x=\"136\" y=\"163\">20</text>\n        <text x=\"157\" y=\"163\" font-weight=\"700\" fill=\"#0d9488\">25</text>\n        <text x=\"178\" y=\"163\" font-weight=\"700\" fill=\"#dc2626\">30</text><text x=\"220\" y=\"163\">40</text>\n      </g>\n      <g font-size=\"10\" fill=\"#475569\" text-anchor=\"end\">\n        <text x=\"47\" y=\"130\">0.01</text><text x=\"47\" y=\"108\">0.02</text>\n        <text x=\"47\" y=\"86\">0.03</text><text x=\"47\" y=\"64\">0.04</text><text x=\"47\" y=\"42\">0.05</text>\n      </g>\n      <!-- Water curve: (0,0.006)=(52,135), (20,0.023)=(136,97), (25,0.030)=(157,82), (30,0.040)=(178,60), (40,0.07)=(215,24) -->\n      <path d=\"M 52,136 Q 112,126 157,82 Q 178,60 214,24\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2.5\"/>\n      <line x1=\"52\" y1=\"82\" x2=\"157\" y2=\"82\" stroke=\"#0d9488\" stroke-dasharray=\"3,2\" stroke-width=\"1.2\"/>\n      <line x1=\"52\" y1=\"60\" x2=\"178\" y2=\"60\" stroke=\"#dc2626\" stroke-dasharray=\"3,2\" stroke-width=\"1.2\"/>\n      <circle cx=\"157\" cy=\"82\" r=\"3.4\" fill=\"#0d9488\"/>\n      <circle cx=\"178\" cy=\"60\" r=\"3.4\" fill=\"#2563eb\"/>\n      <circle cx=\"178\" cy=\"126\" r=\"4\" fill=\"#dc2626\"/>\n      <text x=\"186\" y=\"129\" font-size=\"12\" font-weight=\"700\" fill=\"#dc2626\">A</text>\n    </svg>",
@@ -151,6 +197,7 @@ window.CHEM_CHAPTERS.push({
         },
         {
           "no": 8,
+          "variantLabel": "類題 1",
           "label": "延伸類題 2-B",
           "type": "單選題",
           "svg": "",
@@ -173,13 +220,15 @@ window.CHEM_CHAPTERS.push({
       ]
     },
     {
-      "id": 3,
-      "title": "題型 3｜拉午耳定律（非揮發溶質）與密閉鐘罩水轉移實驗",
-      "short": "非揮發拉午耳與鐘罩",
-      "summary": "① 非揮發性非電解質溶液：<b>P = P°·X<sub>溶劑</sub></b>、<b>ΔP = P°·X<sub>溶質</sub></b>；托里切利水銀柱下降量即為蒸氣壓。② 密閉鐘罩多杯達平衡時，各杯蒸氣壓相等 ⇒ 濃度（X、m）相等 ⇒ <b>最終分配水量正比於「溶質總莫耳數 n」</b>（純水杯最後會完全乾涸）。",
+      "rowId": "r5",
+      "catId": 3,
+      "catShort": "非揮發拉午耳與鐘罩",
+      "title": "非揮發溶質拉午耳定律（托里切利水銀柱與 ΔP）",
+      "summary": "P = P°·X溶劑、ΔP = P°·X溶質（兩者相加等於 P°）；水銀柱被蒸氣壓下之下降量即為溶液蒸氣壓。",
       "questions": [
         {
           "no": 9,
+          "variantLabel": "經典母題",
           "label": "經典母題 3-1",
           "type": "非選計算題",
           "svg": "<svg width=\"218\" height=\"138\" viewBox=\"0 0 280 176\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Noto Sans CJK TC, sans-serif\">\n      <!-- Tube 甲 (vacuum, 760 mm) -->\n      <rect x=\"20\" y=\"132\" width=\"56\" height=\"22\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n      <path d=\"M 41,142 L 41,24 A 7,7 0 0 1 55,24 L 55,142\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <rect x=\"42\" y=\"42\" width=\"12\" height=\"100\" fill=\"#64748b\"/>\n      <text x=\"26\" y=\"34\" font-size=\"10\" fill=\"#475569\" text-anchor=\"middle\">真空</text>\n      <text x=\"64\" y=\"92\" font-size=\"10.5\" font-weight=\"700\" fill=\"#0f172a\">760</text>\n      <text x=\"64\" y=\"104\" font-size=\"9.5\" fill=\"#475569\">mm</text>\n      <text x=\"48\" y=\"170\" font-size=\"11.5\" font-weight=\"700\" fill=\"#0f172a\" text-anchor=\"middle\">甲（真空）</text>\n\n      <!-- Tube 乙 (pure water, 736 mm) -->\n      <rect x=\"110\" y=\"132\" width=\"56\" height=\"22\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n      <path d=\"M 131,142 L 131,24 A 7,7 0 0 1 145,24 L 145,142\" fill=\"#e0f2fe\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <rect x=\"132\" y=\"64\" width=\"12\" height=\"78\" fill=\"#64748b\"/>\n      <text x=\"138\" y=\"13\" font-size=\"10\" font-weight=\"700\" fill=\"#2563eb\" text-anchor=\"middle\">水蒸氣</text>\n      <text x=\"153\" y=\"96\" font-size=\"10.5\" font-weight=\"700\" fill=\"#2563eb\">736</text>\n      <text x=\"153\" y=\"108\" font-size=\"9.5\" fill=\"#475569\">mm</text>\n      <text x=\"138\" y=\"170\" font-size=\"11.5\" font-weight=\"700\" fill=\"#2563eb\" text-anchor=\"middle\">乙（純水）</text>\n\n      <!-- Tube 丙 (50% X solution, 744 mm) -->\n      <rect x=\"200\" y=\"132\" width=\"56\" height=\"22\" fill=\"#94a3b8\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n      <path d=\"M 221,142 L 221,24 A 7,7 0 0 1 235,24 L 235,142\" fill=\"#ccfbf1\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <rect x=\"222\" y=\"56\" width=\"12\" height=\"86\" fill=\"#64748b\"/>\n      <text x=\"228\" y=\"13\" font-size=\"10\" font-weight=\"700\" fill=\"#0d9488\" text-anchor=\"middle\">水蒸氣</text>\n      <text x=\"243\" y=\"94\" font-size=\"10.5\" font-weight=\"700\" fill=\"#0d9488\">744</text>\n      <text x=\"243\" y=\"106\" font-size=\"9.5\" fill=\"#475569\">mm</text>\n      <text x=\"228\" y=\"170\" font-size=\"11.5\" font-weight=\"700\" fill=\"#0d9488\" text-anchor=\"middle\">丙（50% X）</text>\n    </svg>",
@@ -192,20 +241,8 @@ window.CHEM_CHAPTERS.push({
           "sol": "(1) 純水蒸氣壓 P° = 760 − 736 = <b>24 mmHg</b>。<br>(2) 溶液蒸氣壓 P = 760 − 744 = <b>16 mmHg</b>。<br>(3) X<sub>水</sub> = <span class=\"frac\"><span class=\"num\">16</span><span class=\"den\">24</span></span> = <span class=\"frac\"><span class=\"num\">2</span><span class=\"den\">3</span></span> ⇒ n<sub>水</sub> : n<sub>X</sub> = 2 : 1；取 50 g 水與 50 g X：<span class=\"frac\"><span class=\"num\">50</span><span class=\"den\">18</span></span> : <span class=\"frac\"><span class=\"num\">50</span><span class=\"den\">M</span></span> = 2 : 1 ⇒ M = <b>36</b>。"
         },
         {
-          "no": 10,
-          "label": "經典母題 3-2",
-          "type": "非選計算題",
-          "svg": "<svg width=\"210\" height=\"122\" viewBox=\"0 0 270 155\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Noto Sans CJK TC, sans-serif\">\n      <!-- Bell jar -->\n      <rect x=\"12\" y=\"130\" width=\"246\" height=\"12\" rx=\"4\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n      <path d=\"M 24,130 L 24,52 Q 24,22 135,22 Q 246,22 246,52 L 246,130\" fill=\"#f8fafc\" fill-opacity=\"0.5\" stroke=\"#0f172a\" stroke-width=\"1.8\"/>\n      <circle cx=\"135\" cy=\"15\" r=\"7\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n      <!-- Beaker A -->\n      <rect x=\"38\" y=\"72\" width=\"54\" height=\"56\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n      <rect x=\"39\" y=\"88\" width=\"52\" height=\"39\" fill=\"#bae6fd\"/>\n      <text x=\"65\" y=\"65\" font-size=\"11\" font-weight=\"700\" fill=\"#0f172a\" text-anchor=\"middle\">A 純水</text>\n      <text x=\"65\" y=\"112\" font-size=\"10\" fill=\"#0369a1\" text-anchor=\"middle\">1000 g</text>\n      <!-- Beaker B -->\n      <rect x=\"108\" y=\"72\" width=\"54\" height=\"56\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n      <rect x=\"109\" y=\"98\" width=\"52\" height=\"29\" fill=\"#fde68a\"/>\n      <text x=\"135\" y=\"65\" font-size=\"11\" font-weight=\"700\" fill=\"#0f172a\" text-anchor=\"middle\">B 葡萄糖</text>\n      <text x=\"135\" y=\"116\" font-size=\"9.5\" fill=\"#92400e\" text-anchor=\"middle\">54g / 500g</text>\n      <!-- Beaker C -->\n      <rect x=\"178\" y=\"72\" width=\"54\" height=\"56\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n      <rect x=\"179\" y=\"98\" width=\"52\" height=\"29\" fill=\"#a7f3d0\"/>\n      <text x=\"205\" y=\"65\" font-size=\"11\" font-weight=\"700\" fill=\"#0f172a\" text-anchor=\"middle\">C 尿素</text>\n      <text x=\"205\" y=\"116\" font-size=\"9.5\" fill=\"#065f46\" text-anchor=\"middle\">12g / 500g</text>\n      <text x=\"135\" y=\"152\" font-size=\"10\" fill=\"#475569\" text-anchor=\"middle\">密閉鐘罩（定溫達平衡）</text>\n    </svg>",
-          "stem": "常溫下，密閉鐘罩內放置 A、B、C 三個相同燒杯，初始組成如右圖：A 杯為純水 1000 g；B 杯含 <b>54.0 g 葡萄糖</b>（C<sub>6</sub>H<sub>12</sub>O<sub>6</sub>）與 500 g 水；C 杯含 <b>12.0 g 尿素</b>（CO(NH<sub>2</sub>)<sub>2</sub>）與 500 g 水。經長時間達平衡後，試求：<br>(1) A、B、C 三個燒杯內的水量各為多少 g？<br>(2) 達平衡時，B 燒杯的重量莫耳濃度為多少 m？",
-          "given": "參考數值：分子量 C₆H₁₂O₆ = 180、CO(NH₂)₂ = 60",
-          "options": [],
-          "ans": "(1) A：0 g、B：1200 g、C：800 g　(2) 0.25 m",
-          "answerKeys": [],
-          "note": "純水蒸氣壓永遠高於溶液，故 A 杯會完全蒸乾；把全部總水量 2000 g 按 B、C 溶質莫耳數比分配即可。",
-          "sol": "1. 總水量 = 1000 + 500 + 500 = <b>2000 g</b>；A 杯純水最後全數蒸發為 <b>0 g</b>。<br>2. 溶質莫耳數：n<sub>B</sub> = <span class=\"frac\"><span class=\"num\">54.0</span><span class=\"den\">180</span></span> = <b>0.30 mol</b>、n<sub>C</sub> = <span class=\"frac\"><span class=\"num\">12.0</span><span class=\"den\">60</span></span> = <b>0.20 mol</b>（比為 3 : 2）。<br>(1) B 水量 = 2000 × <span class=\"frac\"><span class=\"num\">3</span><span class=\"den\">5</span></span> = <b>1200 g</b>；C 水量 = 2000 × <span class=\"frac\"><span class=\"num\">2</span><span class=\"den\">5</span></span> = <b>800 g</b>。　(2) m<sub>B</sub> = <span class=\"frac\"><span class=\"num\">0.30 mol</span><span class=\"den\">1.20 kg</span></span> = <b>0.25 m</b>。"
-        },
-        {
           "no": 11,
+          "variantLabel": "類題 1",
           "label": "延伸類題 3-A",
           "type": "單選題",
           "svg": "",
@@ -224,9 +261,33 @@ window.CHEM_CHAPTERS.push({
           ],
           "note": "分清兩個公式：溶液蒸氣壓 P 乘「溶劑莫耳分率」、蒸氣壓下降量 ΔP 乘「溶質莫耳分率」，兩者相加必等於 P°。",
           "sol": "1. n<sub>葡萄糖</sub> = <span class=\"frac\"><span class=\"num\">90.0</span><span class=\"den\">180</span></span> = <b>0.50 mol</b>；n<sub>水</sub> = <span class=\"frac\"><span class=\"num\">99.0</span><span class=\"den\">18</span></span> = <b>5.50 mol</b>；總莫耳數 = <b>6.00 mol</b>。<br>2. P = 24.0 × <span class=\"frac\"><span class=\"num\">5.50</span><span class=\"den\">6.00</span></span> = <b>22.0 mmHg</b>；ΔP = 24.0 × <span class=\"frac\"><span class=\"num\">0.50</span><span class=\"den\">6.00</span></span> = <b>2.0 mmHg</b>，選 <b>(A)</b>。"
+        }
+      ]
+    },
+    {
+      "rowId": "r6",
+      "catId": 3,
+      "catShort": "非揮發拉午耳與鐘罩",
+      "title": "密閉鐘罩多杯蒸氣壓平衡水轉移實驗",
+      "summary": "平衡時各杯蒸氣壓與濃度皆相等 ⇒ 最終水量／體積正比於「溶質總莫耳數 n = M×V」；純水杯最後必完全蒸乾。",
+      "questions": [
+        {
+          "no": 10,
+          "variantLabel": "經典母題",
+          "label": "經典母題 3-2",
+          "type": "非選計算題",
+          "svg": "<svg width=\"210\" height=\"122\" viewBox=\"0 0 270 155\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Noto Sans CJK TC, sans-serif\">\n      <!-- Bell jar -->\n      <rect x=\"12\" y=\"130\" width=\"246\" height=\"12\" rx=\"4\" fill=\"#cbd5e1\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n      <path d=\"M 24,130 L 24,52 Q 24,22 135,22 Q 246,22 246,52 L 246,130\" fill=\"#f8fafc\" fill-opacity=\"0.5\" stroke=\"#0f172a\" stroke-width=\"1.8\"/>\n      <circle cx=\"135\" cy=\"15\" r=\"7\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n      <!-- Beaker A -->\n      <rect x=\"38\" y=\"72\" width=\"54\" height=\"56\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n      <rect x=\"39\" y=\"88\" width=\"52\" height=\"39\" fill=\"#bae6fd\"/>\n      <text x=\"65\" y=\"65\" font-size=\"11\" font-weight=\"700\" fill=\"#0f172a\" text-anchor=\"middle\">A 純水</text>\n      <text x=\"65\" y=\"112\" font-size=\"10\" fill=\"#0369a1\" text-anchor=\"middle\">1000 g</text>\n      <!-- Beaker B -->\n      <rect x=\"108\" y=\"72\" width=\"54\" height=\"56\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n      <rect x=\"109\" y=\"98\" width=\"52\" height=\"29\" fill=\"#fde68a\"/>\n      <text x=\"135\" y=\"65\" font-size=\"11\" font-weight=\"700\" fill=\"#0f172a\" text-anchor=\"middle\">B 葡萄糖</text>\n      <text x=\"135\" y=\"116\" font-size=\"9.5\" fill=\"#92400e\" text-anchor=\"middle\">54g / 500g</text>\n      <!-- Beaker C -->\n      <rect x=\"178\" y=\"72\" width=\"54\" height=\"56\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n      <rect x=\"179\" y=\"98\" width=\"52\" height=\"29\" fill=\"#a7f3d0\"/>\n      <text x=\"205\" y=\"65\" font-size=\"11\" font-weight=\"700\" fill=\"#0f172a\" text-anchor=\"middle\">C 尿素</text>\n      <text x=\"205\" y=\"116\" font-size=\"9.5\" fill=\"#065f46\" text-anchor=\"middle\">12g / 500g</text>\n      <text x=\"135\" y=\"152\" font-size=\"10\" fill=\"#475569\" text-anchor=\"middle\">密閉鐘罩（定溫達平衡）</text>\n    </svg>",
+          "stem": "常溫下，密閉鐘罩內放置 A、B、C 三個相同燒杯，初始組成如右圖：A 杯為純水 1000 g；B 杯含 <b>54.0 g 葡萄糖</b>（C<sub>6</sub>H<sub>12</sub>O<sub>6</sub>）與 500 g 水；C 杯含 <b>12.0 g 尿素</b>（CO(NH<sub>2</sub>)<sub>2</sub>）與 500 g 水。經長時間達平衡後，試求：<br>(1) A、B、C 三個燒杯內的水量各為多少 g？<br>(2) 達平衡時，B 燒杯的重量莫耳濃度為多少 m？",
+          "given": "參考數值：分子量 C₆H₁₂O₆ = 180、CO(NH₂)₂ = 60",
+          "options": [],
+          "ans": "(1) A：0 g、B：1200 g、C：800 g　(2) 0.25 m",
+          "answerKeys": [],
+          "note": "純水蒸氣壓永遠高於溶液，故 A 杯會完全蒸乾；把全部總水量 2000 g 按 B、C 溶質莫耳數比分配即可。",
+          "sol": "1. 總水量 = 1000 + 500 + 500 = <b>2000 g</b>；A 杯純水最後全數蒸發為 <b>0 g</b>。<br>2. 溶質莫耳數：n<sub>B</sub> = <span class=\"frac\"><span class=\"num\">54.0</span><span class=\"den\">180</span></span> = <b>0.30 mol</b>、n<sub>C</sub> = <span class=\"frac\"><span class=\"num\">12.0</span><span class=\"den\">60</span></span> = <b>0.20 mol</b>（比為 3 : 2）。<br>(1) B 水量 = 2000 × <span class=\"frac\"><span class=\"num\">3</span><span class=\"den\">5</span></span> = <b>1200 g</b>；C 水量 = 2000 × <span class=\"frac\"><span class=\"num\">2</span><span class=\"den\">5</span></span> = <b>800 g</b>。　(2) m<sub>B</sub> = <span class=\"frac\"><span class=\"num\">0.30 mol</span><span class=\"den\">1.20 kg</span></span> = <b>0.25 m</b>。"
         },
         {
           "no": 12,
+          "variantLabel": "類題 1",
           "label": "延伸類題 3-B",
           "type": "單選題",
           "svg": "",
@@ -249,13 +310,15 @@ window.CHEM_CHAPTERS.push({
       ]
     },
     {
-      "id": 4,
-      "title": "題型 4｜雙揮發理想溶液：液相 X 與氣相 Y 換算（含圖形）",
-      "short": "雙揮發液相與氣相",
-      "summary": "① 嚴格分開兩套莫耳分率：<b>液相 X</b> 套拉午耳定律（P<sub>A</sub> = P°<sub>A</sub>·X<sub>A</sub>）；<b>氣相 Y</b> 套道耳頓分壓（Y<sub>A</sub> = P<sub>A</sub> / P<sub>總</sub>）。② 易揮發（P° 較大、沸點較低）成分在氣相必較富集（Y > X）；算<b>氣相平均分子量</b>時務必使用氣相 <b>Y</b> 加權。",
+      "rowId": "r7",
+      "catId": 4,
+      "catShort": "雙揮發液相與氣相",
+      "title": "雙揮發理想溶液：液相 X、氣相 Y 與分壓相等反推",
+      "summary": "嚴格分開液相 X（套拉午耳 P = P°X）與氣相 Y（套道耳頓 Y = P/P總），善用兩式聯立反推純液 P° 或莫耳數。",
       "questions": [
         {
           "no": 13,
+          "variantLabel": "經典母題",
           "label": "經典母題 4-1",
           "type": "非選計算題",
           "svg": "",
@@ -268,20 +331,8 @@ window.CHEM_CHAPTERS.push({
           "sol": "液相：X<sub>甲苯</sub> = 4/5 = <b>0.80</b>、X<sub>環己烷</sub> = <b>0.20</b>；氣相：Y<sub>甲苯</sub> = 0.50 ⇒ Y<sub>環己烷</sub> = <b>0.50</b>。<br>(1) P<sub>環己烷</sub> = 700 × 0.50 = <b>350 mmHg</b>（P<sub>甲苯</sub> 亦為 350 mmHg）。<br>(2) P°<sub>甲苯</sub> = <span class=\"frac\"><span class=\"num\">350</span><span class=\"den\">0.80</span></span> = <b>437.5 mmHg</b>。　(3) P°<sub>環己烷</sub> = <span class=\"frac\"><span class=\"num\">350</span><span class=\"den\">0.20</span></span> = <b>1750 mmHg</b>。"
         },
         {
-          "no": 14,
-          "label": "經典母題 4-2",
-          "type": "非選計算題",
-          "svg": "<svg width=\"204\" height=\"150\" viewBox=\"0 0 262 192\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Noto Sans CJK TC, sans-serif\">\n      <g stroke=\"#e2e8f0\" stroke-width=\"1\">\n        <line x1=\"60\" y1=\"114\" x2=\"220\" y2=\"114\"/><line x1=\"60\" y1=\"86\" x2=\"220\" y2=\"86\"/>\n        <line x1=\"60\" y1=\"58\" x2=\"220\" y2=\"58\"/><line x1=\"60\" y1=\"30\" x2=\"220\" y2=\"30\"/>\n        <line x1=\"124\" y1=\"26\" x2=\"124\" y2=\"142\"/>\n      </g>\n      <line x1=\"60\" y1=\"142\" x2=\"220\" y2=\"142\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <line x1=\"60\" y1=\"142\" x2=\"60\" y2=\"20\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <line x1=\"220\" y1=\"142\" x2=\"220\" y2=\"20\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <text x=\"60\" y=\"13\" font-size=\"10.5\" font-weight=\"700\" fill=\"#0f172a\" text-anchor=\"middle\">蒸氣壓 (mmHg)</text>\n      <!-- y = 142 - P*1.4: 20->114, 40->86, 60->58, 80->30 -->\n      <g font-size=\"10.5\" fill=\"#475569\" text-anchor=\"end\">\n        <text x=\"53\" y=\"146\">0</text><text x=\"53\" y=\"118\">20</text>\n        <text x=\"53\" y=\"90\">40</text><text x=\"53\" y=\"62\">60</text><text x=\"53\" y=\"34\">80</text>\n      </g>\n      <!-- P_苯: (60,142) -> (220,58) -->\n      <line x1=\"60\" y1=\"142\" x2=\"220\" y2=\"58\" stroke=\"#2563eb\" stroke-width=\"2.1\"/>\n      <!-- P_甲苯: (60,114) -> (220,142) -->\n      <line x1=\"60\" y1=\"114\" x2=\"220\" y2=\"142\" stroke=\"#dc2626\" stroke-width=\"2.1\"/>\n      <!-- P_總: (60,114) -> (220,58) -->\n      <line x1=\"60\" y1=\"114\" x2=\"220\" y2=\"58\" stroke=\"#0f766e\" stroke-width=\"2.6\"/>\n      <text x=\"128\" y=\"68\" font-size=\"10.5\" font-weight=\"700\" fill=\"#0f766e\" text-anchor=\"middle\">溶液總壓</text>\n      <text x=\"180\" y=\"102\" font-size=\"10.5\" font-weight=\"700\" fill=\"#2563eb\">苯</text>\n      <text x=\"108\" y=\"136\" font-size=\"10.5\" font-weight=\"700\" fill=\"#dc2626\">甲苯</text>\n      <!-- Dual x-axes -->\n      <text x=\"60\" y=\"158\" font-size=\"10.5\" fill=\"#0f172a\" text-anchor=\"middle\">0</text>\n      <text x=\"124\" y=\"158\" font-size=\"10.5\" font-weight=\"700\" fill=\"#2563eb\" text-anchor=\"middle\">0.4</text>\n      <text x=\"220\" y=\"158\" font-size=\"10.5\" fill=\"#0f172a\" text-anchor=\"middle\">1</text>\n      <text x=\"140\" y=\"172\" font-size=\"10\" font-weight=\"700\" fill=\"#2563eb\" text-anchor=\"middle\">X苯 →</text>\n      <text x=\"60\" y=\"185\" font-size=\"10\" fill=\"#dc2626\" text-anchor=\"middle\">1</text>\n      <text x=\"140\" y=\"186\" font-size=\"10\" font-weight=\"700\" fill=\"#dc2626\" text-anchor=\"middle\">← X甲苯</text>\n      <text x=\"220\" y=\"185\" font-size=\"10\" fill=\"#dc2626\" text-anchor=\"middle\">0</text>\n    </svg>",
-          "stem": "25°C 時，苯（C<sub>6</sub>H<sub>6</sub>）與甲苯（C<sub>7</sub>H<sub>8</sub>）形成理想溶液，蒸氣壓與莫耳分率關係如右圖（純苯 P° = 60 mmHg、純甲苯 P° = 20 mmHg）。若溶液中苯的莫耳分率 X<sub>苯</sub> = 0.40，試求：<br>(1) 苯與甲苯的正常沸點何者較高？<br>(2) 溶液總蒸氣壓為多少 mmHg？<br>(3) 氣相中，甲苯的莫耳分率為何？<br>(4) 氣相中，混合氣體的平均分子量約為何？",
-          "given": "參考數值：分子量 苯 (C₆H₆) = 78、甲苯 (C₇H₈) = 92",
-          "options": [],
-          "ans": "(1) 甲苯　(2) 36 mmHg　(3) 1/3（約 0.33）　(4) 82.7",
-          "answerKeys": [],
-          "note": "第 (4) 題是高頻考點：算「氣相」混合氣體的平均分子量，必須使用第 (3) 題算出的氣相莫耳分率 Y，不可拿液相 0.4 與 0.6 去算。",
-          "sol": "(1) 同溫 P°<sub>甲苯</sub> (20) < P°<sub>苯</sub> (60)，故<b>甲苯</b>正常沸點較高。<br>(2) P<sub>苯</sub> = 60 × 0.40 = 24 mmHg；P<sub>甲苯</sub> = 20 × 0.60 = 12 mmHg → P<sub>總</sub> = 24 + 12 = <b>36 mmHg</b>。<br>(3) Y<sub>甲苯</sub> = <span class=\"frac\"><span class=\"num\">12</span><span class=\"den\">36</span></span> = <b><span class=\"frac\"><span class=\"num\">1</span><span class=\"den\">3</span></span></b>（Y<sub>苯</sub> = <span class=\"frac\"><span class=\"num\">2</span><span class=\"den\">3</span></span>）。　(4) 氣相平均分子量 = 78 × <span class=\"frac\"><span class=\"num\">2</span><span class=\"den\">3</span></span> + 92 × <span class=\"frac\"><span class=\"num\">1</span><span class=\"den\">3</span></span> = <b>82.7</b>。"
-        },
-        {
           "no": 15,
+          "variantLabel": "類題 1",
           "label": "延伸類題 4-A",
           "type": "單選題",
           "svg": "",
@@ -300,9 +351,33 @@ window.CHEM_CHAPTERS.push({
           ],
           "note": "分壓相等即 P°甲·n甲 = P°乙·n乙（總莫耳數直接消去）；算出單一分壓 187.5 mmHg 後記得乘 2 才是溶液總蒸氣壓。",
           "sol": "1. 由 P<sub>甲</sub> = P<sub>乙</sub> 得 500 × n<sub>甲</sub> = 300 × n<sub>乙</sub> ⇒ 500 × 3.0 = 300 × n<sub>乙</sub> ⇒ n<sub>乙</sub> = <b>5.0 mol</b>。<br>2. P<sub>甲</sub> = 500 × <span class=\"frac\"><span class=\"num\">3.0</span><span class=\"den\">3.0 + 5.0</span></span> = 187.5 mmHg → P<sub>總</sub> = 187.5 × 2 = <b>375 mmHg</b>，選 <b>(A)</b>。"
+        }
+      ]
+    },
+    {
+      "rowId": "r8",
+      "catId": 4,
+      "catShort": "雙揮發液相與氣相",
+      "title": "理想溶液雙底軸圖形與氣相平均分子量計算",
+      "summary": "認清左右雙底軸方向；易揮發成分在氣相必較富集（Y > X），計算氣相平均分子量時務必以氣相 Y 加權。",
+      "questions": [
+        {
+          "no": 14,
+          "variantLabel": "經典母題",
+          "label": "經典母題 4-2",
+          "type": "非選計算題",
+          "svg": "<svg width=\"204\" height=\"150\" viewBox=\"0 0 262 192\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Noto Sans CJK TC, sans-serif\">\n      <g stroke=\"#e2e8f0\" stroke-width=\"1\">\n        <line x1=\"60\" y1=\"114\" x2=\"220\" y2=\"114\"/><line x1=\"60\" y1=\"86\" x2=\"220\" y2=\"86\"/>\n        <line x1=\"60\" y1=\"58\" x2=\"220\" y2=\"58\"/><line x1=\"60\" y1=\"30\" x2=\"220\" y2=\"30\"/>\n        <line x1=\"124\" y1=\"26\" x2=\"124\" y2=\"142\"/>\n      </g>\n      <line x1=\"60\" y1=\"142\" x2=\"220\" y2=\"142\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <line x1=\"60\" y1=\"142\" x2=\"60\" y2=\"20\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <line x1=\"220\" y1=\"142\" x2=\"220\" y2=\"20\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <text x=\"60\" y=\"13\" font-size=\"10.5\" font-weight=\"700\" fill=\"#0f172a\" text-anchor=\"middle\">蒸氣壓 (mmHg)</text>\n      <!-- y = 142 - P*1.4: 20->114, 40->86, 60->58, 80->30 -->\n      <g font-size=\"10.5\" fill=\"#475569\" text-anchor=\"end\">\n        <text x=\"53\" y=\"146\">0</text><text x=\"53\" y=\"118\">20</text>\n        <text x=\"53\" y=\"90\">40</text><text x=\"53\" y=\"62\">60</text><text x=\"53\" y=\"34\">80</text>\n      </g>\n      <!-- P_苯: (60,142) -> (220,58) -->\n      <line x1=\"60\" y1=\"142\" x2=\"220\" y2=\"58\" stroke=\"#2563eb\" stroke-width=\"2.1\"/>\n      <!-- P_甲苯: (60,114) -> (220,142) -->\n      <line x1=\"60\" y1=\"114\" x2=\"220\" y2=\"142\" stroke=\"#dc2626\" stroke-width=\"2.1\"/>\n      <!-- P_總: (60,114) -> (220,58) -->\n      <line x1=\"60\" y1=\"114\" x2=\"220\" y2=\"58\" stroke=\"#0f766e\" stroke-width=\"2.6\"/>\n      <text x=\"128\" y=\"68\" font-size=\"10.5\" font-weight=\"700\" fill=\"#0f766e\" text-anchor=\"middle\">溶液總壓</text>\n      <text x=\"180\" y=\"102\" font-size=\"10.5\" font-weight=\"700\" fill=\"#2563eb\">苯</text>\n      <text x=\"108\" y=\"136\" font-size=\"10.5\" font-weight=\"700\" fill=\"#dc2626\">甲苯</text>\n      <!-- Dual x-axes -->\n      <text x=\"60\" y=\"158\" font-size=\"10.5\" fill=\"#0f172a\" text-anchor=\"middle\">0</text>\n      <text x=\"124\" y=\"158\" font-size=\"10.5\" font-weight=\"700\" fill=\"#2563eb\" text-anchor=\"middle\">0.4</text>\n      <text x=\"220\" y=\"158\" font-size=\"10.5\" fill=\"#0f172a\" text-anchor=\"middle\">1</text>\n      <text x=\"140\" y=\"172\" font-size=\"10\" font-weight=\"700\" fill=\"#2563eb\" text-anchor=\"middle\">X苯 →</text>\n      <text x=\"60\" y=\"185\" font-size=\"10\" fill=\"#dc2626\" text-anchor=\"middle\">1</text>\n      <text x=\"140\" y=\"186\" font-size=\"10\" font-weight=\"700\" fill=\"#dc2626\" text-anchor=\"middle\">← X甲苯</text>\n      <text x=\"220\" y=\"185\" font-size=\"10\" fill=\"#dc2626\" text-anchor=\"middle\">0</text>\n    </svg>",
+          "stem": "25°C 時，苯（C<sub>6</sub>H<sub>6</sub>）與甲苯（C<sub>7</sub>H<sub>8</sub>）形成理想溶液，蒸氣壓與莫耳分率關係如右圖（純苯 P° = 60 mmHg、純甲苯 P° = 20 mmHg）。若溶液中苯的莫耳分率 X<sub>苯</sub> = 0.40，試求：<br>(1) 苯與甲苯的正常沸點何者較高？<br>(2) 溶液總蒸氣壓為多少 mmHg？<br>(3) 氣相中，甲苯的莫耳分率為何？<br>(4) 氣相中，混合氣體的平均分子量約為何？",
+          "given": "參考數值：分子量 苯 (C₆H₆) = 78、甲苯 (C₇H₈) = 92",
+          "options": [],
+          "ans": "(1) 甲苯　(2) 36 mmHg　(3) 1/3（約 0.33）　(4) 82.7",
+          "answerKeys": [],
+          "note": "第 (4) 題是高頻考點：算「氣相」混合氣體的平均分子量，必須使用第 (3) 題算出的氣相莫耳分率 Y，不可拿液相 0.4 與 0.6 去算。",
+          "sol": "(1) 同溫 P°<sub>甲苯</sub> (20) < P°<sub>苯</sub> (60)，故<b>甲苯</b>正常沸點較高。<br>(2) P<sub>苯</sub> = 60 × 0.40 = 24 mmHg；P<sub>甲苯</sub> = 20 × 0.60 = 12 mmHg → P<sub>總</sub> = 24 + 12 = <b>36 mmHg</b>。<br>(3) Y<sub>甲苯</sub> = <span class=\"frac\"><span class=\"num\">12</span><span class=\"den\">36</span></span> = <b><span class=\"frac\"><span class=\"num\">1</span><span class=\"den\">3</span></span></b>（Y<sub>苯</sub> = <span class=\"frac\"><span class=\"num\">2</span><span class=\"den\">3</span></span>）。　(4) 氣相平均分子量 = 78 × <span class=\"frac\"><span class=\"num\">2</span><span class=\"den\">3</span></span> + 92 × <span class=\"frac\"><span class=\"num\">1</span><span class=\"den\">3</span></span> = <b>82.7</b>。"
         },
         {
           "no": 16,
+          "variantLabel": "類題 1",
           "label": "延伸類題 4-B",
           "type": "非選計算題",
           "svg": "<svg width=\"204\" height=\"150\" viewBox=\"0 0 255 188\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Noto Sans CJK TC, sans-serif\">\n      <line x1=\"56\" y1=\"140\" x2=\"216\" y2=\"140\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <line x1=\"56\" y1=\"140\" x2=\"56\" y2=\"18\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <line x1=\"216\" y1=\"140\" x2=\"216\" y2=\"18\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <text x=\"12\" y=\"24\" font-size=\"10.5\" font-weight=\"700\" fill=\"#0f172a\">蒸氣壓</text>\n      <text x=\"6\" y=\"37\" font-size=\"10\" fill=\"#475569\">(mmHg)</text>\n      <!-- P°_A = 250 (y=40), P°_B = 200 (y=60); at X_A=0.8 (x=184): P_A=200 (y=60), P_B=40 (y=124) -->\n      <line x1=\"56\" y1=\"140\" x2=\"216\" y2=\"40\" stroke=\"#2563eb\" stroke-width=\"2.2\"/>\n      <line x1=\"56\" y1=\"60\" x2=\"216\" y2=\"140\" stroke=\"#dc2626\" stroke-width=\"2.2\"/>\n      <line x1=\"56\" y1=\"60\" x2=\"216\" y2=\"40\" stroke=\"#0f766e\" stroke-width=\"2.6\"/>\n      <line x1=\"184\" y1=\"60\" x2=\"184\" y2=\"140\" stroke=\"#64748b\" stroke-dasharray=\"3,2\" stroke-width=\"1.2\"/>\n      <line x1=\"184\" y1=\"60\" x2=\"216\" y2=\"60\" stroke=\"#2563eb\" stroke-dasharray=\"3,2\" stroke-width=\"1.2\"/>\n      <line x1=\"184\" y1=\"124\" x2=\"216\" y2=\"124\" stroke=\"#dc2626\" stroke-dasharray=\"3,2\" stroke-width=\"1.2\"/>\n      <circle cx=\"184\" cy=\"60\" r=\"3.4\" fill=\"#2563eb\"/>\n      <circle cx=\"184\" cy=\"124\" r=\"3.4\" fill=\"#dc2626\"/>\n      <text x=\"50\" y=\"64\" font-size=\"10.5\" font-weight=\"700\" fill=\"#dc2626\" text-anchor=\"end\">P°B</text>\n      <text x=\"222\" y=\"42\" font-size=\"10.5\" font-weight=\"700\" fill=\"#2563eb\">P°A</text>\n      <text x=\"222\" y=\"64\" font-size=\"10.5\" font-weight=\"700\" fill=\"#2563eb\">200</text>\n      <text x=\"222\" y=\"128\" font-size=\"10.5\" font-weight=\"700\" fill=\"#dc2626\">40</text>\n      <text x=\"56\" y=\"156\" font-size=\"10.5\" fill=\"#0f172a\" text-anchor=\"middle\">0</text>\n      <text x=\"184\" y=\"156\" font-size=\"10.5\" font-weight=\"700\" fill=\"#2563eb\" text-anchor=\"middle\">0.8</text>\n      <text x=\"216\" y=\"156\" font-size=\"10.5\" fill=\"#0f172a\" text-anchor=\"middle\">1</text>\n      <text x=\"130\" y=\"168\" font-size=\"10\" font-weight=\"700\" fill=\"#2563eb\" text-anchor=\"middle\">XA →</text>\n      <text x=\"56\" y=\"182\" font-size=\"10\" fill=\"#dc2626\" text-anchor=\"middle\">1</text>\n      <text x=\"184\" y=\"182\" font-size=\"10\" font-weight=\"700\" fill=\"#dc2626\" text-anchor=\"middle\">0.2</text>\n      <text x=\"216\" y=\"182\" font-size=\"10\" fill=\"#dc2626\" text-anchor=\"middle\">0</text>\n      <text x=\"130\" y=\"184\" font-size=\"10\" font-weight=\"700\" fill=\"#dc2626\" text-anchor=\"middle\">← XB</text>\n    </svg>",
@@ -317,13 +392,15 @@ window.CHEM_CHAPTERS.push({
       ]
     },
     {
-      "id": 5,
-      "title": "題型 5｜非理想溶液：正偏差與負偏差判讀",
-      "short": "正偏差與負偏差",
-      "summary": "用一條「<b>分子引力因果鏈</b>」推全部（免硬背）：① 異種引力變<b>弱</b>（A–B < 同種）⇒ 較易逃逸（<b>P<sub>實</sub> > P<sub>理</sub> 正偏差</b>、曲線<b>上凸</b>）、分子變鬆（<b>ΔV > 0</b>）、吸熱（<b>ΔH > 0</b>）。② 異種引力變<b>強</b>（A–B > 同種）⇒ 較難逃逸（<b>P<sub>實</sub> < P<sub>理</sub> 負偏差</b>、曲線<b>下凹</b>）、拉緊（<b>ΔV < 0</b>）、放熱（<b>ΔH < 0</b>）。",
+      "rowId": "r9",
+      "catId": 5,
+      "catShort": "正偏差與負偏差",
+      "title": "非理想溶液：正偏差與負偏差（數據與圖形雙向判讀）",
+      "summary": "用分子引力因果鏈推全部：異種引力變弱 ⇒ 易揮發（正偏差、上凸）、吸熱、ΔV > 0；異種引力變強 ⇒ 難揮發（負偏差、下凹）、放熱、ΔV < 0。",
       "questions": [
         {
           "no": 17,
+          "variantLabel": "經典母題",
           "label": "經典母題 5-1",
           "type": "多選題",
           "svg": "",
@@ -347,6 +424,7 @@ window.CHEM_CHAPTERS.push({
         },
         {
           "no": 18,
+          "variantLabel": "類題 1",
           "label": "經典母題 5-2",
           "type": "多選題",
           "svg": "<svg width=\"204\" height=\"148\" viewBox=\"0 0 255 186\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Noto Sans CJK TC, sans-serif\">\n      <line x1=\"56\" y1=\"138\" x2=\"216\" y2=\"138\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <line x1=\"56\" y1=\"138\" x2=\"56\" y2=\"18\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <line x1=\"216\" y1=\"138\" x2=\"216\" y2=\"18\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <text x=\"12\" y=\"24\" font-size=\"10.5\" font-weight=\"700\" fill=\"#0f172a\">蒸氣壓</text>\n      <!-- Ideal dashed lines: P°_A at left (y=72), P°_B at right (y=36) -->\n      <line x1=\"56\" y1=\"72\" x2=\"216\" y2=\"36\" stroke=\"#64748b\" stroke-dasharray=\"4,3\" stroke-width=\"1.5\"/>\n      <line x1=\"56\" y1=\"72\" x2=\"216\" y2=\"138\" stroke=\"#94a3b8\" stroke-dasharray=\"3,3\" stroke-width=\"1.3\"/>\n      <line x1=\"56\" y1=\"138\" x2=\"216\" y2=\"36\" stroke=\"#94a3b8\" stroke-dasharray=\"3,3\" stroke-width=\"1.3\"/>\n      <!-- Negative deviation solid curves (bowing downward) -->\n      <path d=\"M 56,72 Q 136,104 216,36\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2.6\"/>\n      <path d=\"M 56,72 Q 124,126 216,138\" fill=\"none\" stroke=\"#0d9488\" stroke-width=\"1.9\"/>\n      <path d=\"M 56,138 Q 146,120 216,36\" fill=\"none\" stroke=\"#0d9488\" stroke-width=\"1.9\"/>\n      <text x=\"50\" y=\"76\" font-size=\"11\" font-weight=\"700\" fill=\"#0f172a\" text-anchor=\"end\">P°A</text>\n      <text x=\"222\" y=\"40\" font-size=\"11\" font-weight=\"700\" fill=\"#0f172a\">P°B</text>\n      <text x=\"132\" y=\"39\" font-size=\"9.5\" fill=\"#64748b\" text-anchor=\"middle\">虛線：理想</text>\n      <text x=\"136\" y=\"95\" font-size=\"9.5\" font-weight=\"700\" fill=\"#2563eb\" text-anchor=\"middle\">實線：實測</text>\n      <!-- Dual x-axis: X_A 1->0, X_B 0->1 -->\n      <text x=\"56\" y=\"156\" font-size=\"10\" fill=\"#0f172a\" text-anchor=\"middle\">1.0</text>\n      <text x=\"136\" y=\"156\" font-size=\"10\" font-weight=\"700\" fill=\"#0f172a\" text-anchor=\"middle\">← XA</text>\n      <text x=\"216\" y=\"156\" font-size=\"10\" fill=\"#0f172a\" text-anchor=\"middle\">0</text>\n      <text x=\"56\" y=\"174\" font-size=\"10\" fill=\"#475569\" text-anchor=\"middle\">0</text>\n      <text x=\"136\" y=\"174\" font-size=\"10\" font-weight=\"700\" fill=\"#475569\" text-anchor=\"middle\">XB →</text>\n      <text x=\"216\" y=\"174\" font-size=\"10\" fill=\"#475569\" text-anchor=\"middle\">1.0</text>\n    </svg>",
@@ -369,6 +447,7 @@ window.CHEM_CHAPTERS.push({
         },
         {
           "no": 19,
+          "variantLabel": "類題 2",
           "label": "延伸類題 5-A",
           "type": "單選題",
           "svg": "",
@@ -390,6 +469,7 @@ window.CHEM_CHAPTERS.push({
         },
         {
           "no": 20,
+          "variantLabel": "類題 3",
           "label": "延伸類題 5-B",
           "type": "單選題",
           "svg": "",
@@ -412,13 +492,15 @@ window.CHEM_CHAPTERS.push({
       ]
     },
     {
-      "id": 6,
-      "title": "題型 6｜亨利定律與氣體溶解度（分壓與單位換算）",
-      "short": "亨利定律與溶解度",
-      "summary": "① <b>S = k<sub>H</sub>·P<sub>分壓</sub></b>（定溫下溶解量與「<b>該氣體分壓</b>」及「<b>溶劑水量</b>」皆成正比，不可直接代系統總壓）。② 僅適用低壓、稀薄且<b>不與水反應</b>的難溶氣體（HCl、NH<sub>3</sub> 不適用）；注意 mol/L 與 g/L 換算須乘莫耳質量。",
+      "rowId": "r10",
+      "catId": 6,
+      "catShort": "亨利定律與溶解度",
+      "title": "亨利定律：分壓、水量比例、單位換算與適用條件",
+      "summary": "S = kH·P分壓（不可代系統總壓）；同步核對水量比例與 mol/L ↔ g/L 換算；僅適用定溫、低壓、稀薄且不與水反應氣體。",
       "questions": [
         {
           "no": 21,
+          "variantLabel": "經典母題",
           "label": "經典母題 6-1",
           "type": "單選題",
           "svg": "",
@@ -440,6 +522,7 @@ window.CHEM_CHAPTERS.push({
         },
         {
           "no": 22,
+          "variantLabel": "類題 1",
           "label": "經典母題 6-2",
           "type": "非選計算題",
           "svg": "<svg width=\"212\" height=\"122\" viewBox=\"0 0 272 156\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Noto Sans CJK TC, sans-serif\">\n      <!-- Flask A -->\n      <circle cx=\"64\" cy=\"96\" r=\"34\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.8\"/>\n      <path d=\"M 33,108 A 34,34 0 0 0 95,108 Z\" fill=\"#bae6fd\" stroke=\"#0f172a\" stroke-width=\"1.2\"/>\n      <rect x=\"54\" y=\"42\" width=\"20\" height=\"22\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <text x=\"64\" y=\"22\" font-size=\"10.5\" font-weight=\"700\" fill=\"#2563eb\" text-anchor=\"middle\">760 mmHg 純氧</text>\n      <text x=\"64\" y=\"146\" font-size=\"11\" font-weight=\"700\" fill=\"#0f172a\" text-anchor=\"middle\">A 瓶</text>\n      <text x=\"64\" y=\"122\" font-size=\"9.5\" fill=\"#0369a1\" text-anchor=\"middle\">水</text>\n\n      <!-- U-tube connector -->\n      <path d=\"M 74,48 L 116,48 L 116,112 A 16,16 0 0 0 148,112 L 148,48 L 194,48\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"1.8\"/>\n      <text x=\"132\" y=\"144\" font-size=\"10\" fill=\"#475569\" text-anchor=\"middle\">同壓對照</text>\n\n      <!-- Flask B -->\n      <circle cx=\"204\" cy=\"96\" r=\"34\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.8\"/>\n      <path d=\"M 173,108 A 34,34 0 0 0 235,108 Z\" fill=\"#bae6fd\" stroke=\"#0f172a\" stroke-width=\"1.2\"/>\n      <rect x=\"194\" y=\"42\" width=\"20\" height=\"22\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n      <text x=\"204\" y=\"22\" font-size=\"10.5\" font-weight=\"700\" fill=\"#0d9488\" text-anchor=\"middle\">760 mmHg 空氣</text>\n      <text x=\"204\" y=\"35\" font-size=\"9.5\" fill=\"#475569\" text-anchor=\"middle\">(O₂ 佔 20%)</text>\n      <text x=\"204\" y=\"146\" font-size=\"11\" font-weight=\"700\" fill=\"#0f172a\" text-anchor=\"middle\">B 瓶</text>\n      <text x=\"204\" y=\"122\" font-size=\"9.5\" fill=\"#0369a1\" text-anchor=\"middle\">水</text>\n    </svg>",
@@ -453,6 +536,7 @@ window.CHEM_CHAPTERS.push({
         },
         {
           "no": 23,
+          "variantLabel": "類題 2",
           "label": "延伸類題 6-A",
           "type": "多選題",
           "svg": "",
@@ -475,6 +559,7 @@ window.CHEM_CHAPTERS.push({
         },
         {
           "no": 24,
+          "variantLabel": "類題 3",
           "label": "延伸類題 6-B",
           "type": "單選題",
           "svg": "",

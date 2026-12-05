@@ -115,6 +115,30 @@
       } catch (_) {}
     }
 
+    async loadAllAttempts() {
+      const targetUserId = this.viewingStudentId || this.user?.id;
+      if (this.client && targetUserId) {
+        const { data, error } = await this.client
+          .from("chem_attempts")
+          .select("*")
+          .eq("user_id", targetUserId);
+        if (error) {
+          this.onStatusChange("error", "讀取失敗：" + error.message);
+          return {};
+        }
+        const map = {};
+        for (const row of data || []) {
+          map[`${row.chapter_id}::${row.question_no}`] = row;
+        }
+        const who = this.isViewingStudent()
+          ? (this.students.find((s) => s.id === targetUserId)?.display_name || "學生")
+          : (this.profile?.display_name || "已登入");
+        this.onStatusChange("synced", this.isViewingStudent() ? `老師檢視：${who}` : `雲端已同步：${who}`);
+        return map;
+      }
+      return this.loadLocalMap();
+    }
+
     async loadChapterAttempts(chapterId) {
       const targetUserId = this.viewingStudentId || this.user?.id;
       if (this.client && targetUserId) {
