@@ -70,12 +70,38 @@
       if (!this.client || !this.isTeacher()) return [];
       const { data, error } = await this.client
         .from("profiles")
-        .select("id, email, display_name, role")
+        .select("id, email, display_name, role, created_at")
         .order("created_at", { ascending: true });
       if (!error && Array.isArray(data)) {
         this.students = data;
       }
       return this.students;
+    }
+
+    async fetchTeacherOverview() {
+      if (!this.client || !this.isTeacher()) return { students: [], rows: [] };
+      await this.fetchStudents();
+      const { data, error } = await this.client
+        .from("chem_attempts")
+        .select("user_id, chapter_id, question_no, selected_options, is_revealed, is_correct, strokes, updated_at");
+      if (error) throw error;
+      return { students: this.students, rows: data || [] };
+    }
+
+    async updateStudentDisplayName(studentId, displayName) {
+      if (!this.client || !this.isTeacher()) {
+        throw new Error("僅管理員帳號可修改學員名稱");
+      }
+      const clean = displayName.trim();
+      const { error } = await this.client
+        .from("profiles")
+        .update({ display_name: clean })
+        .eq("id", studentId);
+      if (error) throw error;
+      const target = this.students.find((s) => s.id === studentId);
+      if (target) target.display_name = clean;
+      if (this.profile && this.profile.id === studentId) this.profile.display_name = clean;
+      return true;
     }
 
     async signIn(email, password) {

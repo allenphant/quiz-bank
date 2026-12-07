@@ -215,10 +215,9 @@ html, body {
   position: sticky;
   top: 0;
   z-index: 60;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: #ffffff;
   border-bottom: 1px solid var(--border);
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 .topbar-inner {
@@ -1136,6 +1135,150 @@ html, body {
   border-radius: 6px;
 }
 .icon-close:hover { background: var(--bg); color: var(--ink); }
+
+/* ---------- Zoomable Question & Writing Area ---------- */
+.zoom-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  padding: 2px;
+}
+
+.zoom-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.zoom-btn:hover { background: #fff; color: var(--brand); }
+.zoom-btn.zoom-label { min-width: 48px; color: var(--brand); font-variant-numeric: tabular-nums; }
+
+.zoom-viewport {
+  width: 100%;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  position: relative;
+}
+
+.zoom-viewport.is-zoomed {
+  max-height: 76vh;
+  background: #f8fafc;
+}
+
+.zoom-sizer {
+  position: relative;
+  min-width: 100%;
+}
+
+.zoom-sizer > .card-ink-stage {
+  transform-origin: 0 0;
+  width: 100%;
+}
+
+.variant-carousel.zoom-locked {
+  overflow-x: hidden;
+  scroll-snap-type: none;
+}
+
+/* ---------- Student Management Modal ---------- */
+.btn.admin-pill {
+  background: var(--amber-soft);
+  border-color: #f59e0b;
+  color: #92400e;
+}
+.btn.admin-pill:hover { background: #fef3c7; }
+
+.role-chip {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.role-chip.teacher { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+.role-chip.student { background: var(--teal-soft); color: #0f766e; border: 1px solid #99f6e4; }
+
+.student-mgmt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.student-mgmt-card {
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.student-mgmt-card.is-active-view {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.student-mgmt-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.student-name-edit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.student-name-input {
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: #fff;
+  width: 150px;
+}
+
+.student-metrics {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.mgmt-footnote {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  line-height: 1.6;
+}
 
 @media (max-width: 760px) {
   .chapter-grid { grid-template-columns: 1fr; }

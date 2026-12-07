@@ -106,8 +106,11 @@ create policy "Users read own profile or teacher reads all"
 drop policy if exists "Users update own display_name" on public.profiles;
 create policy "Users update own display_name"
   on public.profiles for update
-  using (auth.uid() = id)
-  with check (auth.uid() = id and role = (select role from public.profiles where id = auth.uid()));
+  using (auth.uid() = id or public.is_teacher())
+  with check (
+    (auth.uid() = id and role = (select role from public.profiles where id = auth.uid()))
+    or (public.is_teacher() and role = (select role from public.profiles p where p.id = profiles.id))
+  );
 
 -- chem_attempts 權限
 drop policy if exists "Students read own attempts or teacher reads all" on public.chem_attempts;

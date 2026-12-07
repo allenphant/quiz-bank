@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="化學平板題庫">
@@ -81,6 +81,15 @@
         </div>
 
         <div class="topbar-actions">
+          <button type="button" class="btn admin-pill hidden" id="hubManageStudentsBtn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+            <span>學員管理</span>
+          </button>
           <div class="status-pill" id="hubStatusPill">
             <span class="status-dot"></span>
             <span id="hubStatusText">同步就緒</span>
@@ -140,6 +149,15 @@
         </div>
 
         <div class="topbar-actions">
+          <button type="button" class="btn admin-pill hidden" id="wsManageStudentsBtn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+            <span>學員管理</span>
+          </button>
           <button type="button" class="btn" id="openOverviewBtn">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
@@ -165,7 +183,7 @@
 
     <div class="teacher-bar hidden" id="wsTeacherBar">
       <div class="teacher-bar-inner">
-        <div><strong>檢視模式：</strong>正在檢視學生作答與向量筆跡，可於題目下方填寫批註。</div>
+        <div><strong>檢視模式：</strong>正在檢視學員作答與向量筆跡，可於題目下方填寫批註。</div>
         <div class="teacher-controls">
           <label for="wsStudentSelect">檢視對象：</label>
           <select id="wsStudentSelect" class="teacher-select"></select>
@@ -181,12 +199,23 @@
             <span class="row-cat-pill" id="rowCatPill">題型 1</span>
             <span class="row-title-text" id="rowTitleText">核心觀念標題</span>
           </div>
-          <button type="button" class="btn subtle" id="toggleTipBtn" style="padding:4px 9px; font-size:12.5px;">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path>
-            </svg>
-            <span>顯示本列脈絡</span>
-          </button>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div class="zoom-controls" aria-label="作答區縮放控制">
+              <button type="button" class="zoom-btn" id="zoomOutBtn" title="縮小作答區">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+              </button>
+              <button type="button" class="zoom-btn zoom-label" id="zoomResetBtn" title="重設為 100%">100%</button>
+              <button type="button" class="zoom-btn" id="zoomInBtn" title="放大作答區">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+              </button>
+            </div>
+            <button type="button" class="btn subtle" id="toggleTipBtn" style="padding:4px 9px; font-size:12.5px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path>
+              </svg>
+              <span>顯示本列脈絡</span>
+            </button>
+          </div>
         </div>
 
         <div class="row-tip-box hidden" id="rowTipBox"></div>
@@ -350,6 +379,24 @@
         </button>
       </div>
       <div id="overviewBody"></div>
+    </div>
+  </div>
+
+  <!-- Admin / Student Management Modal -->
+  <div class="modal-backdrop" id="studentMgmtModal" role="dialog" aria-modal="true" aria-labelledby="studentMgmtTitle">
+    <div class="modal-card" style="max-width:640px;">
+      <div class="modal-header">
+        <h3 id="studentMgmtTitle">學員管理與作答進度總覽</h3>
+        <button type="button" class="icon-close" id="closeStudentMgmtBtn" aria-label="關閉">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18"></path><path d="m6 6 12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <div id="studentMgmtBody" class="student-mgmt-list"></div>
+      <div class="mgmt-footnote">
+        <strong>帳號新增與密碼重設說明：</strong>為確保公開網站安全，新增學員帳號或重設密碼請於 Supabase 後台 <strong>Authentication → Users → Add user</strong>（勾選 Auto Confirm）執行；建立完成後重新開啟此視窗即可看到新學員並修改顯示名稱。
+      </div>
     </div>
   </div>
 
