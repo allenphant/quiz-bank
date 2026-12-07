@@ -13,10 +13,12 @@
     constructor(opts) {
       this.key = opts.key; // e.g. "ch2_gas::1"
       this.stageEl = opts.stageEl;
+      this.sizerEl = opts.sizerEl || null;
       this.canvas = opts.canvasEl;
       this.padEl = opts.padEl;
       this.ctx = this.canvas.getContext("2d");
       this.getToolState = opts.getToolState;
+      this.getScale = opts.getScale || (() => 1);
       this.onActivate = opts.onActivate;
       this.onChange = opts.onChange;
       this.isReadOnly = opts.isReadOnly || (() => false);
@@ -56,18 +58,24 @@
     }
 
     syncCanvasSize() {
-      const rect = this.stageEl.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-      const w = Math.round(rect.width * dpr);
-      const h = Math.round(rect.height * dpr);
+      const baseW = this.stageEl.offsetWidth;
+      const baseH = this.stageEl.offsetHeight;
+      if (!baseW || !baseH) return;
+      const scale = this.getScale() || 1;
+      if (this.sizerEl) {
+        this.sizerEl.style.width = `${Math.round(baseW * scale)}px`;
+        this.sizerEl.style.height = `${Math.round(baseH * scale)}px`;
+      }
+      const renderDpr = Math.min((window.devicePixelRatio || 1) * Math.max(1, scale), 3);
+      const w = Math.round(baseW * renderDpr);
+      const h = Math.round(baseH * renderDpr);
       if (this.canvas.width !== w || this.canvas.height !== h) {
         this.canvas.width = w;
         this.canvas.height = h;
       }
-      this.logicalWidth = rect.width;
-      this.logicalHeight = rect.height;
-      this.dpr = dpr;
+      this.logicalWidth = baseW;
+      this.logicalHeight = baseH;
+      this.dpr = renderDpr;
       this.redrawAll();
     }
 
@@ -103,8 +111,10 @@
 
     getLocalPoint(e) {
       const rect = this.stageEl.getBoundingClientRect();
+      const baseW = this.stageEl.offsetWidth || rect.width || 1;
+      const scale = rect.width / baseW || 1;
       const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
+      const y = (e.clientY - rect.top) / scale;
       return {
         nx: Math.max(0, Math.min(1, x / (rect.width || 1))),
         y: Math.round(y * 10) / 10,

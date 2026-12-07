@@ -1,11 +1,14 @@
 /**
  * 3-Layer Multi-Chapter iPad Chemistry App Controller
  * Layer 1: Login Gate (auto-skipped if Supabase session active)
- * Layer 2: Chapter Hub (progress bars, overview modal, quick jump to any concept row)
- * Layer 3: 2D Matrix Workspace (each vertical row = 1 core concept; swipe left for horizontal variants)
+ * Layer 2: Chapter Hub (progress bars, overview modal, quick jump, Admin Student Management)
+ * Layer 3: 2D Matrix Workspace (1 row = 1 core concept; swipe left for variants; zoomable 80%-220% ink stage)
  */
 (function () {
   const LETTERS = ["A", "B", "C", "D", "E"];
+  const MIN_ZOOM = 0.8;
+  const MAX_ZOOM = 2.2;
+  const ZOOM_STEP = 0.2;
   const chapters = window.CHEM_CHAPTERS || [];
   const sync = new window.SyncManager();
 
@@ -15,6 +18,7 @@
     rowIdx: 0,
     variantIdx: 0,
     tipOpen: false,
+    zoom: 1.0,
     attempts: {},          // "chapterId::qNo" -> attempt record
     controllers: [],       // ordered array of QuestionInkController for current row's horizontal slides
     tool: {
@@ -84,6 +88,8 @@
     const isT = sync.isTeacher();
     els.hubTeacherBar.classList.toggle("hidden", !isT);
     els.wsTeacherBar.classList.toggle("hidden", !isT);
+    els.hubManageStudentsBtn.classList.toggle("hidden", !isT);
+    els.wsManageStudentsBtn.classList.toggle("hidden", !isT);
     if (!isT) return;
 
     const current = sync.viewingStudentId || sync.user.id;
@@ -92,7 +98,7 @@
       for (const s of sync.students) {
         const opt = document.createElement("option");
         opt.value = s.id;
-        opt.textContent = `${s.display_name || s.email}${s.role === "teacher" ? "（老師本人）" : "（學生）"}`;
+        opt.textContent = `${s.display_name || s.email}${s.role === "teacher" ? "（管理員本人）" : "（學員）"}`;
         if (s.id === current) opt.selected = true;
         sel.appendChild(opt);
       }
@@ -106,6 +112,115 @@
       renderChapterHub();
     } else if (state.view === "workspace") {
       renderWorkspaceRow();
+    }
+  }
+
+  /* ========================================================================
+     ADMIN: STUDENT MANAGEMENT & PROGRESS OVERVIEW MODAL
+     ======================================================================== */
+  function formatTimeAgo(iso) {
+    if (!iso) return "尚無作答紀錄";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "尚無作答紀錄";
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    return `${y}/${m}/${day} ${hh}:${mm}`;
+  }
+
+  async function openStudentMgmtModal() {
+    if (!sync.isTeacher()) return;
+    els.studentMgmtBody.innerHTML = `<div style="padding:14px; text-align:center; color:#64748b;">載入學員進度中...</div>`;
+    els.studentMgmtModal.classList.add("open");
+
+    try {
+      const { students, rows } = await sync.fetchTeacherOverview();
+      syncTeacherBars();
+      const activeTargetId = sync.viewingStudentId || sync.user.id;
+
+      const chTotals = {};
+      for (const ch of chapters) {
+        chTotals[ch.id] = ch.rows.reduce((acc, r) => acc + r.questions.length, 0);
+      }
+
+      els.studentMgmtBody.innerHTML = "";
+      for (const stu of students) {
+        const stuRows = rows.filter((r) => r.user_id === stu.id);
+        const doneByCh = {};
+        let revealedMcq = 0;
+        let correctMcq = 0;
+        let latestAt = null;
+
+        for (const r of stuRows) {
+          if (isAttemptDone(r)) {
+            doneByCh[r.chapter_id] = (doneByCh[r.chapter_id] || 0) + 1;
+          }
+          if (r.is_revealed && r.is_correct !== null && r.is_correct !== undefined) {
+            revealedMcq += 1;
+            if (r.is_correct) correctMcq += 1;
+          }
+          if (r.updated_at && (!latestAt || r.updated_at > latestAt)) {
+            latestAt = r.updated_at;
+          }
+        }
+
+        const accText = revealedMcq > 0 ? `${Math.round((correctMcq / revealedMcq) * 100)}%（${correctMcq}/${revealedMcq}）` : "尚未核對選擇題";
+        const chMetricsHtml = chapters.map((ch) => {
+          const done = doneByCh[ch.id] || 0;
+          const total = chTotals[ch.id] || 0;
+          return `<span>${ch.code} ${ch.title}：<strong>${done}/${total}</strong></span>`;
+        }).join("");
+
+        const card = document.createElement("div");
+        card.className = `student-mgmt-card${stu.id === activeTargetId ? " is-active-view" : ""}`;
+        card.innerHTML = `
+          <div class="student-mgmt-top">
+            <div class="student-name-edit">
+              <input type="text" class="student-name-input" value="${(stu.display_name || "").replace(/"/g, "&quot;")}" placeholder="顯示名稱">
+              <button type="button" class="btn save-name-btn" style="padding:4px 9px; font-size:12px;">儲存名稱</button>
+              <span class="role-chip ${stu.role === "teacher" ? "teacher" : "student"}">${stu.role === "teacher" ? "管理員" : "學員"}</span>
+            </div>
+            <button type="button" class="btn primary inspect-stu-btn" style="padding:5px 11px; font-size:12.5px;">
+              ${stu.id === activeTargetId ? "目前檢視中" : "查看作答與批註"}
+            </button>
+          </div>
+          <div style="font-size:12px; color:#64748b;">帳號：${stu.email}　｜　最後更新：${formatTimeAgo(latestAt)}</div>
+          <div class="student-metrics">
+            ${chMetricsHtml}
+            <span>選擇題正確率：<strong>${accText}</strong></span>
+          </div>
+        `;
+
+        const nameInput = card.querySelector(".student-name-input");
+        const saveBtn = card.querySelector(".save-name-btn");
+        saveBtn.addEventListener("click", async () => {
+          saveBtn.disabled = true;
+          saveBtn.textContent = "儲存中...";
+          try {
+            await sync.updateStudentDisplayName(stu.id, nameInput.value);
+            saveBtn.textContent = "已儲存";
+            syncTeacherBars();
+            if (state.view === "chapters") renderChapterHub();
+            setTimeout(() => { saveBtn.textContent = "儲存名稱"; saveBtn.disabled = false; }, 1200);
+          } catch (err) {
+            saveBtn.textContent = "失敗";
+            alert(err.message || "更新名稱失敗，請確認已執行最新 schema.sql");
+            saveBtn.disabled = false;
+          }
+        });
+
+        card.querySelector(".inspect-stu-btn").addEventListener("click", async () => {
+          sync.viewingStudentId = stu.id;
+          els.studentMgmtModal.classList.remove("open");
+          await refreshAllAttemptsAndRender();
+        });
+
+        els.studentMgmtBody.appendChild(card);
+      }
+    } catch (err) {
+      els.studentMgmtBody.innerHTML = `<div class="form-msg error" style="display:block;">讀取學員資料失敗：${err.message || err}</div>`;
     }
   }
 
@@ -125,7 +240,9 @@
 
   function renderChapterHub() {
     if (sync.profile) {
-      els.hubUserSub.textContent = `目前帳號：${sync.profile.display_name || sync.profile.email}`;
+      const roleLabel = sync.isTeacher() ? "管理員" : "學員";
+      const roleCls = sync.isTeacher() ? "teacher" : "student";
+      els.hubUserSub.innerHTML = `目前帳號：${sync.profile.display_name || sync.profile.email}<span class="role-chip ${roleCls}">${roleLabel}</span>`;
     } else {
       els.hubUserSub.textContent = "108 課綱｜本機離線試用模式";
     }
@@ -200,13 +317,62 @@
   }
 
   /* ========================================================================
-     LAYER 3: 2D MATRIX WORKSPACE
+     LAYER 3: 2D MATRIX WORKSPACE & ZOOM ENGINE
      ======================================================================== */
+  function applyZoom(nextZoom) {
+    const z = Math.round(Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom)) * 100) / 100;
+    state.zoom = z;
+    if (els.zoomResetBtn) els.zoomResetBtn.textContent = `${Math.round(z * 100)}%`;
+
+    const isZoomed = z > 1.01;
+    els.variantCarousel.classList.toggle("zoom-locked", isZoomed);
+
+    els.variantCarousel.querySelectorAll(".zoom-viewport").forEach((vp) => {
+      vp.classList.toggle("is-zoomed", isZoomed);
+    });
+    els.variantCarousel.querySelectorAll(".card-ink-stage").forEach((stage) => {
+      stage.style.transform = z === 1 ? "" : `scale(${z})`;
+    });
+    state.controllers.forEach((ctrl) => ctrl.syncCanvasSize());
+  }
+
+  function attachPinchZoom(viewportEl) {
+    let startDist = 0;
+    let startZoom = 1;
+
+    function touchDist(t1, t2) {
+      const dx = t1.clientX - t2.clientX;
+      const dy = t1.clientY - t2.clientY;
+      return Math.hypot(dx, dy);
+    }
+
+    viewportEl.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 2) {
+        startDist = touchDist(e.touches[0], e.touches[1]);
+        startZoom = state.zoom;
+      }
+    }, { passive: true });
+
+    viewportEl.addEventListener("touchmove", (e) => {
+      if (e.touches.length === 2 && startDist > 10) {
+        e.preventDefault();
+        const curDist = touchDist(e.touches[0], e.touches[1]);
+        const ratio = curDist / startDist;
+        applyZoom(startZoom * ratio);
+      }
+    }, { passive: false });
+
+    viewportEl.addEventListener("touchend", (e) => {
+      if (e.touches.length < 2) startDist = 0;
+    }, { passive: true });
+  }
+
   function enterWorkspace(chIdx, rowIdx = 0, variantIdx = 0) {
     state.chapterIdx = chIdx;
     state.rowIdx = Math.max(0, Math.min(rowIdx, chapters[chIdx].rows.length - 1));
     state.variantIdx = variantIdx;
     state.tipOpen = false;
+    state.zoom = 1.0;
     showView("workspace");
     renderWorkspaceRow();
   }
@@ -232,6 +398,7 @@
   }
 
   function scrollToVariant(idx, smooth = true) {
+    if (state.zoom !== 1.0) applyZoom(1.0);
     const row = currentRow();
     const clamped = Math.max(0, Math.min(idx, row.questions.length - 1));
     state.variantIdx = clamped;
@@ -297,6 +464,7 @@
         state.rowIdx = idx;
         state.variantIdx = 0;
         state.tipOpen = false;
+        state.zoom = 1.0;
         renderWorkspaceRow();
         window.scrollTo({ top: 0, behavior: "smooth" });
       });
@@ -377,11 +545,11 @@
 
       const teacherNoteView = sync.isViewingStudent()
         ? `<div class="teacher-note-box">
-            <div class="teacher-note-label">老師課後批註（自動同步給學生查看）</div>
+            <div class="teacher-note-label">批註提醒（自動同步給學員查看）</div>
             <textarea class="teacher-note-input" placeholder="寫下本題觀念提醒或解題建議...">${attempt.teacher_note || ""}</textarea>
           </div>`
         : (attempt.teacher_note
-            ? `<div class="student-teacher-note"><strong>老師批註：</strong>${attempt.teacher_note}</div>`
+            ? `<div class="student-teacher-note"><strong>批註提醒：</strong>${attempt.teacher_note}</div>`
             : "");
 
       const slide = document.createElement("div");
@@ -396,22 +564,26 @@
             </div>
             <div class="q-header-right">
               ${resultHtml}
-              <span>${readOnlyInk ? "唯讀檢視模式" : "Apple Pencil 全區可畫記"}</span>
+              <span>${readOnlyInk ? "唯讀檢視模式" : "Apple Pencil 全區可畫記・雙指可縮放"}</span>
             </div>
           </div>
 
-          <div class="card-ink-stage">
-            <canvas class="ink-overlay"></canvas>
-            <div class="q-content-row">
-              <div class="q-content-main">
-                <div class="q-stem">${q.stem}</div>
-                ${q.given ? `<div class="q-given">${q.given}</div>` : ""}
-                ${optsHtml}
+          <div class="zoom-viewport">
+            <div class="zoom-sizer">
+              <div class="card-ink-stage">
+                <canvas class="ink-overlay"></canvas>
+                <div class="q-content-row">
+                  <div class="q-content-main">
+                    <div class="q-stem">${q.stem}</div>
+                    ${q.given ? `<div class="q-given">${q.given}</div>` : ""}
+                    ${optsHtml}
+                  </div>
+                  ${q.svg ? `<div class="q-figure">${q.svg}</div>` : ""}
+                </div>
+                <div class="pad-spacer" style="height:${attempt.pad_height || 260}px;">
+                  <span class="pad-watermark">手寫計算與畫記區（支援雙指縮放與「加大空白」）</span>
+                </div>
               </div>
-              ${q.svg ? `<div class="q-figure">${q.svg}</div>` : ""}
-            </div>
-            <div class="pad-spacer" style="height:${attempt.pad_height || 260}px;">
-              <span class="pad-watermark">手寫計算與畫記區（可於下方點「加大空白」）</span>
             </div>
           </div>
 
@@ -441,12 +613,18 @@
       els.variantCarousel.appendChild(slide);
 
       const card = slide.querySelector(".q-card");
+      const viewportEl = card.querySelector(".zoom-viewport");
+      const sizerEl = card.querySelector(".zoom-sizer");
+      attachPinchZoom(viewportEl);
+
       const ctrl = new window.QuestionInkController({
         key,
         stageEl: card.querySelector(".card-ink-stage"),
+        sizerEl,
         canvasEl: card.querySelector(".ink-overlay"),
         padEl: card.querySelector(".pad-spacer"),
         getToolState: () => state.tool,
+        getScale: () => state.zoom,
         isReadOnly: () => sync.isViewingStudent(),
         onActivate: () => {
           state.variantIdx = slideIdx;
@@ -515,6 +693,7 @@
 
     renderVariantPills();
     updateRowNavFooter();
+    applyZoom(state.zoom);
     requestAnimationFrame(() => scrollToVariant(state.variantIdx, false));
   }
 
@@ -598,8 +777,17 @@
       await refreshAllAttemptsAndRender();
     });
 
+    // Admin Student Management modal
+    els.hubManageStudentsBtn.addEventListener("click", openStudentMgmtModal);
+    els.wsManageStudentsBtn.addEventListener("click", openStudentMgmtModal);
+    qs("closeStudentMgmtBtn").addEventListener("click", () => els.studentMgmtModal.classList.remove("open"));
+    els.studentMgmtModal.addEventListener("click", (e) => {
+      if (e.target === els.studentMgmtModal) els.studentMgmtModal.classList.remove("open");
+    });
+
     // Layer 3: Topbar & Navigation
     qs("backToHubBtn").addEventListener("click", () => {
+      applyZoom(1.0);
       renderChapterHub();
       showView("chapters");
     });
@@ -625,9 +813,15 @@
       els.toggleTipBtn.querySelector("span").textContent = state.tipOpen ? "隱藏脈絡" : "顯示本列脈絡";
     });
 
+    // Zoom buttons
+    qs("zoomOutBtn").addEventListener("click", () => applyZoom(state.zoom - ZOOM_STEP));
+    qs("zoomInBtn").addEventListener("click", () => applyZoom(state.zoom + ZOOM_STEP));
+    els.zoomResetBtn.addEventListener("click", () => applyZoom(1.0));
+
     // Horizontal swipe sync
     let scrollRaf = null;
     els.variantCarousel.addEventListener("scroll", () => {
+      if (state.zoom > 1.01) return;
       if (scrollRaf) return;
       scrollRaf = requestAnimationFrame(() => {
         scrollRaf = null;
@@ -650,6 +844,7 @@
       state.rowIdx -= 1;
       state.variantIdx = 0;
       state.tipOpen = false;
+      state.zoom = 1.0;
       renderWorkspaceRow();
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
@@ -659,6 +854,7 @@
       state.rowIdx += 1;
       state.variantIdx = 0;
       state.tipOpen = false;
+      state.zoom = 1.0;
       renderWorkspaceRow();
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
@@ -723,6 +919,7 @@
     els.hubStatusText = qs("hubStatusText");
     els.hubTeacherBar = qs("hubTeacherBar");
     els.hubStudentSelect = qs("hubStudentSelect");
+    els.hubManageStudentsBtn = qs("hubManageStudentsBtn");
     els.chapterGrid = qs("chapterGrid");
     els.wsChapterTitle = qs("wsChapterTitle");
     els.wsRowProgress = qs("wsRowProgress");
@@ -730,10 +927,12 @@
     els.wsStatusText = qs("wsStatusText");
     els.wsTeacherBar = qs("wsTeacherBar");
     els.wsStudentSelect = qs("wsStudentSelect");
+    els.wsManageStudentsBtn = qs("wsManageStudentsBtn");
     els.rowCatPill = qs("rowCatPill");
     els.rowTitleText = qs("rowTitleText");
     els.toggleTipBtn = qs("toggleTipBtn");
     els.rowTipBox = qs("rowTipBox");
+    els.zoomResetBtn = qs("zoomResetBtn");
     els.variantPills = qs("variantPills");
     els.swipeHintWrap = qs("swipeHintWrap");
     els.swipeHintText = qs("swipeHintText");
@@ -751,6 +950,8 @@
     els.overviewModal = qs("overviewModal");
     els.overviewTitle = qs("overviewTitle");
     els.overviewBody = qs("overviewBody");
+    els.studentMgmtModal = qs("studentMgmtModal");
+    els.studentMgmtBody = qs("studentMgmtBody");
 
     sync.onStatusChange = setStatus;
     bindEvents();
