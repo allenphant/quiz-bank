@@ -1,975 +1,1628 @@
 /**
- * 3-Layer Multi-Chapter iPad Chemistry App Controller
- * Layer 1: Login Gate (auto-skipped if Supabase session active)
- * Layer 2: Chapter Hub (progress bars, overview modal, quick jump, Admin Student Management)
- * Layer 3: 2D Matrix Workspace (1 row = 1 core concept; swipe left for variants; zoomable 80%-220% ink stage)
+ * Main Application Controller (v4)
+ * - 4-Layer Student Flow: Login -> Subject Hub -> Chapter Hub -> 2D Matrix / Filtered Playlist Workspace
+ * - Unified Mistake Notebook & Multi-Tag Filter Explorer (with optional Practice Timer)
+ * - Dual Independent Collapsible Accordions (基礎觀念 / 解題思路) + 7-Block Qualified Solution Renderer
+ * - Revision History Timeline + Clean-Canvas Retry + Star Bookmark State Machine (with 3s Undo Toast)
+ * - Silent Active Time Telemetry (solve_seconds / review_seconds) + Style B Light/Dark Mode
  */
 (function () {
-  const LETTERS = ["A", "B", "C", "D", "E"];
-  const MIN_ZOOM = 0.8;
-  const MAX_ZOOM = 2.2;
-  const ZOOM_STEP = 0.2;
-  const chapters = window.CHEM_CHAPTERS || [];
-  const sync = new window.SyncManager();
+  const F = window.ChemFormat;
+  const THEME_KEY = "quiz_bank_theme_v4";
+
+  const SUN_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></svg>`;
+  const MOON_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>`;
+  const STAR_OUTLINE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
+  const STAR_FILLED = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
 
   const state = {
-    view: "login", // "login" | "chapters" | "workspace"
-    chapterIdx: 0,
-    rowIdx: 0,
-    variantIdx: 0,
-    tipOpen: false,
-    zoom: 1.0,
-    attempts: {},          // "chapterId::qNo" -> attempt record
-    controllers: [],       // ordered array of QuestionInkController for current row's horizontal slides
-    tool: {
-      mode: "pen",
-      color: "#1e293b",
-      width: 2.4,
-      fingerDraw: false
-    }
+    view: "login", // login | subjects | chapters | filter | workspace | admin
+    currentSubjectId: null,
+    currentChapterId: null,
+    attempts: {}, // question_id -> attempt metadata (+ loaded strokes when opened)
+
+    // Filter Explorer state
+    filterOriginView: "subjects",
+    filterScopeSubjectId: null,
+    filter: {
+      chapters: new Set(),
+      categories: new Set(),
+      formats: new Set(),
+      tags: new Set(),
+      statuses: new Set()
+    },
+
+    // Workspace state
+    wsMode: "chapter", // "chapter" | "playlist"
+    wsReturnView: "chapters",
+    rowIndex: 0,
+    variantIndex: 0,
+    playlistQuestions: [],
+    playlistIndex: 0,
+    activeRevisionIndex: null, // null = current live attempt, number = index into revisions[]
+
+    zoom: 1,
+    tool: { mode: "pen", color: "#18181b", width: 2.4, fingerDraw: false },
+    inkControllers: new Map(),
+    activeInk: null
   };
 
-  const els = {};
-  const qs = (id) => document.getElementById(id);
+  let sync = null;
+  let admin = null;
+  let timeTracker = null;
+  let practiceClock = null;
+  let toastTimer = null;
+  let toastUndoAction = null;
+  let carouselScrollTimer = null;
 
-  function currentChapter() { return chapters[state.chapterIdx]; }
-  function currentRow() { return currentChapter().rows[state.rowIdx]; }
-  function attemptKey(chId, qNo) { return `${chId}::${qNo}`; }
-
-  function isAttemptDone(a) {
-    return !!(a && (a.is_revealed || (a.selected_options && a.selected_options.length > 0) || (a.strokes && a.strokes.length > 0)));
+  // --------------------------------------------------------------------------
+  // Theme (Style B Light / Dark Mode)
+  // --------------------------------------------------------------------------
+  function applyTheme(theme) {
+    const t = theme === "dark" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", t);
+    try { localStorage.setItem(THEME_KEY, t); } catch (_) {}
+    document.querySelectorAll(".theme-toggle-btn").forEach((btn) => {
+      btn.innerHTML = t === "dark" ? SUN_SVG : MOON_SVG;
+    });
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", t === "dark" ? "#09090b" : "#18181b");
+    // Redraw visible ink canvases so dark ink adapts cleanly on dark mode
+    state.inkControllers.forEach((ctrl) => ctrl.redrawAll());
   }
 
-  function getOrCreateAttempt(chId, qNo) {
-    const key = attemptKey(chId, qNo);
-    if (!state.attempts[key]) {
-      state.attempts[key] = {
-        chapter_id: chId,
-        question_no: qNo,
+  function initTheme() {
+    let saved = "light";
+    try { saved = localStorage.getItem(THEME_KEY) || "light"; } catch (_) {}
+    applyTheme(saved);
+    document.querySelectorAll(".theme-toggle-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const curr = document.documentElement.getAttribute("data-theme");
+        applyTheme(curr === "dark" ? "light" : "dark");
+      });
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // Toast with Optional Undo (3s)
+  // --------------------------------------------------------------------------
+  function showToast(message, undoFn = null) {
+    const el = document.getElementById("appToast");
+    const txt = document.getElementById("toastText");
+    const undoBtn = document.getElementById("toastUndoBtn");
+    if (!el || !txt) return;
+    txt.textContent = message;
+    toastUndoAction = undoFn;
+    undoBtn.classList.toggle("hidden", !undoFn);
+    el.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.classList.remove("show");
+      toastUndoAction = null;
+    }, undoFn ? 4000 : 2600);
+  }
+
+  // --------------------------------------------------------------------------
+  // View Router & Status Sync
+  // --------------------------------------------------------------------------
+  function showView(viewName) {
+    if (state.view === "workspace" && viewName !== "workspace") {
+      timeTracker.stop();
+      practiceClock.stop();
+      document.getElementById("wsClockPill").classList.add("hidden");
+    }
+    state.view = viewName;
+    const map = {
+      login: "viewLogin",
+      subjects: "viewSubjects",
+      chapters: "viewChapters",
+      filter: "viewFilter",
+      workspace: "viewWorkspace",
+      admin: "viewAdmin"
+    };
+    Object.entries(map).forEach(([k, id]) => {
+      document.getElementById(id)?.classList.toggle("active", k === viewName);
+    });
+    window.scrollTo(0, 0);
+  }
+
+  function updateSyncBadges(status, text) {
+    document.querySelectorAll(".sync-pill").forEach((p) => {
+      p.classList.remove("synced", "saving", "error");
+      if (status === "synced" || status === "saving" || status === "error") p.classList.add(status);
+    });
+    document.querySelectorAll(".sync-text").forEach((el) => {
+      el.textContent = text;
+    });
+  }
+
+  function updateTeacherBanners() {
+    const isTeacher = sync.isTeacher();
+    document.querySelectorAll(".admin-entry-btn").forEach((btn) => {
+      btn.classList.toggle("hidden", !isTeacher);
+    });
+
+    const inspecting = sync.isViewingStudent();
+    const stu = inspecting ? sync.students.find((s) => s.id === sync.viewingStudentId) : null;
+    const label = inspecting
+      ? `正在檢視學員：${stu?.display_name || stu?.email || "學員"}（唯讀檢視筆跡，可於題目下方撰寫批註）`
+      : "";
+
+    ["subTeacherBanner", "chTeacherBanner", "wsTeacherBanner"].forEach((id) => {
+      document.getElementById(id)?.classList.toggle("hidden", !inspecting);
+    });
+    ["subTeacherBannerText", "chTeacherBannerText", "wsTeacherBannerText"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = label;
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // Attempt Helper & Mistake State Machine
+  // --------------------------------------------------------------------------
+  function getAttempt(q) {
+    if (!state.attempts[q.id]) {
+      state.attempts[q.id] = {
+        question_id: q.id,
+        subject_id: q.subject_id,
+        chapter_id: q.chapter_id,
         selected_options: [],
         self_checks: [false, false, false, false],
         is_revealed: false,
         is_correct: null,
-        strokes: [],
+        bookmarked: false,
+        review_status: "none",
+        attempt_count: 1,
+        solve_seconds: 0,
+        review_seconds: 0,
+        opened_concept: false,
+        opened_hint: false,
+        has_strokes: false,
+        stroke_count: 0,
         pad_height: 260,
         teacher_note: ""
       };
     }
-    return state.attempts[key];
+    return state.attempts[q.id];
   }
 
-  function evaluateCorrectness(q, selected) {
-    if (!q.answerKeys || q.answerKeys.length === 0) return null;
-    if (!selected || selected.length === 0) return null;
-    return [...q.answerKeys].sort().join(",") === [...selected].sort().join(",");
+  function isInMistakeBook(att) {
+    if (!att) return false;
+    if (att.review_status === "dismissed" || att.review_status === "mastered") return false;
+    return att.review_status === "needs_review" || !!att.bookmarked;
   }
 
-  function stripOptionPrefix(optText) {
-    return optText.replace(/^\([A-E]\)\s*/, "");
+  function isAttemptDone(att) {
+    if (!att) return false;
+    return !!(att.is_revealed || att.has_strokes || (att.selected_options && att.selected_options.length > 0));
   }
 
-  function setStatus(kind, text) {
-    [els.hubStatusPill, els.wsStatusPill].forEach((p) => {
-      if (p) p.className = `status-pill ${kind}`;
-    });
-    if (els.hubStatusText) els.hubStatusText.textContent = text;
-    if (els.wsStatusText) els.wsStatusText.textContent = text;
-  }
+  function toggleQuestionBookmark(q, onAfter) {
+    if (sync.isViewingStudent()) return;
+    const att = getAttempt(q);
+    const prevBookmark = att.bookmarked;
+    const prevStatus = att.review_status;
 
-  function showView(viewName) {
-    state.view = viewName;
-    els.viewLogin.classList.toggle("active", viewName === "login");
-    els.viewChapters.classList.toggle("active", viewName === "chapters");
-    els.viewWorkspace.classList.toggle("active", viewName === "workspace");
-    window.scrollTo({ top: 0, behavior: "instant" });
-  }
-
-  function syncTeacherBars() {
-    const isT = sync.isTeacher();
-    els.hubTeacherBar.classList.toggle("hidden", !isT);
-    els.wsTeacherBar.classList.toggle("hidden", !isT);
-    els.hubManageStudentsBtn.classList.toggle("hidden", !isT);
-    els.wsManageStudentsBtn.classList.toggle("hidden", !isT);
-    if (!isT) return;
-
-    const current = sync.viewingStudentId || sync.user.id;
-    [els.hubStudentSelect, els.wsStudentSelect].forEach((sel) => {
-      sel.innerHTML = "";
-      for (const s of sync.students) {
-        const opt = document.createElement("option");
-        opt.value = s.id;
-        opt.textContent = `${s.display_name || s.email}${s.role === "teacher" ? "（管理員本人）" : "（學員）"}`;
-        if (s.id === current) opt.selected = true;
-        sel.appendChild(opt);
-      }
-    });
-  }
-
-  async function refreshAllAttemptsAndRender() {
-    state.attempts = await sync.loadAllAttempts();
-    syncTeacherBars();
-    if (state.view === "chapters") {
-      renderChapterHub();
-    } else if (state.view === "workspace") {
-      renderWorkspaceRow();
+    if (isInMistakeBook(att)) {
+      // Remove from mistake book & mark dismissed so earlier wrong MCQ won't auto-re-add
+      att.bookmarked = false;
+      att.review_status = "dismissed";
+      sync.scheduleSaveAttempt(q, att, { immediate: true });
+      showToast("已移出錯題本", () => {
+        att.bookmarked = prevBookmark;
+        att.review_status = prevStatus;
+        sync.scheduleSaveAttempt(q, att, { immediate: true });
+        if (onAfter) onAfter();
+      });
+    } else {
+      att.bookmarked = true;
+      att.review_status = "needs_review";
+      sync.scheduleSaveAttempt(q, att, { immediate: true });
+      showToast("已加入錯題本");
     }
+    if (onAfter) onAfter();
   }
 
-  /* ========================================================================
-     ADMIN: STUDENT MANAGEMENT & PROGRESS OVERVIEW MODAL
-     ======================================================================== */
-  function formatTimeAgo(iso) {
-    if (!iso) return "尚無作答紀錄";
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return "尚無作答紀錄";
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    const hh = String(d.getHours()).padStart(2, "0");
-    const mm = String(d.getMinutes()).padStart(2, "0");
-    return `${y}/${m}/${day} ${hh}:${mm}`;
+  function markQuestionMastered(q, onAfter) {
+    if (sync.isViewingStudent()) return;
+    const att = getAttempt(q);
+    const prevBookmark = att.bookmarked;
+    const prevStatus = att.review_status;
+    att.bookmarked = false;
+    att.review_status = "mastered";
+    sync.scheduleSaveAttempt(q, att, { immediate: true });
+    showToast("已標記為「已攻克」", () => {
+      att.bookmarked = prevBookmark;
+      att.review_status = prevStatus;
+      sync.scheduleSaveAttempt(q, att, { immediate: true });
+      if (onAfter) onAfter();
+    });
+    if (onAfter) onAfter();
   }
 
-  async function openStudentMgmtModal() {
-    if (!sync.isTeacher()) return;
-    els.studentMgmtBody.innerHTML = `<div style="padding:14px; text-align:center; color:#64748b;">載入學員進度中...</div>`;
-    els.studentMgmtModal.classList.add("open");
+  // --------------------------------------------------------------------------
+  // Layer 2: Subject Hub (Always lands here even with 1 subject!)
+  // --------------------------------------------------------------------------
+  async function openSubjectHub() {
+    updateTeacherBanners();
+    await sync.loadCatalog();
+    state.attempts = await sync.loadAttemptMetadata();
+    renderSubjectHub();
+    showView("subjects");
+  }
 
-    try {
-      const { students, rows } = await sync.fetchTeacherOverview();
-      syncTeacherBars();
-      const activeTargetId = sync.viewingStudentId || sync.user.id;
+  function renderSubjectHub() {
+    const subjects = sync.getVisibleSubjects();
+    const who = sync.isViewingStudent()
+      ? (sync.students.find((s) => s.id === sync.viewingStudentId)?.display_name || "學員")
+      : (sync.profile?.display_name || sync.profile?.email || "");
+    document.getElementById("subHubUserText").textContent = `目前帳號：${who}`;
 
-      const chTotals = {};
-      for (const ch of chapters) {
-        chTotals[ch.id] = ch.rows.reduce((acc, r) => acc + r.questions.length, 0);
-      }
+    const visibleSubIds = new Set(subjects.map((s) => s.id));
+    const scopedQs = (sync.catalog.activeQuestions || []).filter((q) => visibleSubIds.has(q.subject_id));
+    const mistakeCount = scopedQs.filter((q) => isInMistakeBook(state.attempts[q.id])).length;
 
-      els.studentMgmtBody.innerHTML = "";
-      for (const stu of students) {
-        const stuRows = rows.filter((r) => r.user_id === stu.id);
-        const doneByCh = {};
-        let revealedMcq = 0;
-        let correctMcq = 0;
-        let latestAt = null;
+    document.getElementById("subjectQuickStrip").innerHTML = `
+      <button type="button" class="quick-card" id="subMistakeCard">
+        <div class="quick-card-left">
+          <div class="quick-icon" style="color:var(--warn);">${STAR_FILLED}</div>
+          <div>
+            <div class="quick-title">錯題本</div>
+            <div class="quick-sub">待複習題目集中重練與歷次筆跡對照</div>
+          </div>
+        </div>
+        <div class="quick-count">${mistakeCount}</div>
+      </button>
+      <button type="button" class="quick-card" id="subFilterCard">
+        <div class="quick-card-left">
+          <div class="quick-icon">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+          </div>
+          <div>
+            <div class="quick-title">進階題庫篩選</div>
+            <div class="quick-sub">依章節、題型、能力標籤自由組題練習</div>
+          </div>
+        </div>
+        <div class="quick-count">${scopedQs.length}</div>
+      </button>
+    `;
 
-        for (const r of stuRows) {
-          if (isAttemptDone(r)) {
-            doneByCh[r.chapter_id] = (doneByCh[r.chapter_id] || 0) + 1;
-          }
-          if (r.is_revealed && r.is_correct !== null && r.is_correct !== undefined) {
-            revealedMcq += 1;
-            if (r.is_correct) correctMcq += 1;
-          }
-          if (r.updated_at && (!latestAt || r.updated_at > latestAt)) {
-            latestAt = r.updated_at;
-          }
-        }
+    document.getElementById("subMistakeCard").addEventListener("click", () => {
+      openFilterExplorer({ originView: "subjects", scopeSubjectId: null, presetMistakes: true });
+    });
+    document.getElementById("subFilterCard").addEventListener("click", () => {
+      openFilterExplorer({ originView: "subjects", scopeSubjectId: null, presetMistakes: false });
+    });
 
-        const accText = revealedMcq > 0 ? `${Math.round((correctMcq / revealedMcq) * 100)}%（${correctMcq}/${revealedMcq}）` : "尚未核對選擇題";
-        const chMetricsHtml = chapters.map((ch) => {
-          const done = doneByCh[ch.id] || 0;
-          const total = chTotals[ch.id] || 0;
-          return `<span>${ch.code} ${ch.title}：<strong>${done}/${total}</strong></span>`;
-        }).join("");
+    const grid = document.getElementById("subjectGrid");
+    if (subjects.length === 0) {
+      grid.innerHTML = `<div class="empty-state">目前尚未開放任何科目或尚未匯入題庫，請聯繫管理員設定。</div>`;
+      return;
+    }
 
-        const card = document.createElement("div");
-        card.className = `student-mgmt-card${stu.id === activeTargetId ? " is-active-view" : ""}`;
-        card.innerHTML = `
-          <div class="student-mgmt-top">
-            <div class="student-name-edit">
-              <input type="text" class="student-name-input" value="${(stu.display_name || "").replace(/"/g, "&quot;")}" placeholder="顯示名稱">
-              <button type="button" class="btn save-name-btn" style="padding:4px 9px; font-size:12px;">儲存名稱</button>
-              <span class="role-chip ${stu.role === "teacher" ? "teacher" : "student"}">${stu.role === "teacher" ? "管理員" : "學員"}</span>
+    grid.innerHTML = subjects.map((sub) => {
+      const subQs = scopedQs.filter((q) => q.subject_id === sub.id);
+      const done = subQs.filter((q) => isAttemptDone(state.attempts[q.id])).length;
+      const pct = subQs.length ? Math.round((done / subQs.length) * 100) : 0;
+      const subMistakes = subQs.filter((q) => isInMistakeBook(state.attempts[q.id])).length;
+      return `
+        <article class="hub-card">
+          <div class="hub-card-top">
+            <span class="badge dark">${F.escapeHtml(sub.subtitle || "108 課綱")}</span>
+            <span class="badge">${sub.chapters.length} 章節・${subQs.length} 題</span>
+          </div>
+          <h3>${F.escapeHtml(sub.title)}</h3>
+          <p class="desc">${F.escapeHtml(sub.description || "")}</p>
+          <div>
+            <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+            <div class="progress-meta" style="margin-top:6px;">
+              <span>已練習 ${done} / ${subQs.length} 題（${pct}%）</span>
+              <span>待複習 ${subMistakes} 題</span>
             </div>
-            <button type="button" class="btn primary inspect-stu-btn" style="padding:5px 11px; font-size:12.5px;">
-              ${stu.id === activeTargetId ? "目前檢視中" : "查看作答與批註"}
-            </button>
           </div>
-          <div style="font-size:12px; color:#64748b;">帳號：${stu.email}　｜　最後更新：${formatTimeAgo(latestAt)}</div>
-          <div class="student-metrics">
-            ${chMetricsHtml}
-            <span>選擇題正確率：<strong>${accText}</strong></span>
+          <div class="hub-card-actions">
+            <button type="button" class="btn primary enter-sub-btn" data-sub="${F.escapeHtml(sub.id)}">進入章節大廳</button>
           </div>
-        `;
+        </article>`;
+    }).join("");
 
-        const nameInput = card.querySelector(".student-name-input");
-        const saveBtn = card.querySelector(".save-name-btn");
-        saveBtn.addEventListener("click", async () => {
-          saveBtn.disabled = true;
-          saveBtn.textContent = "儲存中...";
-          try {
-            await sync.updateStudentDisplayName(stu.id, nameInput.value);
-            saveBtn.textContent = "已儲存";
-            syncTeacherBars();
-            if (state.view === "chapters") renderChapterHub();
-            setTimeout(() => { saveBtn.textContent = "儲存名稱"; saveBtn.disabled = false; }, 1200);
-          } catch (err) {
-            saveBtn.textContent = "失敗";
-            alert(err.message || "更新名稱失敗，請確認已執行最新 schema.sql");
-            saveBtn.disabled = false;
-          }
-        });
-
-        card.querySelector(".inspect-stu-btn").addEventListener("click", async () => {
-          sync.viewingStudentId = stu.id;
-          els.studentMgmtModal.classList.remove("open");
-          await refreshAllAttemptsAndRender();
-        });
-
-        els.studentMgmtBody.appendChild(card);
-      }
-    } catch (err) {
-      els.studentMgmtBody.innerHTML = `<div class="form-msg error" style="display:block;">讀取學員資料失敗：${err.message || err}</div>`;
-    }
+    grid.querySelectorAll(".enter-sub-btn").forEach((btn) => {
+      btn.addEventListener("click", () => openChapterHub(btn.dataset.sub));
+    });
   }
 
-  /* ========================================================================
-     LAYER 2: CHAPTER HUB
-     ======================================================================== */
-  function openOverviewModal(ch) {
-    els.overviewTitle.textContent = `${ch.code}・${ch.title}｜開頭觀念與邊界速查`;
-    els.overviewBody.innerHTML = (ch.overview || []).map((item) => `
-      <div class="overview-item">
-        <h4>${item.title}</h4>
-        <p>${item.body}</p>
-      </div>
-    `).join("");
-    els.overviewModal.classList.add("open");
+  // --------------------------------------------------------------------------
+  // Layer 3: Chapter Hub
+  // --------------------------------------------------------------------------
+  async function openChapterHub(subjectId) {
+    state.currentSubjectId = subjectId;
+    updateTeacherBanners();
+    state.attempts = await sync.loadAttemptMetadata();
+    renderChapterHub();
+    showView("chapters");
   }
 
   function renderChapterHub() {
-    if (sync.profile) {
-      const roleLabel = sync.isTeacher() ? "管理員" : "學員";
-      const roleCls = sync.isTeacher() ? "teacher" : "student";
-      els.hubUserSub.innerHTML = `目前帳號：${sync.profile.display_name || sync.profile.email}<span class="role-chip ${roleCls}">${roleLabel}</span>`;
-    } else {
-      els.hubUserSub.textContent = "108 課綱｜本機離線試用模式";
+    const sub = sync.catalog.bySubjectId.get(state.currentSubjectId);
+    if (!sub) {
+      openSubjectHub();
+      return;
     }
+    document.getElementById("chHubTitle").textContent = sub.title;
+    document.getElementById("chHubSub").textContent = sub.subtitle || "108 課綱";
+    document.getElementById("chHubHeading").textContent = sub.title;
 
-    els.chapterGrid.innerHTML = "";
-    chapters.forEach((ch, chIdx) => {
-      const allQs = ch.rows.flatMap((r) => r.questions);
-      const doneCount = allQs.filter((q) => isAttemptDone(state.attempts[attemptKey(ch.id, q.no)])).length;
-      const pct = allQs.length ? Math.round((doneCount / allQs.length) * 100) : 0;
+    const subQs = (sync.catalog.activeQuestions || []).filter((q) => q.subject_id === sub.id);
+    const mistakeCount = subQs.filter((q) => isInMistakeBook(state.attempts[q.id])).length;
 
-      const card = document.createElement("article");
-      card.className = "chapter-card";
-      card.innerHTML = `
-        <div class="chapter-card-top">
+    document.getElementById("chapterQuickStrip").innerHTML = `
+      <button type="button" class="quick-card" id="chMistakeCard">
+        <div class="quick-card-left">
+          <div class="quick-icon" style="color:var(--warn);">${STAR_FILLED}</div>
           <div>
-            <span class="chapter-eyebrow">${ch.code}・${ch.subtitle}</span>
-            <h3>${ch.title}</h3>
-          </div>
-          <span class="chapter-stats-badge">${ch.rows.length} 組觀念・${allQs.length} 題</span>
-        </div>
-
-        <p class="chapter-desc">${ch.description || ""}</p>
-
-        <div class="progress-wrap">
-          <div class="progress-meta">
-            <span>學習進度</span>
-            <span>已完成 ${doneCount} / ${allQs.length} 題（${pct}%）</span>
-          </div>
-          <div class="progress-track">
-            <div class="progress-fill" style="width:${pct}%;"></div>
+            <div class="quick-title">本科錯題本</div>
+            <div class="quick-sub">待複習題目集中重練</div>
           </div>
         </div>
-
-        <div class="chapter-card-actions">
-          <button type="button" class="btn primary enter-ch-btn" style="flex:1;">
-            <span>進入本章練習</span>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path>
-            </svg>
-          </button>
-          <button type="button" class="btn overview-ch-btn">觀念速查</button>
-          <button type="button" class="btn toggle-rows-btn">快速跳題</button>
+        <div class="quick-count">${mistakeCount}</div>
+      </button>
+      <button type="button" class="quick-card" id="chFilterCard">
+        <div class="quick-card-left">
+          <div class="quick-icon">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+          </div>
+          <div>
+            <div class="quick-title">依標籤篩選練習</div>
+            <div class="quick-sub">跨章節挑選題型、附圖表或能力標籤</div>
+          </div>
         </div>
+        <div class="quick-count">${subQs.length}</div>
+      </button>
+    `;
 
-        <div class="chapter-row-list hidden">
-          ${ch.rows.map((r, rIdx) => {
-            const rDone = r.questions.filter((q) => isAttemptDone(state.attempts[attemptKey(ch.id, q.no)])).length;
-            return `<button type="button" class="chapter-row-btn" data-row="${rIdx}">
-              <span><strong>${rIdx + 1}.</strong> ${r.title}</span>
-              <span class="row-count-tag">${rDone}/${r.questions.length} 題</span>
-            </button>`;
-          }).join("")}
-        </div>
-      `;
+    document.getElementById("chMistakeCard").addEventListener("click", () => {
+      openFilterExplorer({ originView: "chapters", scopeSubjectId: sub.id, presetMistakes: true });
+    });
+    document.getElementById("chFilterCard").addEventListener("click", () => {
+      openFilterExplorer({ originView: "chapters", scopeSubjectId: sub.id, presetMistakes: false });
+    });
 
-      card.querySelector(".enter-ch-btn").addEventListener("click", () => enterWorkspace(chIdx, 0, 0));
-      card.querySelector(".overview-ch-btn").addEventListener("click", () => openOverviewModal(ch));
+    const grid = document.getElementById("chapterGrid");
+    const chapters = (sub.chapters || []).filter((c) => c.is_active !== false);
+    grid.innerHTML = chapters.map((ch) => {
+      const qs = ch.questions || [];
+      const done = qs.filter((q) => isAttemptDone(state.attempts[q.id])).length;
+      const pct = qs.length ? Math.round((done / qs.length) * 100) : 0;
+      const revCnt = qs.filter((q) => isInMistakeBook(state.attempts[q.id])).length;
+      return `
+        <article class="hub-card">
+          <div class="hub-card-top">
+            <span class="badge dark">${F.escapeHtml(ch.code)}</span>
+            <span class="badge">${ch.rows.length} 組觀念・${qs.length} 題</span>
+          </div>
+          <h3>${F.escapeHtml(ch.title)}</h3>
+          <p class="desc">${F.escapeHtml(ch.description || "")}</p>
+          <div>
+            <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+            <div class="progress-meta" style="margin-top:6px;">
+              <span>完成 ${done} / ${qs.length} 題（${pct}%）</span>
+              <span>待複習 ${revCnt} 題</span>
+            </div>
+          </div>
+          <div class="hub-card-actions">
+            <button type="button" class="btn primary enter-ch-btn" data-ch="${F.escapeHtml(ch.id)}">開始練習</button>
+            <button type="button" class="btn ch-overview-btn" data-ch="${F.escapeHtml(ch.id)}">觀念速查</button>
+          </div>
+        </article>`;
+    }).join("");
 
-      const rowList = card.querySelector(".chapter-row-list");
-      const toggleBtn = card.querySelector(".toggle-rows-btn");
-      toggleBtn.addEventListener("click", () => {
-        const isHidden = rowList.classList.toggle("hidden");
-        toggleBtn.textContent = isHidden ? "快速跳題" : "收合清單";
-      });
-
-      card.querySelectorAll(".chapter-row-btn").forEach((btn) => {
-        btn.addEventListener("click", () => enterWorkspace(chIdx, Number(btn.dataset.row), 0));
-      });
-
-      els.chapterGrid.appendChild(card);
+    grid.querySelectorAll(".enter-ch-btn").forEach((btn) => {
+      btn.addEventListener("click", () => openChapterWorkspace(btn.dataset.ch, 0, 0));
+    });
+    grid.querySelectorAll(".ch-overview-btn").forEach((btn) => {
+      btn.addEventListener("click", () => openOverviewModal(btn.dataset.ch));
     });
   }
 
-  /* ========================================================================
-     LAYER 3: 2D MATRIX WORKSPACE & ZOOM ENGINE
-     ======================================================================== */
-  function applyZoom(nextZoom) {
-    const z = Math.round(Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom)) * 100) / 100;
-    state.zoom = z;
-    if (els.zoomResetBtn) els.zoomResetBtn.textContent = `${Math.round(z * 100)}%`;
-
-    const isZoomed = z > 1.01;
-    els.variantCarousel.classList.toggle("zoom-locked", isZoomed);
-
-    els.variantCarousel.querySelectorAll(".zoom-viewport").forEach((vp) => {
-      vp.classList.toggle("is-zoomed", isZoomed);
-    });
-    els.variantCarousel.querySelectorAll(".card-ink-stage").forEach((stage) => {
-      stage.style.transform = z === 1 ? "" : `scale(${z})`;
-    });
-    state.controllers.forEach((ctrl) => ctrl.syncCanvasSize());
+  // --------------------------------------------------------------------------
+  // Unified Mistake Notebook & Multi-Tag Filter Explorer
+  // --------------------------------------------------------------------------
+  async function openFilterExplorer({ originView = "subjects", scopeSubjectId = null, presetMistakes = false }) {
+    state.filterOriginView = originView;
+    state.filterScopeSubjectId = scopeSubjectId;
+    state.filter = {
+      chapters: new Set(),
+      categories: new Set(),
+      formats: new Set(),
+      tags: new Set(),
+      statuses: new Set(presetMistakes ? ["needs_review"] : [])
+    };
+    state.attempts = await sync.loadAttemptMetadata();
+    document.getElementById("filterTitle").textContent = presetMistakes ? "錯題本" : "題庫篩選";
+    renderFilterExplorer();
+    showView("filter");
   }
 
-  function attachPinchZoom(viewportEl) {
-    let startDist = 0;
-    let startZoom = 1;
+  function getFilterPool() {
+    const visibleSubIds = new Set(sync.getVisibleSubjects().map((s) => s.id));
+    return (sync.catalog.activeQuestions || []).filter((q) => {
+      if (!visibleSubIds.has(q.subject_id)) return false;
+      if (state.filterScopeSubjectId && q.subject_id !== state.filterScopeSubjectId) return false;
+      return true;
+    });
+  }
 
-    function touchDist(t1, t2) {
-      const dx = t1.clientX - t2.clientX;
-      const dy = t1.clientY - t2.clientY;
-      return Math.hypot(dx, dy);
+  function getFilteredQuestions() {
+    const pool = getFilterPool();
+    const f = state.filter;
+    return pool.filter((q) => {
+      if (f.chapters.size > 0 && !f.chapters.has(q.chapter_id)) return false;
+      const row = sync.catalog.byRowId.get(q.row_id);
+      if (f.categories.size > 0 && !f.categories.has(row?.cat_short || "")) return false;
+
+      if (f.formats.size > 0) {
+        let ok = false;
+        if (f.formats.has("all_choice") && (q.question_type === "single_choice" || q.question_type === "multi_choice")) ok = true;
+        if (f.formats.has(q.question_type)) ok = true;
+        if (f.formats.has("has_visual") && q.has_visual) ok = true;
+        if (f.formats.has("core") && (q.variant_label || "").includes("母題")) ok = true;
+        if (f.formats.has("variant") && !(q.variant_label || "").includes("母題")) ok = true;
+        if (!ok) return false;
+      }
+
+      if (f.tags.size > 0) {
+        const qTags = new Set(q.tags || []);
+        const matched = [...f.tags].every((t) => qTags.has(t));
+        if (!matched) return false;
+      }
+
+      if (f.statuses.size > 0) {
+        const att = state.attempts[q.id];
+        let matched = false;
+        if (f.statuses.has("needs_review") && isInMistakeBook(att)) matched = true;
+        if (f.statuses.has("mastered") && att?.review_status === "mastered") matched = true;
+        if (f.statuses.has("unattempted") && !isAttemptDone(att)) matched = true;
+        if (f.statuses.has("correct") && att?.is_revealed && att?.is_correct === true) matched = true;
+        if (f.statuses.has("has_strokes") && att?.has_strokes) matched = true;
+        if (f.statuses.has("has_note") && (att?.teacher_note || "").trim().length > 0) matched = true;
+        if (!matched) return false;
+      }
+
+      return true;
+    });
+  }
+
+  function renderFilterExplorer() {
+    const pool = getFilterPool();
+    const f = state.filter;
+
+    const chapters = [];
+    const seenCh = new Set();
+    const categories = new Set();
+    const allTags = new Set();
+
+    for (const q of pool) {
+      if (!seenCh.has(q.chapter_id)) {
+        seenCh.add(q.chapter_id);
+        const ch = sync.catalog.byChapterId.get(q.chapter_id);
+        if (ch) chapters.push(ch);
+      }
+      if (f.chapters.size === 0 || f.chapters.has(q.chapter_id)) {
+        const row = sync.catalog.byRowId.get(q.row_id);
+        if (row?.cat_short) categories.add(row.cat_short);
+      }
+      (q.tags || []).forEach((t) => allTags.add(t));
     }
 
-    viewportEl.addEventListener("touchstart", (e) => {
-      if (e.touches.length === 2) {
-        startDist = touchDist(e.touches[0], e.touches[1]);
-        startZoom = state.zoom;
-      }
-    }, { passive: true });
+    const chip = (group, val, label) => {
+      const active = f[group].has(val) ? "active" : "";
+      return `<button type="button" class="chip ${active}" data-fg="${group}" data-fv="${F.escapeHtml(val)}">${F.escapeHtml(label)}</button>`;
+    };
 
-    viewportEl.addEventListener("touchmove", (e) => {
-      if (e.touches.length === 2 && startDist > 10) {
-        e.preventDefault();
-        const curDist = touchDist(e.touches[0], e.touches[1]);
-        const ratio = curDist / startDist;
-        applyZoom(startZoom * ratio);
-      }
-    }, { passive: false });
+    document.getElementById("filterPanel").innerHTML = `
+      <div class="filter-group">
+        <div class="filter-group-label">章節</div>
+        <div class="chip-row">${chapters.map((c) => chip("chapters", c.id, `${c.code} ${c.title}`)).join("")}</div>
+      </div>
+      <div class="filter-group">
+        <div class="filter-group-label">觀念主題</div>
+        <div class="chip-row">${[...categories].map((cat) => chip("categories", cat, cat)).join("")}</div>
+      </div>
+      <div class="filter-group">
+        <div class="filter-group-label">題型格式</div>
+        <div class="chip-row">
+          ${chip("formats", "all_choice", "全部選擇題")}
+          ${chip("formats", "single_choice", "單選題")}
+          ${chip("formats", "multi_choice", "多選題")}
+          ${chip("formats", "free_response", "非選計算題")}
+          ${chip("formats", "has_visual", "附圖表")}
+          ${chip("formats", "core", "經典母題")}
+          ${chip("formats", "variant", "延伸類題")}
+        </div>
+      </div>
+      <div class="filter-group">
+        <div class="filter-group-label">能力標籤</div>
+        <div class="chip-row">${[...allTags].map((t) => chip("tags", t, t)).join("")}</div>
+      </div>
+      <div class="filter-group">
+        <div class="filter-group-label">個人狀態</div>
+        <div class="chip-row">
+          ${chip("statuses", "needs_review", "錯題本待複習")}
+          ${chip("statuses", "mastered", "已攻克")}
+          ${chip("statuses", "unattempted", "尚未作答")}
+          ${chip("statuses", "correct", "已答對")}
+          ${chip("statuses", "has_strokes", "有手寫筆跡")}
+          ${chip("statuses", "has_note", "有老師批註")}
+        </div>
+      </div>
+    `;
 
-    viewportEl.addEventListener("touchend", (e) => {
-      if (e.touches.length < 2) startDist = 0;
-    }, { passive: true });
+    document.querySelectorAll("#filterPanel .chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const g = btn.dataset.fg;
+        const v = btn.dataset.fv;
+        if (f[g].has(v)) f[g].delete(v);
+        else f[g].add(v);
+        renderFilterExplorer();
+      });
+    });
+
+    const matches = getFilteredQuestions();
+    document.getElementById("filterMatchCount").textContent = `符合條件：${matches.length} 題`;
+    const startBtn = document.getElementById("startFilteredPracticeBtn");
+    startBtn.textContent = `開始連續練習這 ${matches.length} 題`;
+    startBtn.disabled = matches.length === 0;
+
+    const listEl = document.getElementById("filterResultsList");
+    if (matches.length === 0) {
+      listEl.innerHTML = `<div class="empty-state">目前篩選條件下沒有題目，可點右上角「清除條件」重新組合。</div>`;
+      return;
+    }
+
+    listEl.innerHTML = matches.map((q, idx) => {
+      const ch = sync.catalog.byChapterId.get(q.chapter_id);
+      const att = state.attempts[q.id];
+      const starred = isInMistakeBook(att);
+      const mastered = att?.review_status === "mastered";
+      return `
+        <div class="filter-item">
+          <div class="filter-item-main" data-open-idx="${idx}">
+            <div class="filter-item-top">
+              <span class="badge dark">${F.escapeHtml(ch?.code || "")}</span>
+              <strong style="font-size:14px;">${F.escapeHtml(q.label)}</strong>
+              <span class="badge">${F.getTypeLabel(q.question_type)}</span>
+              ${q.has_visual ? `<span class="badge info">附圖表</span>` : ""}
+              ${(q.tags || []).slice(0, 3).map((t) => `<span class="badge">${F.escapeHtml(t)}</span>`).join("")}
+              ${mastered ? `<span class="badge ok">已攻克</span>` : ""}
+              ${att?.attempt_count > 1 ? `<span class="badge">已練 ${att.attempt_count} 次</span>` : ""}
+              ${(att?.teacher_note || "").trim() ? `<span class="badge info">有批註</span>` : ""}
+            </div>
+            <div class="filter-item-stem">${F.escapeHtml(F.stripHtml(q.stem_html))}</div>
+          </div>
+          <div class="filter-item-right">
+            <button type="button" class="star-btn ${starred ? "active" : ""}" data-star-qid="${F.escapeHtml(q.id)}" title="${starred ? "移出錯題本" : "加入錯題本"}">
+              ${starred ? STAR_FILLED : STAR_OUTLINE}
+              <span>${starred ? "錯題本" : "收藏"}</span>
+            </button>
+            <button type="button" class="btn sm primary" data-open-idx="${idx}">作答</button>
+          </div>
+        </div>`;
+    }).join("");
+
+    listEl.querySelectorAll("[data-open-idx]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const startIdx = Number(el.dataset.openIdx) || 0;
+        launchFilteredPlaylist(matches, startIdx);
+      });
+    });
+
+    listEl.querySelectorAll("[data-star-qid]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const q = sync.catalog.byQuestionId.get(btn.dataset.starQid);
+        if (q) toggleQuestionBookmark(q, () => renderFilterExplorer());
+      });
+    });
   }
 
-  function enterWorkspace(chIdx, rowIdx = 0, variantIdx = 0) {
-    state.chapterIdx = chIdx;
-    state.rowIdx = Math.max(0, Math.min(rowIdx, chapters[chIdx].rows.length - 1));
-    state.variantIdx = variantIdx;
-    state.tipOpen = false;
-    state.zoom = 1.0;
+  function launchFilteredPlaylist(questions, startIndex = 0) {
+    if (!questions.length) return;
+    const timerOn = document.getElementById("optTimerEnable").checked;
+    const timerMode = document.getElementById("optTimerMode").value;
+    const timerMin = Number(document.getElementById("optTimerMinutes").value) || 15;
+    practiceClock.configure({ enabled: timerOn, mode: timerMode, limitMinutes: timerMin });
+    openPlaylistWorkspace(questions, startIndex, "filter");
+  }
+
+  // --------------------------------------------------------------------------
+  // Layer 4: Workspace (Chapter 2D Matrix OR Filtered Playlist)
+  // --------------------------------------------------------------------------
+  async function openChapterWorkspace(chapterId, rowIdx = 0, variantIdx = 0, returnView = "chapters") {
+    state.wsMode = "chapter";
+    state.wsReturnView = returnView;
+    state.currentChapterId = chapterId;
+    state.rowIndex = rowIdx;
+    state.variantIndex = variantIdx;
+    state.activeRevisionIndex = null;
+    updateTeacherBanners();
     showView("workspace");
-    renderWorkspaceRow();
+    await renderWorkspace();
   }
 
-  function updateVariantHeaderUI() {
-    const row = currentRow();
-    const pills = els.variantPills.querySelectorAll(".variant-pill");
-    pills.forEach((p, idx) => p.classList.toggle("active", idx === state.variantIdx));
+  async function openPlaylistWorkspace(questions, startIdx = 0, returnView = "filter") {
+    state.wsMode = "playlist";
+    state.wsReturnView = returnView;
+    state.playlistQuestions = questions;
+    state.playlistIndex = Math.max(0, Math.min(startIdx, questions.length - 1));
+    state.activeRevisionIndex = null;
+    updateTeacherBanners();
+    showView("workspace");
+    await renderWorkspace();
+  }
 
-    els.prevVariantBtn.disabled = state.variantIdx <= 0;
-    els.nextVariantBtn.disabled = state.variantIdx >= row.questions.length - 1;
+  function destroyInkControllers() {
+    state.inkControllers.forEach((c) => c.destroy());
+    state.inkControllers.clear();
+    state.activeInk = null;
+  }
 
-    const q = row.questions[state.variantIdx];
-    els.dockTargetBadge.textContent = `${q.variantLabel}（第 ${q.no} 題）`;
-    if (row.questions.length > 1) {
-      els.swipeHintWrap.classList.remove("hidden");
-      els.swipeHintText.textContent = state.variantIdx < row.questions.length - 1
-        ? `左撥看類題（${state.variantIdx + 1}/${row.questions.length}）`
-        : `已達本列最後一題（${state.variantIdx + 1}/${row.questions.length}）`;
-    } else {
-      els.swipeHintWrap.classList.add("hidden");
+  function getCurrentSlides() {
+    if (state.wsMode === "playlist") {
+      const q = state.playlistQuestions[state.playlistIndex];
+      return q ? [q] : [];
     }
+    const ch = sync.catalog.byChapterId.get(state.currentChapterId);
+    const row = ch?.rows?.[state.rowIndex];
+    return row ? row.questions : [];
   }
 
-  function scrollToVariant(idx, smooth = true) {
-    if (state.zoom !== 1.0) applyZoom(1.0);
-    const row = currentRow();
-    const clamped = Math.max(0, Math.min(idx, row.questions.length - 1));
-    state.variantIdx = clamped;
-    const slideW = els.variantCarousel.clientWidth;
-    const gap = 16;
-    els.variantCarousel.scrollTo({
-      left: clamped * (slideW + gap),
-      behavior: smooth ? "smooth" : "instant"
-    });
-    updateVariantHeaderUI();
+  function getActiveQuestion() {
+    const slides = getCurrentSlides();
+    if (state.wsMode === "playlist") return slides[0] || null;
+    return slides[state.variantIndex] || slides[0] || null;
   }
 
-  function getActiveController() {
-    return state.controllers[state.variantIdx] || state.controllers[0] || null;
-  }
+  async function renderWorkspace() {
+    destroyInkControllers();
+    const carousel = document.getElementById("variantCarousel");
+    const pillsEl = document.getElementById("variantPills");
 
-  function persistAttempt(chId, qNo, slideIdx) {
-    const attempt = getOrCreateAttempt(chId, qNo);
-    const ctrl = state.controllers[slideIdx];
-    if (ctrl) {
-      const ink = ctrl.exportState();
-      attempt.strokes = ink.strokes;
-      attempt.pad_height = ink.pad_height;
-    }
-    sync.scheduleSave(chId, qNo, attempt);
-    renderVariantPills();
-  }
+    if (state.wsMode === "chapter") {
+      const ch = sync.catalog.byChapterId.get(state.currentChapterId);
+      if (!ch || !ch.rows.length) return;
+      state.rowIndex = Math.max(0, Math.min(state.rowIndex, ch.rows.length - 1));
+      const row = ch.rows[state.rowIndex];
+      state.variantIndex = Math.max(0, Math.min(state.variantIndex, row.questions.length - 1));
 
-  function renderVariantPills() {
-    const ch = currentChapter();
-    const row = currentRow();
-    els.variantPills.innerHTML = "";
-    row.questions.forEach((q, idx) => {
-      const done = isAttemptDone(state.attempts[attemptKey(ch.id, q.no)]);
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = `variant-pill${idx === state.variantIdx ? " active" : ""}`;
-      btn.innerHTML = `${done ? '<span class="variant-done-dot"></span>' : ""}<span>${q.variantLabel}</span>`;
-      btn.addEventListener("click", () => scrollToVariant(idx, true));
-      els.variantPills.appendChild(btn);
-    });
-    updateVariantHeaderUI();
-  }
+      document.getElementById("wsBackLabel").textContent = state.wsReturnView === "admin" ? "管理後台" : "章節";
+      document.getElementById("wsTitle").textContent = `${ch.code}・${ch.title}`;
+      document.getElementById("wsSub").textContent = `核心觀念 ${state.rowIndex + 1} / ${ch.rows.length}`;
+      document.getElementById("openOverviewBtn").classList.remove("hidden");
+      document.getElementById("rowCatPill").textContent = row.cat_short || `題型 ${row.cat_id}`;
+      document.getElementById("rowTitleText").textContent = row.title;
 
-  function renderConceptDrawer() {
-    const ch = currentChapter();
-    els.drawerTitle.textContent = `${ch.code}・${ch.title}（${ch.rows.length} 組觀念）`;
-    els.drawerBody.innerHTML = "";
-    ch.rows.forEach((r, idx) => {
-      const done = r.questions.filter((q) => isAttemptDone(state.attempts[attemptKey(ch.id, q.no)])).length;
-      const item = document.createElement("button");
-      item.type = "button";
-      item.className = `drawer-row-item${idx === state.rowIdx ? " active" : ""}`;
-      item.innerHTML = `
-        <div class="drawer-row-top">
-          <span>觀念 ${idx + 1}｜題型 ${r.catId}・${r.catShort}</span>
-          <span>${done}/${r.questions.length} 題</span>
-        </div>
-        <div class="drawer-row-name">${r.title}</div>
-      `;
-      item.addEventListener("click", () => {
-        els.conceptDrawer.classList.remove("open");
-        state.rowIdx = idx;
-        state.variantIdx = 0;
-        state.tipOpen = false;
-        state.zoom = 1.0;
-        renderWorkspaceRow();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      });
-      els.drawerBody.appendChild(item);
-    });
-  }
-
-  function updateRowNavFooter() {
-    const ch = currentChapter();
-    const hasPrev = state.rowIdx > 0;
-    const hasNext = state.rowIdx < ch.rows.length - 1;
-
-    els.prevRowBtn.disabled = !hasPrev;
-    els.nextRowBtn.disabled = !hasNext;
-    els.prevRowLabel.textContent = hasPrev ? ch.rows[state.rowIdx - 1].title : "已是本章第一組觀念";
-    els.nextRowLabel.textContent = hasNext ? ch.rows[state.rowIdx + 1].title : "已完成本章全部觀念";
-  }
-
-  function renderWorkspaceRow() {
-    state.controllers.forEach((c) => c.destroy());
-    state.controllers = [];
-
-    const ch = currentChapter();
-    const row = currentRow();
-    const readOnlyInk = sync.isViewingStudent();
-
-    els.wsChapterTitle.textContent = `${ch.code}・${ch.title}`;
-    els.wsRowProgress.textContent = `核心觀念 ${state.rowIdx + 1} / ${ch.rows.length}（本列共 ${row.questions.length} 題）`;
-    els.rowCatPill.textContent = `題型 ${row.catId}・${row.catShort}`;
-    els.rowTitleText.textContent = row.title;
-    els.rowTipBox.innerHTML = `<strong>本列解題脈絡：</strong>${row.summary}`;
-    els.rowTipBox.classList.toggle("hidden", !state.tipOpen);
-    els.toggleTipBtn.querySelector("span").textContent = state.tipOpen ? "隱藏脈絡" : "顯示本列脈絡";
-
-    els.variantCarousel.innerHTML = "";
-
-    row.questions.forEach((q, slideIdx) => {
-      const key = attemptKey(ch.id, q.no);
-      const attempt = getOrCreateAttempt(ch.id, q.no);
-      const isMulti = q.type === "多選題";
-      const hasOpts = q.options && q.options.length > 0;
-      const longOpt = hasOpts && q.options.some((o) => o.replace(/<[^>]+>/g, "").length > 22);
-
-      let resultHtml = "";
-      if (attempt.is_revealed && hasOpts) {
-        const ok = evaluateCorrectness(q, attempt.selected_options);
-        if (ok === true) resultHtml = `<span class="result-tag correct">作答正確</span>`;
-        else if (ok === false) resultHtml = `<span class="result-tag review">建議對照詳解</span>`;
-      }
-
-      const optsHtml = hasOpts
-        ? `<div class="options-grid${longOpt ? " single-col" : ""}">
-            ${q.options.map((optText, i) => {
-              const letter = LETTERS[i];
-              const isSel = attempt.selected_options.includes(letter);
-              let extraCls = isSel ? " selected" : "";
-              if (attempt.is_revealed) {
-                if (q.answerKeys.includes(letter)) extraCls += " is-correct";
-                else if (isSel) extraCls += " is-wrong";
-              }
-              return `<button type="button" class="opt-btn${extraCls}" data-letter="${letter}">
-                <span class="opt-key">${letter}</span>
-                <span>${stripOptionPrefix(optText)}</span>
-              </button>`;
-            }).join("")}
-          </div>`
-        : "";
-
-      const checksHtml = ch.checks.map((label, i) => {
-        const checked = !!(attempt.self_checks && attempt.self_checks[i]);
-        return `<button type="button" class="check-chip${checked ? " checked" : ""}" data-check="${i}">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-            ${checked ? '<polyline points="20 6 9 17 4 12"></polyline>' : '<rect x="3" y="3" width="18" height="18" rx="4"></rect>'}
-          </svg>
-          <span>${i + 1}. ${label}</span>
-        </button>`;
+      pillsEl.innerHTML = row.questions.map((q, idx) => {
+        const att = state.attempts[q.id];
+        const cls = [
+          "variant-pill",
+          idx === state.variantIndex ? "active" : "",
+          att?.is_revealed && att?.is_correct === false ? "wrong" : isAttemptDone(att) ? "done" : ""
+        ].join(" ");
+        return `<button type="button" class="${cls}" data-vidx="${idx}">${F.escapeHtml(q.variant_label || `題 ${idx + 1}`)}</button>`;
       }).join("");
 
-      const teacherNoteView = sync.isViewingStudent()
-        ? `<div class="teacher-note-box">
-            <div class="teacher-note-label">批註提醒（自動同步給學員查看）</div>
-            <textarea class="teacher-note-input" placeholder="寫下本題觀念提醒或解題建議...">${attempt.teacher_note || ""}</textarea>
-          </div>`
-        : (attempt.teacher_note
-            ? `<div class="student-teacher-note"><strong>批註提醒：</strong>${attempt.teacher_note}</div>`
-            : "");
+      pillsEl.querySelectorAll("[data-vidx]").forEach((btn) => {
+        btn.addEventListener("click", () => scrollToVariant(Number(btn.dataset.vidx)));
+      });
 
-      const slide = document.createElement("div");
-      slide.className = "variant-slide";
-      slide.innerHTML = `
-        <article class="q-card" data-key="${key}">
-          <div class="q-card-header">
-            <div class="q-meta">
-              <span class="q-num">${q.variantLabel}</span>
-              <span class="q-label">第 ${q.no} 題・${q.label}</span>
-              <span class="q-type">${q.type}</span>
-            </div>
-            <div class="q-header-right">
-              ${resultHtml}
-              <span>${readOnlyInk ? "唯讀檢視模式" : "Apple Pencil 全區可畫記・雙指可縮放"}</span>
-            </div>
+      document.getElementById("swipeHintText").textContent = row.questions.length > 1 ? "左撥翻看類題" : "本列 1 題";
+      document.getElementById("prevVariantBtn").disabled = state.variantIndex === 0;
+      document.getElementById("nextVariantBtn").disabled = state.variantIndex >= row.questions.length - 1;
+
+      const prevRow = ch.rows[state.rowIndex - 1];
+      const nextRow = ch.rows[state.rowIndex + 1];
+      document.getElementById("prevRowKicker").textContent = "上一組核心觀念";
+      document.getElementById("nextRowKicker").textContent = "下一組核心觀念";
+      document.getElementById("prevRowLabel").textContent = prevRow ? prevRow.title : "已是第一組";
+      document.getElementById("nextRowLabel").textContent = nextRow ? nextRow.title : "已是最後一組";
+      document.getElementById("prevRowBtn").disabled = !prevRow;
+      document.getElementById("nextRowBtn").disabled = !nextRow;
+    } else {
+      const q = state.playlistQuestions[state.playlistIndex];
+      const ch = q ? sync.catalog.byChapterId.get(q.chapter_id) : null;
+      const row = q ? sync.catalog.byRowId.get(q.row_id) : null;
+      document.getElementById("wsBackLabel").textContent = state.wsReturnView === "admin" ? "管理後台" : "篩選清單";
+      document.getElementById("wsTitle").textContent = `自訂練習清單`;
+      document.getElementById("wsSub").textContent = `第 ${state.playlistIndex + 1} / ${state.playlistQuestions.length} 題`;
+      document.getElementById("openOverviewBtn").classList.add("hidden");
+      document.getElementById("rowCatPill").textContent = `${ch?.code || ""}・${row?.cat_short || ""}`;
+      document.getElementById("rowTitleText").textContent = q?.label || "";
+
+      pillsEl.innerHTML = `<span class="badge">${state.playlistIndex + 1} / ${state.playlistQuestions.length}</span>` +
+        (q?.tags || []).map((t) => `<span class="badge">${F.escapeHtml(t)}</span>`).join("");
+      document.getElementById("swipeHintText").textContent = "清單連續作答";
+      document.getElementById("prevVariantBtn").disabled = state.playlistIndex === 0;
+      document.getElementById("nextVariantBtn").disabled = state.playlistIndex >= state.playlistQuestions.length - 1;
+
+      const prevQ = state.playlistQuestions[state.playlistIndex - 1];
+      const nextQ = state.playlistQuestions[state.playlistIndex + 1];
+      document.getElementById("prevRowKicker").textContent = "上一題";
+      document.getElementById("nextRowKicker").textContent = "下一題";
+      document.getElementById("prevRowLabel").textContent = prevQ ? prevQ.label : "已是第一題";
+      document.getElementById("nextRowLabel").textContent = nextQ ? nextQ.label : "已是最後一題";
+      document.getElementById("prevRowBtn").disabled = !prevQ;
+      document.getElementById("nextRowBtn").disabled = !nextQ;
+    }
+
+    const slides = getCurrentSlides();
+    carousel.innerHTML = slides.map((q) => `<div class="variant-slide" data-qid="${F.escapeHtml(q.id)}">${buildQuestionCardHtml(q)}</div>`).join("");
+
+    // Bind interactive card controls + mount ink controllers + lazy-load strokes & revisions
+    for (const q of slides) {
+      const slideEl = carousel.querySelector(`.variant-slide[data-qid="${CSS.escape(q.id)}"]`);
+      if (slideEl) bindQuestionCard(slideEl, q);
+    }
+
+    if (state.wsMode === "chapter" && state.variantIndex > 0) {
+      requestAnimationFrame(() => {
+        carousel.scrollTo({ left: state.variantIndex * carousel.clientWidth, behavior: "auto" });
+      });
+    }
+
+    await activateCurrentSlide();
+  }
+
+  function buildQuestionCardHtml(q) {
+    const att = getAttempt(q);
+    const ch = sync.catalog.byChapterId.get(q.chapter_id);
+    const checks = ch?.checks || ["單位核對", "條件檢查", "計算驗算", "問法確認"];
+    const sol = q.solution || {};
+    const starred = isInMistakeBook(att);
+    const mastered = att.review_status === "mastered";
+
+    const conceptsHtml = (sol.prerequisite_concepts || []).length > 0
+      ? `<ul>${sol.prerequisite_concepts.map((c) => `<li>${F.formatRichText(c)}</li>`).join("")}</ul>`
+      : `<div style="color:var(--fg-muted);">本題無額外前置觀念補充。</div>`;
+
+    const strategyHtml = (sol.thinking_strategy || []).length > 0
+      ? `<ol>${sol.thinking_strategy.map((s) => `<li>${F.formatRichText(s)}</li>`).join("")}</ol>`
+      : `<div style="color:var(--fg-muted);">先整理題幹已知條件與所求目標再列式。</div>`;
+
+    const optionsHtml = (q.options || []).length > 0
+      ? `<div class="q-options">${q.options.map((opt, i) => {
+          const letter = (opt.match(/\(([A-E])\)/) || [])[1] || String.fromCharCode(65 + i);
+          const sel = (att.selected_options || []).includes(letter);
+          let cls = "opt-btn";
+          if (sel) cls += " selected";
+          if (att.is_revealed) {
+            const isKey = (q.answer_keys || []).includes(letter);
+            if (isKey) cls += " correct";
+            else if (sel && !isKey) cls += " wrong";
+          }
+          return `<button type="button" class="${cls}" data-letter="${letter}">${F.formatRichText(opt)}</button>`;
+        }).join("")}</div>`
+      : "";
+
+    const svgClean = F.sanitizeSvg(q.svg_markup);
+
+    return `
+      <article class="q-card">
+        <div class="q-card-header">
+          <div class="q-meta-left">
+            <span class="badge dark">${F.escapeHtml(q.variant_label)}</span>
+            <strong>${F.escapeHtml(q.label)}</strong>
+            <span class="badge">${F.getTypeLabel(q.question_type)}</span>
+            ${(q.tags || []).map((t) => `<span class="badge">${F.escapeHtml(t)}</span>`).join("")}
+            ${mastered ? `<span class="badge ok">已攻克</span>` : ""}
           </div>
+          <div class="q-meta-right">
+            ${!sync.isViewingStudent() ? `
+              <button type="button" class="star-btn ${starred ? "active" : ""}" data-action="star">
+                ${starred ? STAR_FILLED : STAR_OUTLINE}
+                <span>${starred ? "已在錯題本" : "加入錯題本"}</span>
+              </button>` : ""}
+          </div>
+        </div>
 
-          <div class="zoom-viewport">
-            <div class="zoom-sizer">
-              <div class="card-ink-stage">
-                <canvas class="ink-overlay"></canvas>
-                <div class="q-content-row">
-                  <div class="q-content-main">
-                    <div class="q-stem">${q.stem}</div>
-                    ${q.given ? `<div class="q-given">${q.given}</div>` : ""}
-                    ${optsHtml}
+        <div class="revision-bar" data-rev-bar>
+          <div class="revision-pills" data-rev-pills>
+            <button type="button" class="rev-pill active" data-rev="current">目前作答（第 ${att.attempt_count || 1} 次）</button>
+          </div>
+          ${!sync.isViewingStudent()
+            ? `<button type="button" class="btn sm" data-action="new-retry">開新空白重練</button>`
+            : `<span style="font-size:12px; color:var(--fg-muted);" data-teacher-telemetry>解題 ${F.formatSeconds(att.solve_seconds)} ・ 訂正 ${F.formatSeconds(att.review_seconds)}</span>`}
+        </div>
+
+        <!-- Dual Independent Collapsible Accordions (Clean "點擊展開" copy) -->
+        <div class="assist-section">
+          <details class="assist-drawer" data-assist="concept">
+            <summary>
+              <span class="assist-drawer-title">
+                <svg class="assist-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m9 18 6-6-6-6"></path></svg>
+                <span>基礎觀念</span>
+              </span>
+              <span class="assist-toggle-hint"></span>
+            </summary>
+            <div class="assist-body">${conceptsHtml}</div>
+          </details>
+
+          <details class="assist-drawer" data-assist="hint">
+            <summary>
+              <span class="assist-drawer-title">
+                <svg class="assist-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m9 18 6-6-6-6"></path></svg>
+                <span>解題思路</span>
+              </span>
+              <span class="assist-toggle-hint"></span>
+            </summary>
+            <div class="assist-body">${strategyHtml}</div>
+          </details>
+        </div>
+
+        <div class="q-stage-viewport">
+          <div class="q-stage-sizer">
+            <div class="q-stage">
+              <canvas class="q-canvas"></canvas>
+              <div class="q-body">
+                <div class="q-stem-grid">
+                  <div class="q-stem-text">
+                    <div>${F.formatRichText(q.stem_html)}</div>
+                    ${q.given_text ? `<div class="q-given">${F.formatRichText(q.given_text)}</div>` : ""}
                   </div>
-                  ${q.svg ? `<div class="q-figure">${q.svg}</div>` : ""}
+                  ${svgClean ? `<div class="q-svg-box">${svgClean}</div>` : ""}
                 </div>
-                <div class="pad-spacer" style="height:${attempt.pad_height || 260}px;">
-                  <span class="pad-watermark">手寫計算與畫記區（支援雙指縮放與「加大空白」）</span>
-                </div>
+                ${optionsHtml}
+              </div>
+              <div class="q-pad" style="height:${att.pad_height || 260}px;">
+                <span class="q-pad-label">手寫計算與筆記區（支援 Apple Pencil 直接書寫）</span>
               </div>
             </div>
           </div>
+        </div>
 
-          <div class="q-card-footer">
-            <div class="footer-row">
-              <div class="checks-group">${checksHtml}</div>
-              <button type="button" class="reveal-btn${attempt.is_revealed ? " revealed" : ""}">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
-                  <circle cx="12" cy="12" r="3"></circle>
-                </svg>
-                <span>${attempt.is_revealed ? "隱藏詳解" : "核對本題詳解"}</span>
-              </button>
-            </div>
-
-            <div class="solution-drawer${attempt.is_revealed ? " open" : ""}">
-              <span class="sol-ans-pill">參考答案：${q.ans}</span>
-              <div class="sol-note-box"><strong>解題關鍵提醒：</strong>${q.note}</div>
-              <div class="sol-steps">${q.sol}</div>
-            </div>
-
-            ${teacherNoteView}
+        <div class="q-footer">
+          <div class="checks-group">
+            ${checks.map((ck, idx) => {
+              const checked = !!(att.self_checks && att.self_checks[idx]);
+              return `<label class="check-chip ${checked ? "checked" : ""}">
+                <input type="checkbox" data-check-idx="${idx}" ${checked ? "checked" : ""} ${sync.isViewingStudent() ? "disabled" : ""}>
+                <span>${F.escapeHtml(ck)}</span>
+              </label>`;
+            }).join("")}
           </div>
-        </article>
-      `;
+          <div class="q-footer-actions">
+            ${(!sync.isViewingStudent() && isInMistakeBook(att))
+              ? `<button type="button" class="btn ok sm" data-action="mastered">標記已攻克</button>` : ""}
+            <button type="button" class="btn primary" data-action="reveal">
+              ${att.is_revealed ? "收合詳解" : "核對詳解"}
+            </button>
+          </div>
+        </div>
 
-      els.variantCarousel.appendChild(slide);
+        <div class="sol-panel ${att.is_revealed ? "" : "hidden"}" data-sol-panel>
+          ${buildSolutionPanelHtml(q, att)}
+        </div>
 
-      const card = slide.querySelector(".q-card");
-      const viewportEl = card.querySelector(".zoom-viewport");
-      const sizerEl = card.querySelector(".zoom-sizer");
-      attachPinchZoom(viewportEl);
-
-      const ctrl = new window.QuestionInkController({
-        key,
-        stageEl: card.querySelector(".card-ink-stage"),
-        sizerEl,
-        canvasEl: card.querySelector(".ink-overlay"),
-        padEl: card.querySelector(".pad-spacer"),
-        getToolState: () => state.tool,
-        getScale: () => state.zoom,
-        isReadOnly: () => sync.isViewingStudent(),
-        onActivate: () => {
-          state.variantIdx = slideIdx;
-          updateVariantHeaderUI();
-        },
-        onChange: () => persistAttempt(ch.id, q.no, slideIdx)
-      });
-      ctrl.setFingerDrawMode(state.tool.fingerDraw);
-      ctrl.loadState(attempt);
-      state.controllers.push(ctrl);
-
-      // MCQ click (Finger or Mouse; ignored when Apple Pencil draws)
-      card.querySelectorAll(".opt-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          if (readOnlyInk || ctrl.lastPointerType === "pen") return;
-          const letter = btn.dataset.letter;
-          if (isMulti) {
-            const i = attempt.selected_options.indexOf(letter);
-            if (i >= 0) attempt.selected_options.splice(i, 1);
-            else attempt.selected_options.push(letter);
-          } else {
-            attempt.selected_options = attempt.selected_options[0] === letter ? [] : [letter];
-          }
-          attempt.is_correct = evaluateCorrectness(q, attempt.selected_options);
-          updateCardOptionClasses(card, q, attempt);
-          persistAttempt(ch.id, q.no, slideIdx);
-        });
-      });
-
-      // 4-step self-check chips
-      card.querySelectorAll(".check-chip").forEach((chip) => {
-        chip.addEventListener("click", () => {
-          if (readOnlyInk) return;
-          const i = Number(chip.dataset.check);
-          attempt.self_checks[i] = !attempt.self_checks[i];
-          chip.classList.toggle("checked", attempt.self_checks[i]);
-          chip.querySelector("svg").innerHTML = attempt.self_checks[i]
-            ? '<polyline points="20 6 9 17 4 12"></polyline>'
-            : '<rect x="3" y="3" width="18" height="18" rx="4"></rect>';
-          persistAttempt(ch.id, q.no, slideIdx);
-        });
-      });
-
-      // Reveal solution
-      const revealBtn = card.querySelector(".reveal-btn");
-      const drawer = card.querySelector(".solution-drawer");
-      revealBtn.addEventListener("click", () => {
-        attempt.is_revealed = !attempt.is_revealed;
-        attempt.is_correct = evaluateCorrectness(q, attempt.selected_options);
-        revealBtn.classList.toggle("revealed", attempt.is_revealed);
-        revealBtn.querySelector("span").textContent = attempt.is_revealed ? "隱藏詳解" : "核對本題詳解";
-        drawer.classList.toggle("open", attempt.is_revealed);
-        updateCardOptionClasses(card, q, attempt);
-        if (!readOnlyInk) persistAttempt(ch.id, q.no, slideIdx);
-      });
-
-      // Teacher note
-      const noteInput = card.querySelector(".teacher-note-input");
-      if (noteInput) {
-        noteInput.addEventListener("input", () => {
-          attempt.teacher_note = noteInput.value;
-          persistAttempt(ch.id, q.no, slideIdx);
-        });
-      }
-    });
-
-    renderVariantPills();
-    updateRowNavFooter();
-    applyZoom(state.zoom);
-    requestAnimationFrame(() => scrollToVariant(state.variantIdx, false));
+        ${(sync.isTeacher() || (att.teacher_note || "").trim())
+          ? `<div class="teacher-note-box">
+               <div class="teacher-note-head">
+                 <span>批註與課後提醒</span>
+                 ${sync.isViewingStudent() ? `<button type="button" class="btn sm primary" data-action="save-note">儲存批註</button>` : ""}
+               </div>
+               ${sync.isViewingStudent()
+                 ? `<textarea class="textarea" data-note-input rows="2" placeholder="輸入針對此題的批改回饋或提醒...">${F.escapeHtml(att.teacher_note || "")}</textarea>`
+                 : `<div style="font-size:13.5px; color:var(--fg);">${F.formatRichText(att.teacher_note || "")}</div>`}
+             </div>`
+          : ""}
+      </article>
+    `;
   }
 
-  function updateCardOptionClasses(card, q, attempt) {
-    card.querySelectorAll(".opt-btn").forEach((btn) => {
-      const letter = btn.dataset.letter;
-      const isSel = attempt.selected_options.includes(letter);
-      btn.classList.toggle("selected", isSel);
-      btn.classList.toggle("is-correct", attempt.is_revealed && q.answerKeys.includes(letter));
-      btn.classList.toggle("is-wrong", attempt.is_revealed && isSel && !q.answerKeys.includes(letter));
+  function buildSolutionPanelHtml(q, att) {
+    const sol = q.solution || {};
+    const finalAns = sol.final_answer || q.answer_text || "";
+    const resultBadge = att.is_revealed && typeof att.is_correct === "boolean"
+      ? (att.is_correct ? `<span class="badge ok">答對</span>` : `<span class="badge err">答錯（已收錄至錯題本）</span>`)
+      : "";
+
+    const stepsHtml = (sol.steps || []).length > 0
+      ? `<div class="sol-block">
+           <div class="sol-block-title">完整推導步驟</div>
+           ${sol.steps.map((st, idx) => `
+             <div class="sol-step">
+               <div class="sol-step-head">${F.escapeHtml(st.title || `步驟 ${idx + 1}`)}</div>
+               <div class="sol-step-body">${F.formatRichText(st.body)}</div>
+             </div>`).join("")}
+         </div>`
+      : "";
+
+    const diagHtml = (sol.option_analysis || []).length > 0
+      ? `<div class="sol-block">
+           <div class="sol-block-title">${q.question_type === "free_response" ? "各小題核對要點" : "逐選項診斷"}</div>
+           <div class="opt-diag-list">
+             ${sol.option_analysis.map((o) => {
+               const vCls = o.verdict === "正確" ? "ok" : o.verdict === "錯誤" ? "err" : "info";
+               return `<div class="opt-diag-row">
+                 <span class="opt-diag-label">${F.escapeHtml(o.label)}</span>
+                 <span class="badge ${vCls}">${F.escapeHtml(o.verdict)}</span>
+                 <div style="flex:1;">${F.formatRichText(o.detail)}</div>
+               </div>`;
+             }).join("")}
+           </div>
+         </div>`
+      : "";
+
+    const trapsHtml = (sol.common_traps || []).length > 0
+      ? `<div class="sol-block">
+           <div class="sol-block-title">常見分岔點檢查</div>
+           <ul class="sol-list">${sol.common_traps.map((t) => `<li>${F.formatRichText(t)}</li>`).join("")}</ul>
+         </div>`
+      : "";
+
+    const takeawayHtml = sol.takeaway
+      ? `<div class="sol-block" style="border-left:3px solid var(--primary);">
+           <div class="sol-block-title">帶走一句話</div>
+           <div class="sol-takeaway">${F.formatRichText(sol.takeaway)}</div>
+         </div>`
+      : "";
+
+    return `
+      <div class="sol-answer-banner">
+        <div>
+          <div class="sol-answer-label">標準答案</div>
+          <div class="sol-answer-val">${F.formatRichText(finalAns)}</div>
+        </div>
+        ${resultBadge}
+      </div>
+      ${stepsHtml}
+      ${diagHtml}
+      ${trapsHtml}
+      ${takeawayHtml}
+    `;
+  }
+
+  function bindQuestionCard(slideEl, q) {
+    const att = getAttempt(q);
+    const stageEl = slideEl.querySelector(".q-stage");
+    const sizerEl = slideEl.querySelector(".q-stage-sizer");
+    const canvasEl = slideEl.querySelector(".q-canvas");
+    const padEl = slideEl.querySelector(".q-pad");
+
+    const ink = new window.QuestionInkController({
+      key: q.id,
+      stageEl,
+      sizerEl,
+      canvasEl,
+      padEl,
+      getToolState: () => state.tool,
+      getScale: () => state.zoom,
+      isReadOnly: () => sync.isViewingStudent() || state.activeRevisionIndex !== null,
+      onActivate: (ctrl) => {
+        state.activeInk = ctrl;
+        timeTracker.markInteraction();
+      },
+      onChange: (ctrl) => {
+        timeTracker.markInteraction();
+        const exported = ctrl.exportState();
+        att.strokes = exported.strokes;
+        att.has_strokes = exported.strokes.length > 0;
+        att.stroke_count = exported.strokes.length;
+        att.pad_height = exported.pad_height;
+        sync.scheduleSaveAttempt(q, att);
+      }
+    });
+    ink.setFingerDrawMode(state.tool.fingerDraw);
+    state.inkControllers.set(q.id, ink);
+
+    // Apply current zoom to this stage
+    applyZoomToStage(stageEl, sizerEl, ink);
+
+    // Star bookmark toggle
+    slideEl.querySelector('[data-action="star"]')?.addEventListener("click", () => {
+      toggleQuestionBookmark(q, () => renderWorkspace());
     });
 
-    const rightBox = card.querySelector(".q-header-right");
-    const oldTag = rightBox.querySelector(".result-tag");
-    if (oldTag) oldTag.remove();
-    if (attempt.is_revealed && q.options.length > 0) {
-      const ok = evaluateCorrectness(q, attempt.selected_options);
-      if (ok !== null) {
-        const span = document.createElement("span");
-        span.className = `result-tag ${ok ? "correct" : "review"}`;
-        span.textContent = ok ? "作答正確" : "建議對照詳解";
-        rightBox.prepend(span);
+    // Mark mastered
+    slideEl.querySelector('[data-action="mastered"]')?.addEventListener("click", () => {
+      markQuestionMastered(q, () => renderWorkspace());
+    });
+
+    // Dual independent collapsible accordions telemetry
+    slideEl.querySelectorAll(".assist-drawer").forEach((det) => {
+      det.addEventListener("toggle", () => {
+        if (!det.open || sync.isViewingStudent()) return;
+        timeTracker.markInteraction();
+        if (det.dataset.assist === "concept" && !att.opened_concept) {
+          att.opened_concept = true;
+          sync.scheduleSaveAttempt(q, att);
+        }
+        if (det.dataset.assist === "hint" && !att.opened_hint) {
+          att.opened_hint = true;
+          sync.scheduleSaveAttempt(q, att);
+        }
+      });
+    });
+
+    // Option selection
+    slideEl.querySelectorAll(".opt-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (sync.isViewingStudent() || state.activeRevisionIndex !== null) return;
+        timeTracker.markInteraction();
+        const letter = btn.dataset.letter;
+        const curr = new Set(att.selected_options || []);
+        if (q.question_type === "multi_choice") {
+          if (curr.has(letter)) curr.delete(letter);
+          else curr.add(letter);
+        } else {
+          curr.clear();
+          curr.add(letter);
+        }
+        att.selected_options = [...curr].sort();
+        slideEl.querySelectorAll(".opt-btn").forEach((b) => {
+          b.classList.toggle("selected", curr.has(b.dataset.letter));
+        });
+        sync.scheduleSaveAttempt(q, att);
+      });
+    });
+
+    // Self-checks
+    slideEl.querySelectorAll("[data-check-idx]").forEach((chk) => {
+      chk.addEventListener("change", () => {
+        if (sync.isViewingStudent()) return;
+        timeTracker.markInteraction();
+        const idx = Number(chk.dataset.checkIdx);
+        att.self_checks = Array.isArray(att.self_checks) ? att.self_checks.slice() : [false, false, false, false];
+        att.self_checks[idx] = chk.checked;
+        chk.closest(".check-chip")?.classList.toggle("checked", chk.checked);
+        sync.scheduleSaveAttempt(q, att);
+      });
+    });
+
+    // Reveal / Hide Solution
+    slideEl.querySelector('[data-action="reveal"]')?.addEventListener("click", () => {
+      const panel = slideEl.querySelector("[data-sol-panel]");
+      if (sync.isViewingStudent()) {
+        panel.classList.toggle("hidden");
+        return;
       }
+
+      if (!att.is_revealed) {
+        att.is_revealed = true;
+        // Auto-grade MCQ
+        if ((q.answer_keys || []).length > 0) {
+          const picked = (att.selected_options || []).slice().sort().join(",");
+          const keyStr = (q.answer_keys || []).slice().sort().join(",");
+          att.is_correct = picked === keyStr;
+          // Auto-add to mistake book if wrong AND user did not explicitly dismiss/master it
+          if (!att.is_correct && att.review_status !== "dismissed" && att.review_status !== "mastered") {
+            att.bookmarked = true;
+            att.review_status = "needs_review";
+          }
+        } else {
+          att.is_correct = null;
+        }
+        timeTracker.setPhase("review");
+        sync.scheduleSaveAttempt(q, att, { immediate: true });
+        panel.innerHTML = buildSolutionPanelHtml(q, att);
+        panel.classList.remove("hidden");
+        applyOptionVisuals(slideEl, q, att.selected_options || [], true);
+        const revBtn = slideEl.querySelector('[data-action="reveal"]');
+        if (revBtn) revBtn.textContent = "收合詳解";
+        const starBtn = slideEl.querySelector('[data-action="star"]');
+        if (starBtn && isInMistakeBook(att)) {
+          starBtn.classList.add("active");
+          starBtn.innerHTML = `${STAR_FILLED}<span>已在錯題本</span>`;
+        }
+      } else {
+        const willHide = !panel.classList.contains("hidden");
+        panel.classList.toggle("hidden", willHide);
+        const revBtn = slideEl.querySelector('[data-action="reveal"]');
+        if (revBtn) revBtn.textContent = willHide ? "展開詳解" : "收合詳解";
+      }
+    });
+
+    // Clean-Canvas Retry (archives previous strokes + options to attempt_revisions)
+    slideEl.querySelector('[data-action="new-retry"]')?.addEventListener("click", async () => {
+      try {
+        timeTracker.flush();
+        const res = await sync.archiveAndStartRetry(q, att, {
+          mode: isInMistakeBook(att) ? "review" : "practice",
+          durationSeconds: att.solve_seconds || 0
+        });
+        if (res) {
+          state.attempts[q.id] = res.attempt;
+          state.activeRevisionIndex = null;
+          showToast(`已封存前次筆跡，開始第 ${res.attempt.attempt_count} 次空白重練`);
+          await renderWorkspace();
+        }
+      } catch (err) {
+        showToast("封存重練失敗：" + err.message);
+      }
+    });
+
+    // Teacher Single-Column Note Save
+    slideEl.querySelector('[data-action="save-note"]')?.addEventListener("click", async () => {
+      const ta = slideEl.querySelector("[data-note-input]");
+      if (!ta) return;
+      try {
+        await sync.saveTeacherNote(sync.viewingStudentId, q.id, ta.value);
+        att.teacher_note = ta.value;
+        showToast("已儲存老師批註（不影響學員筆跡）");
+      } catch (err) {
+        showToast("批註儲存失敗：" + err.message);
+      }
+    });
+  }
+
+  async function activateCurrentSlide() {
+    const q = getActiveQuestion();
+    if (!q) return;
+    const ink = state.inkControllers.get(q.id);
+    state.activeInk = ink || null;
+
+    // Lazy-load strokes & revision history for this question
+    const detail = await sync.loadQuestionDetail(q.id);
+    const att = getAttempt(q);
+    att.strokes = detail.strokes;
+    att.pad_height = detail.pad_height || att.pad_height || 260;
+
+    if (ink) {
+      ink.loadState({ strokes: detail.strokes, pad_height: att.pad_height }, { previewMode: false });
+    }
+
+    // Populate revision history timeline pills
+    const slideEl = document.querySelector(`.variant-slide[data-qid="${CSS.escape(q.id)}"]`);
+    if (slideEl) {
+      const pillsWrap = slideEl.querySelector("[data-rev-pills]");
+      if (pillsWrap) {
+        const revs = detail.revisions || [];
+        const currLabel = `目前作答（第 ${att.attempt_count || (revs.length + 1)} 次）`;
+        pillsWrap.innerHTML = `<button type="button" class="rev-pill active" data-rev="current">${currLabel}</button>` +
+          revs.map((r, idx) => {
+            const md = F.formatMonthDay(r.created_at);
+            const tag = r.is_correct === true ? "對" : r.is_correct === false ? "錯" : "";
+            return `<button type="button" class="rev-pill" data-rev="${idx}">第 ${r.revision_no} 次${md ? ` (${md})` : ""}${tag ? `・${tag}` : ""}</button>`;
+          }).join("");
+
+        pillsWrap.querySelectorAll(".rev-pill").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            pillsWrap.querySelectorAll(".rev-pill").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            if (btn.dataset.rev === "current") {
+              state.activeRevisionIndex = null;
+              ink?.loadState({ strokes: att.strokes, pad_height: att.pad_height }, { previewMode: false });
+              applyOptionVisuals(slideEl, q, att.selected_options || [], att.is_revealed);
+            } else {
+              const rIdx = Number(btn.dataset.rev);
+              const rev = revs[rIdx];
+              if (!rev) return;
+              state.activeRevisionIndex = rIdx;
+              ink?.loadState({ strokes: rev.strokes || [], pad_height: rev.pad_height || 260 }, { previewMode: true });
+              applyOptionVisuals(slideEl, q, rev.selected_options || [], true);
+            }
+          });
+        });
+      }
+    }
+
+    // Start silent active time tracking (disabled automatically if teacher is inspecting a student)
+    if (!sync.isViewingStudent()) {
+      timeTracker.focusQuestion(q.id, att.is_revealed ? "review" : "solve");
     }
   }
 
-  /* ========================================================================
-     EVENT BINDING
-     ======================================================================== */
-  function bindEvents() {
-    // Layer 1: Login form
-    qs("loginForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      let email = qs("loginEmail").value.trim().toLowerCase();
-      const domain = (window.CHEM_CONFIG && window.CHEM_CONFIG.DEFAULT_EMAIL_DOMAIN) || "";
-      if (email && !email.includes("@") && domain) {
-        email = `${email}@${domain}`;
-      }
-      const password = qs("loginPassword").value;
-      els.loginMsg.className = "form-msg info";
-      els.loginMsg.textContent = "驗證帳號與載入雲端紀錄中...";
-      qs("loginSubmitBtn").disabled = true;
-
-      try {
-        await sync.signIn(email, password);
-        els.loginMsg.className = "form-msg";
-        state.attempts = await sync.loadAllAttempts();
-        syncTeacherBars();
-        renderChapterHub();
-        showView("chapters");
-      } catch (err) {
-        els.loginMsg.className = "form-msg error";
-        els.loginMsg.textContent = err.message || "登入失敗，請確認帳號代號與密碼";
-      } finally {
-        qs("loginSubmitBtn").disabled = false;
-      }
+  function applyOptionVisuals(slideEl, q, selectedList, showGrading) {
+    const selSet = new Set(selectedList || []);
+    const keySet = new Set(q.answer_keys || []);
+    slideEl.querySelectorAll(".opt-btn").forEach((btn) => {
+      const l = btn.dataset.letter;
+      btn.classList.toggle("selected", selSet.has(l));
+      btn.classList.toggle("correct", !!showGrading && keySet.has(l));
+      btn.classList.toggle("wrong", !!showGrading && selSet.has(l) && !keySet.has(l));
     });
+  }
 
-    qs("localBypassBtn").addEventListener("click", async () => {
-      state.attempts = await sync.loadAllAttempts();
-      renderChapterHub();
-      showView("chapters");
+  function scrollToVariant(idx) {
+    const carousel = document.getElementById("variantCarousel");
+    const slides = getCurrentSlides();
+    const clamped = Math.max(0, Math.min(idx, slides.length - 1));
+    state.variantIndex = clamped;
+    state.activeRevisionIndex = null;
+    carousel.scrollTo({ left: clamped * carousel.clientWidth, behavior: "smooth" });
+    updateVariantStripSelection();
+    activateCurrentSlide();
+  }
+
+  function updateVariantStripSelection() {
+    document.querySelectorAll("#variantPills .variant-pill").forEach((p, idx) => {
+      p.classList.toggle("active", idx === state.variantIndex);
     });
+    const slides = getCurrentSlides();
+    document.getElementById("prevVariantBtn").disabled = state.variantIndex === 0;
+    document.getElementById("nextVariantBtn").disabled = state.variantIndex >= slides.length - 1;
+  }
 
-    // Layer 2: Hub actions
-    qs("hubLogoutBtn").addEventListener("click", async () => {
-      await sync.signOut();
-      state.attempts = {};
-      qs("loginPassword").value = "";
-      showView("login");
+  // --------------------------------------------------------------------------
+  // Zoom Controls (80% - 220% + Two-Finger Pinch)
+  // --------------------------------------------------------------------------
+  function applyZoomToStage(stageEl, sizerEl, ink) {
+    if (!stageEl) return;
+    stageEl.style.transform = `scale(${state.zoom})`;
+    if (ink) ink.syncCanvasSize();
+  }
+
+  function setZoom(nextZoom) {
+    state.zoom = Math.max(0.8, Math.min(2.2, Math.round(nextZoom * 20) / 20));
+    document.getElementById("zoomResetBtn").textContent = `${Math.round(state.zoom * 100)}%`;
+    document.getElementById("variantCarousel").classList.toggle("zoom-locked", state.zoom > 1.01);
+    document.querySelectorAll(".variant-slide").forEach((sl) => {
+      const qid = sl.dataset.qid;
+      applyZoomToStage(sl.querySelector(".q-stage"), sl.querySelector(".q-stage-sizer"), state.inkControllers.get(qid));
     });
+  }
 
-    const handleStudentSwitch = async (sel) => {
-      sync.viewingStudentId = sel.value;
-      await refreshAllAttemptsAndRender();
-    };
-    els.hubStudentSelect.addEventListener("change", () => handleStudentSwitch(els.hubStudentSelect));
-    els.wsStudentSelect.addEventListener("change", () => handleStudentSwitch(els.wsStudentSelect));
-    qs("hubRefreshStudentsBtn").addEventListener("click", async () => {
-      await sync.fetchStudents();
-      await refreshAllAttemptsAndRender();
-    });
+  // --------------------------------------------------------------------------
+  // Modals: Chapter Overview & Slide-Over Directory Drawer
+  // --------------------------------------------------------------------------
+  function openOverviewModal(chapterId) {
+    const ch = sync.catalog.byChapterId.get(chapterId || state.currentChapterId);
+    if (!ch) return;
+    document.getElementById("overviewTitle").textContent = `${ch.code} ${ch.title}・核心觀念速查`;
+    const items = ch.overview || [];
+    document.getElementById("overviewBody").innerHTML = items.length
+      ? items.map((it) => `
+          <div class="sol-block">
+            <div class="sol-block-title">${F.escapeHtml(it.title)}</div>
+            <div style="font-size:14px; line-height:1.7;">${F.formatRichText(it.body)}</div>
+          </div>`).join("")
+      : `<div class="empty-state">本章尚無觀念速查卡片</div>`;
+    document.getElementById("overviewModal").classList.add("open");
+  }
 
-    // Admin Student Management modal
-    els.hubManageStudentsBtn.addEventListener("click", openStudentMgmtModal);
-    els.wsManageStudentsBtn.addEventListener("click", openStudentMgmtModal);
-    qs("closeStudentMgmtBtn").addEventListener("click", () => els.studentMgmtModal.classList.remove("open"));
-    els.studentMgmtModal.addEventListener("click", (e) => {
-      if (e.target === els.studentMgmtModal) els.studentMgmtModal.classList.remove("open");
-    });
-
-    // Layer 3: Topbar & Navigation
-    qs("backToHubBtn").addEventListener("click", () => {
-      applyZoom(1.0);
-      renderChapterHub();
-      showView("chapters");
-    });
-
-    qs("openOverviewBtn").addEventListener("click", () => openOverviewModal(currentChapter()));
-    qs("closeOverviewBtn").addEventListener("click", () => els.overviewModal.classList.remove("open"));
-    els.overviewModal.addEventListener("click", (e) => {
-      if (e.target === els.overviewModal) els.overviewModal.classList.remove("open");
-    });
-
-    qs("openDrawerBtn").addEventListener("click", () => {
-      renderConceptDrawer();
-      els.conceptDrawer.classList.add("open");
-    });
-    qs("closeDrawerBtn").addEventListener("click", () => els.conceptDrawer.classList.remove("open"));
-    els.conceptDrawer.addEventListener("click", (e) => {
-      if (e.target === els.conceptDrawer) els.conceptDrawer.classList.remove("open");
-    });
-
-    els.toggleTipBtn.addEventListener("click", () => {
-      state.tipOpen = !state.tipOpen;
-      els.rowTipBox.classList.toggle("hidden", !state.tipOpen);
-      els.toggleTipBtn.querySelector("span").textContent = state.tipOpen ? "隱藏脈絡" : "顯示本列脈絡";
-    });
-
-    // Zoom buttons
-    qs("zoomOutBtn").addEventListener("click", () => applyZoom(state.zoom - ZOOM_STEP));
-    qs("zoomInBtn").addEventListener("click", () => applyZoom(state.zoom + ZOOM_STEP));
-    els.zoomResetBtn.addEventListener("click", () => applyZoom(1.0));
-
-    // Horizontal swipe sync
-    let scrollRaf = null;
-    els.variantCarousel.addEventListener("scroll", () => {
-      if (state.zoom > 1.01) return;
-      if (scrollRaf) return;
-      scrollRaf = requestAnimationFrame(() => {
-        scrollRaf = null;
-        const slideW = els.variantCarousel.clientWidth || 1;
-        const idx = Math.round(els.variantCarousel.scrollLeft / (slideW + 16));
-        const row = currentRow();
-        if (idx >= 0 && idx < row.questions.length && idx !== state.variantIdx) {
-          state.variantIdx = idx;
-          updateVariantHeaderUI();
-        }
+  function openDirectoryDrawer() {
+    const body = document.getElementById("drawerBody");
+    if (state.wsMode === "chapter") {
+      const ch = sync.catalog.byChapterId.get(state.currentChapterId);
+      if (!ch) return;
+      document.getElementById("drawerTitle").textContent = `${ch.code} 核心觀念目錄`;
+      body.innerHTML = ch.rows.map((r, idx) => {
+        const active = idx === state.rowIndex;
+        const done = r.questions.filter((q) => isAttemptDone(state.attempts[q.id])).length;
+        return `
+          <button type="button" class="btn ${active ? "primary" : ""}" data-jump-row="${idx}" style="width:100%; justify-content:space-between; margin-bottom:8px; text-align:left; white-space:normal; padding:10px 12px;">
+            <div>
+              <div style="font-size:11.5px; opacity:0.75;">${F.escapeHtml(r.cat_short)}</div>
+              <div style="font-weight:600; font-size:13.5px;">${F.escapeHtml(r.title)}</div>
+            </div>
+            <span class="badge">${done}/${r.questions.length}</span>
+          </button>`;
+      }).join("");
+      body.querySelectorAll("[data-jump-row]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.getElementById("conceptDrawer").classList.remove("open");
+          openChapterWorkspace(state.currentChapterId, Number(btn.dataset.jumpRow), 0, state.wsReturnView);
+        });
       });
+    } else {
+      document.getElementById("drawerTitle").textContent = `練習清單（${state.playlistQuestions.length} 題）`;
+      body.innerHTML = state.playlistQuestions.map((q, idx) => {
+        const active = idx === state.playlistIndex;
+        const ch = sync.catalog.byChapterId.get(q.chapter_id);
+        return `
+          <button type="button" class="btn ${active ? "primary" : ""}" data-jump-pl="${idx}" style="width:100%; justify-content:space-between; margin-bottom:8px; text-align:left; padding:10px 12px;">
+            <span>${idx + 1}. ${F.escapeHtml(ch?.code || "")} ${F.escapeHtml(q.label)}</span>
+            <span class="badge">${F.getTypeLabel(q.question_type)}</span>
+          </button>`;
+      }).join("");
+      body.querySelectorAll("[data-jump-pl]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.getElementById("conceptDrawer").classList.remove("open");
+          state.playlistIndex = Number(btn.dataset.jumpPl);
+          state.activeRevisionIndex = null;
+          renderWorkspace();
+        });
+      });
+    }
+    document.getElementById("conceptDrawer").classList.add("open");
+  }
+
+  // --------------------------------------------------------------------------
+  // Bind Global Events & Boot
+  // --------------------------------------------------------------------------
+  function bindEvents() {
+    // Login form
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msgEl = document.getElementById("loginMsg");
+      const btn = document.getElementById("loginSubmitBtn");
+      let rawEmail = document.getElementById("loginEmail").value.trim();
+      const pw = document.getElementById("loginPassword").value;
+      if (rawEmail && !rawEmail.includes("@")) {
+        rawEmail = `${rawEmail}@${window.CHEM_CONFIG?.DEFAULT_EMAIL_DOMAIN || "tutor.com"}`;
+      }
+
+      msgEl.className = "form-msg";
+      btn.disabled = true;
+      btn.textContent = "登入中...";
+      try {
+        await sync.signIn(rawEmail, pw);
+        await routeAfterAuth();
+      } catch (err) {
+        msgEl.textContent = "登入失敗：" + (err.message || "請確認帳號與密碼");
+        msgEl.className = "form-msg show err";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "登入";
+      }
+    });
+
+    // Logout buttons
+    document.querySelectorAll(".logout-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await sync.signOut();
+        state.attempts = {};
+        showView("login");
+      });
+    });
+
+    // Admin entry / return buttons
+    document.querySelectorAll(".admin-entry-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        sync.viewingStudentId = null;
+        showView("admin");
+        await admin.open();
+      });
+    });
+    ["subReturnAdminBtn", "chReturnAdminBtn", "wsReturnAdminBtn"].forEach((id) => {
+      document.getElementById(id)?.addEventListener("click", async () => {
+        sync.viewingStudentId = null;
+        showView("admin");
+        await admin.open();
+      });
+    });
+
+    // Navigation back buttons
+    document.getElementById("backToSubjectsBtn").addEventListener("click", () => openSubjectHub());
+    document.getElementById("filterBackBtn").addEventListener("click", () => {
+      if (state.filterOriginView === "chapters" && state.currentSubjectId) openChapterHub(state.currentSubjectId);
+      else openSubjectHub();
+    });
+    document.getElementById("filterResetBtn").addEventListener("click", () => {
+      Object.values(state.filter).forEach((s) => s.clear());
+      renderFilterExplorer();
+    });
+
+    // Optional practice timer controls
+    const optChk = document.getElementById("optTimerEnable");
+    const optMode = document.getElementById("optTimerMode");
+    const optMin = document.getElementById("optTimerMinutes");
+    const optUnit = document.getElementById("optTimerMinUnit");
+    const syncTimerInputs = () => {
+      const on = optChk.checked;
+      optMode.classList.toggle("hidden", !on);
+      const isCountdown = on && optMode.value === "countdown";
+      optMin.classList.toggle("hidden", !isCountdown);
+      optUnit.classList.toggle("hidden", !isCountdown);
+    };
+    optChk.addEventListener("change", syncTimerInputs);
+    optMode.addEventListener("change", syncTimerInputs);
+
+    document.getElementById("startFilteredPracticeBtn").addEventListener("click", () => {
+      launchFilteredPlaylist(getFilteredQuestions(), 0);
+    });
+
+    // Workspace back & navigation
+    document.getElementById("wsBackBtn").addEventListener("click", async () => {
+      if (state.wsReturnView === "admin") {
+        sync.viewingStudentId = null;
+        showView("admin");
+        await admin.open("review");
+      } else if (state.wsReturnView === "filter") {
+        renderFilterExplorer();
+        showView("filter");
+      } else if (state.currentSubjectId) {
+        openChapterHub(state.currentSubjectId);
+      } else {
+        openSubjectHub();
+      }
+    });
+
+    document.getElementById("prevVariantBtn").addEventListener("click", () => {
+      if (state.wsMode === "chapter") scrollToVariant(state.variantIndex - 1);
+      else if (state.playlistIndex > 0) { state.playlistIndex--; state.activeRevisionIndex = null; renderWorkspace(); }
+    });
+    document.getElementById("nextVariantBtn").addEventListener("click", () => {
+      if (state.wsMode === "chapter") scrollToVariant(state.variantIndex + 1);
+      else if (state.playlistIndex < state.playlistQuestions.length - 1) { state.playlistIndex++; state.activeRevisionIndex = null; renderWorkspace(); }
+    });
+
+    document.getElementById("prevRowBtn").addEventListener("click", () => {
+      if (state.wsMode === "chapter" && state.rowIndex > 0) {
+        state.rowIndex--; state.variantIndex = 0; state.activeRevisionIndex = null; renderWorkspace();
+      } else if (state.wsMode === "playlist" && state.playlistIndex > 0) {
+        state.playlistIndex--; state.activeRevisionIndex = null; renderWorkspace();
+      }
+    });
+    document.getElementById("nextRowBtn").addEventListener("click", () => {
+      if (state.wsMode === "chapter") {
+        const ch = sync.catalog.byChapterId.get(state.currentChapterId);
+        if (ch && state.rowIndex < ch.rows.length - 1) {
+          state.rowIndex++; state.variantIndex = 0; state.activeRevisionIndex = null; renderWorkspace();
+        }
+      } else if (state.wsMode === "playlist" && state.playlistIndex < state.playlistQuestions.length - 1) {
+        state.playlistIndex++; state.activeRevisionIndex = null; renderWorkspace();
+      }
+    });
+
+    // Native horizontal swipe snap detection
+    const carousel = document.getElementById("variantCarousel");
+    carousel.addEventListener("scroll", () => {
+      if (state.wsMode !== "chapter" || !carousel.clientWidth) return;
+      if (carouselScrollTimer) clearTimeout(carouselScrollTimer);
+      carouselScrollTimer = setTimeout(() => {
+        const nextIdx = Math.round(carousel.scrollLeft / carousel.clientWidth);
+        if (nextIdx !== state.variantIndex) {
+          state.variantIndex = nextIdx;
+          state.activeRevisionIndex = null;
+          updateVariantStripSelection();
+          activateCurrentSlide();
+        }
+      }, 90);
     }, { passive: true });
 
-    els.prevVariantBtn.addEventListener("click", () => scrollToVariant(state.variantIdx - 1, true));
-    els.nextVariantBtn.addEventListener("click", () => scrollToVariant(state.variantIdx + 1, true));
+    // Zoom buttons + Two-finger pinch zoom
+    document.getElementById("zoomOutBtn").addEventListener("click", () => setZoom(state.zoom - 0.15));
+    document.getElementById("zoomInBtn").addEventListener("click", () => setZoom(state.zoom + 0.15));
+    document.getElementById("zoomResetBtn").addEventListener("click", () => setZoom(1));
 
-    // Bottom vertical row navigation
-    els.prevRowBtn.addEventListener("click", () => {
-      if (state.rowIdx <= 0) return;
-      state.rowIdx -= 1;
-      state.variantIdx = 0;
-      state.tipOpen = false;
-      state.zoom = 1.0;
-      renderWorkspaceRow();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    });
+    let pinchStartDist = 0;
+    let pinchStartZoom = 1;
+    carousel.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 2) {
+        pinchStartDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        pinchStartZoom = state.zoom;
+      }
+    }, { passive: true });
+    carousel.addEventListener("touchmove", (e) => {
+      if (e.touches.length === 2 && pinchStartDist > 0) {
+        const dist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        setZoom(pinchStartZoom * (dist / pinchStartDist));
+      }
+    }, { passive: true });
+    carousel.addEventListener("touchend", () => { pinchStartDist = 0; }, { passive: true });
 
-    els.nextRowBtn.addEventListener("click", () => {
-      if (state.rowIdx >= currentChapter().rows.length - 1) return;
-      state.rowIdx += 1;
-      state.variantIdx = 0;
-      state.tipOpen = false;
-      state.zoom = 1.0;
-      renderWorkspaceRow();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    });
+    // Practice clock pill pause/resume
+    document.getElementById("wsClockPill").addEventListener("click", () => practiceClock.togglePause());
 
-    // Floating Apple Pencil Dock
-    document.querySelectorAll("[data-tool]").forEach((btn) => {
+    // Pencil Dock
+    document.querySelectorAll("#pencilDock [data-tool]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.tool.mode = btn.dataset.tool;
-        document.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll("#pencilDock [data-tool]").forEach((b) => b.classList.toggle("active", b === btn));
       });
     });
-
-    document.querySelectorAll("[data-color]").forEach((btn) => {
+    document.querySelectorAll("#pencilDock [data-color]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.tool.color = btn.dataset.color;
         if (state.tool.mode === "eraser") {
           state.tool.mode = "pen";
-          document.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("active", b.dataset.tool === "pen"));
+          document.querySelectorAll("#pencilDock [data-tool]").forEach((b) => b.classList.toggle("active", b.dataset.tool === "pen"));
         }
-        document.querySelectorAll("[data-color]").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll("#pencilDock [data-color]").forEach((b) => b.classList.toggle("active", b === btn));
       });
     });
-
-    document.querySelectorAll("[data-width]").forEach((btn) => {
+    document.querySelectorAll("#pencilDock [data-width]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.tool.width = Number(btn.dataset.width);
-        document.querySelectorAll("[data-width]").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll("#pencilDock [data-width]").forEach((b) => b.classList.toggle("active", b === btn));
       });
     });
-
-    qs("dockUndo").addEventListener("click", () => {
-      const ctrl = getActiveController();
-      if (ctrl) ctrl.undo();
-    });
-
-    qs("dockExpand").addEventListener("click", () => {
-      const ctrl = getActiveController();
-      if (ctrl) ctrl.expandPad();
-    });
-
-    qs("dockClear").addEventListener("click", () => {
-      const ctrl = getActiveController();
-      if (ctrl) ctrl.clearInk();
-    });
-
-    const fingerBtn = qs("dockFinger");
-    fingerBtn.addEventListener("click", () => {
+    document.getElementById("dockUndo").addEventListener("click", () => state.activeInk?.undo());
+    document.getElementById("dockExpand").addEventListener("click", () => state.activeInk?.expandPad());
+    document.getElementById("dockClear").addEventListener("click", () => state.activeInk?.clearInk());
+    document.getElementById("dockFinger").addEventListener("click", () => {
       state.tool.fingerDraw = !state.tool.fingerDraw;
-      fingerBtn.classList.toggle("finger-on", state.tool.fingerDraw);
-      fingerBtn.querySelector(".dock-text").textContent = state.tool.fingerDraw ? "指繪：開" : "僅筆繪";
-      state.controllers.forEach((ctrl) => ctrl.setFingerDrawMode(state.tool.fingerDraw));
+      document.getElementById("dockFinger").classList.toggle("active", state.tool.fingerDraw);
+      document.getElementById("dockFingerText").textContent = state.tool.fingerDraw ? "指繪開" : "僅筆繪";
+      state.inkControllers.forEach((c) => c.setFingerDrawMode(state.tool.fingerDraw));
+    });
+
+    // Overview & Directory drawer modals
+    document.getElementById("openOverviewBtn").addEventListener("click", () => openOverviewModal());
+    document.getElementById("closeOverviewBtn").addEventListener("click", () => document.getElementById("overviewModal").classList.remove("open"));
+    document.getElementById("openDrawerBtn").addEventListener("click", () => openDirectoryDrawer());
+    document.getElementById("closeDrawerBtn").addEventListener("click", () => document.getElementById("conceptDrawer").classList.remove("open"));
+    document.getElementById("conceptDrawer").addEventListener("click", (e) => {
+      if (e.target.id === "conceptDrawer") e.target.classList.remove("open");
+    });
+
+    // Toast undo button
+    document.getElementById("toastUndoBtn").addEventListener("click", () => {
+      if (toastUndoAction) toastUndoAction();
+      document.getElementById("appToast").classList.remove("show");
+      toastUndoAction = null;
     });
   }
 
-  async function boot() {
-    els.viewLogin = qs("viewLogin");
-    els.viewChapters = qs("viewChapters");
-    els.viewWorkspace = qs("viewWorkspace");
-    els.loginMsg = qs("loginMsg");
-    els.hubUserSub = qs("hubUserSub");
-    els.hubStatusPill = qs("hubStatusPill");
-    els.hubStatusText = qs("hubStatusText");
-    els.hubTeacherBar = qs("hubTeacherBar");
-    els.hubStudentSelect = qs("hubStudentSelect");
-    els.hubManageStudentsBtn = qs("hubManageStudentsBtn");
-    els.chapterGrid = qs("chapterGrid");
-    els.wsChapterTitle = qs("wsChapterTitle");
-    els.wsRowProgress = qs("wsRowProgress");
-    els.wsStatusPill = qs("wsStatusPill");
-    els.wsStatusText = qs("wsStatusText");
-    els.wsTeacherBar = qs("wsTeacherBar");
-    els.wsStudentSelect = qs("wsStudentSelect");
-    els.wsManageStudentsBtn = qs("wsManageStudentsBtn");
-    els.rowCatPill = qs("rowCatPill");
-    els.rowTitleText = qs("rowTitleText");
-    els.toggleTipBtn = qs("toggleTipBtn");
-    els.rowTipBox = qs("rowTipBox");
-    els.zoomResetBtn = qs("zoomResetBtn");
-    els.variantPills = qs("variantPills");
-    els.swipeHintWrap = qs("swipeHintWrap");
-    els.swipeHintText = qs("swipeHintText");
-    els.prevVariantBtn = qs("prevVariantBtn");
-    els.nextVariantBtn = qs("nextVariantBtn");
-    els.variantCarousel = qs("variantCarousel");
-    els.prevRowBtn = qs("prevRowBtn");
-    els.nextRowBtn = qs("nextRowBtn");
-    els.prevRowLabel = qs("prevRowLabel");
-    els.nextRowLabel = qs("nextRowLabel");
-    els.dockTargetBadge = qs("dockTargetBadge");
-    els.conceptDrawer = qs("conceptDrawer");
-    els.drawerTitle = qs("drawerTitle");
-    els.drawerBody = qs("drawerBody");
-    els.overviewModal = qs("overviewModal");
-    els.overviewTitle = qs("overviewTitle");
-    els.overviewBody = qs("overviewBody");
-    els.studentMgmtModal = qs("studentMgmtModal");
-    els.studentMgmtBody = qs("studentMgmtBody");
+  async function routeAfterAuth() {
+    updateTeacherBanners();
+    if (sync.isTeacher()) {
+      showView("admin");
+      await admin.open("overview");
+    } else {
+      await openSubjectHub();
+    }
+  }
 
-    sync.onStatusChange = setStatus;
+  async function boot() {
+    initTheme();
+    sync = new window.SyncManager();
+    sync.onStatusChange = (status, text) => updateSyncBadges(status, text);
+
+    timeTracker = new window.ActiveTimeTracker({
+      isDisabled: () => sync.isViewingStudent() || state.activeRevisionIndex !== null,
+      onCommit: ({ questionId, phase, seconds }) => {
+        const q = sync.catalog.byQuestionId.get(questionId);
+        if (!q || !seconds) return;
+        const att = getAttempt(q);
+        if (phase === "review") att.review_seconds = (att.review_seconds || 0) + seconds;
+        else att.solve_seconds = (att.solve_seconds || 0) + seconds;
+        sync.scheduleSaveAttempt(q, att);
+      }
+    });
+
+    practiceClock = new window.PracticeClock(({ enabled, running, display, overtime }) => {
+      const pill = document.getElementById("wsClockPill");
+      const txt = document.getElementById("wsClockText");
+      if (!pill || !txt) return;
+      pill.classList.toggle("hidden", !enabled);
+      pill.classList.toggle("overtime", overtime);
+      txt.textContent = running ? display : `${display} (暫停)`;
+    });
+
+    admin = new window.AdminDashboard({
+      sync,
+      showToast,
+      onSwitchToPractice: async () => {
+        sync.viewingStudentId = null;
+        await openSubjectHub();
+      },
+      onJumpToStudentQuestion: async (studentId, questionId) => {
+        sync.viewingStudentId = studentId;
+        sync.detailCache.clear();
+        state.attempts = await sync.loadAttemptMetadata(studentId);
+        if (questionId) {
+          const q = sync.catalog.byQuestionId.get(questionId);
+          if (q) {
+            state.currentSubjectId = q.subject_id;
+            const ch = sync.catalog.byChapterId.get(q.chapter_id);
+            const rIdx = ch ? ch.rows.findIndex((r) => r.id === q.row_id) : 0;
+            const row = ch?.rows?.[Math.max(0, rIdx)];
+            const vIdx = row ? row.questions.findIndex((x) => x.id === q.id) : 0;
+            await openChapterWorkspace(q.chapter_id, Math.max(0, rIdx), Math.max(0, vIdx), "admin");
+            return;
+          }
+        }
+        await openSubjectHub();
+      }
+    });
+
     bindEvents();
 
     const initRes = await sync.init();
-    if (!sync.configured) {
-      qs("localBypassWrap").classList.remove("hidden");
-    }
-
     if (initRes.mode === "cloud") {
-      state.attempts = await sync.loadAllAttempts();
-      syncTeacherBars();
-      renderChapterHub();
-      showView("chapters");
+      await routeAfterAuth();
     } else {
       showView("login");
     }
   }
 
+  // Expose minimal debug/test hook
+  window.__APP_BOOT__ = boot;
   document.addEventListener("DOMContentLoaded", boot);
 })();

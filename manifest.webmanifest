@@ -1,9 +1,16 @@
 {
-  "name": "選修化學 I｜平板互動筆記題庫",
-  "short_name": "化學平板筆記",
-  "start_url": "./index.html",
+  "name": "高中選修化學｜平板互動練習題庫",
+  "short_name": "化學練習題庫",
+  "description": "支援 Apple Pencil 手寫筆記、多維度篩選、錯題本與雲端同步的互動練習題庫。",
+  "start_url": "./",
   "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#0f4c5c",
-  "lang": "zh-Hant"
+  "background_color": "#fafafa",
+  "theme_color": "#18181b",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%2318181b'/%3E%3Cpath d='M78 40v34l-30 58a14 14 0 0 0 12 21h72a14 14 0 0 0 12-21l-30-58V40m-42 0h48' fill='none' stroke='%23fafafa' stroke-width='12' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
 }

@@ -1,14 +1,14 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="化學平板題庫">
-  <meta name="theme-color" content="#0f4c5c">
-  <title>選修化學 I｜平板互動筆記與練習題庫</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f4c5c'/%3E%3Cpath d='M13 6v6l-5 10a2 2 0 0 0 1.8 3h12.4A2 2 0 0 0 24 22l-5-10V6m-7 0h8' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <meta name="apple-mobile-web-app-title" content="化學練習題庫">
+  <meta name="theme-color" content="#18181b">
+  <title>高中選修化學｜平板互動練習題庫</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2318181b'/%3E%3Cpath d='M13 6v6l-5 10a2 2 0 0 0 1.8 3h12.4A2 2 0 0 0 24 22l-5-10V6m-7 0h8' fill='none' stroke='%23fafafa' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,20 +18,23 @@
 <body>
 
   <!-- ======================================================================
-       LAYER 1: FULL-SCREEN LOGIN GATE
+       VIEW 1: LOGIN GATE
        ====================================================================== -->
   <section id="viewLogin" class="view-screen active">
     <div class="login-shell">
       <div class="login-card">
-        <div class="login-brand">
-          <div class="brand-mark-lg" aria-hidden="true">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 2v7.31"></path><path d="M14 9.3V1.99"></path><path d="M8.5 2h7"></path>
-              <path d="M14 9.3a6.5 6.5 0 1 1-4 0"></path><path d="M5.52 16h12.96"></path>
-            </svg>
+        <div class="login-head">
+          <div class="login-brand">
+            <div class="brand-mark" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 2v7.31"></path><path d="M14 9.3V1.99"></path><path d="M8.5 2h7"></path>
+                <path d="M14 9.3a6.5 6.5 0 1 1-4 0"></path><path d="M5.52 16h12.96"></path>
+              </svg>
+            </div>
+            <h1>互動練習題庫</h1>
+            <p>登入後進入科目大廳，自動同步作答與手寫筆記</p>
           </div>
-          <h1>選修化學 I・平板互動題庫</h1>
-          <p>登入後即可選擇章節，並自動雲端同步作答與手寫筆跡</p>
+          <button type="button" class="btn icon-only theme-toggle-btn" title="切換亮／暗色模式" aria-label="切換主題"></button>
         </div>
 
         <div class="form-msg" id="loginMsg"></div>
@@ -39,374 +42,440 @@
         <form id="loginForm">
           <div class="form-field">
             <label for="loginEmail">帳號代號或電子郵件</label>
-            <input type="text" id="loginEmail" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="例如 chen-yu（免打 @tutor.com）或完整 Email">
+            <input type="text" class="input" id="loginEmail" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="例如 chen-yu 或完整 Email">
           </div>
           <div class="form-field">
             <label for="loginPassword">密碼</label>
-            <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="請輸入密碼">
+            <input type="password" class="input" id="loginPassword" required autocomplete="current-password" placeholder="請輸入密碼">
           </div>
-          <button type="submit" class="btn primary login-submit" id="loginSubmitBtn">
-            登入進入章節大廳
-          </button>
+          <button type="submit" class="btn primary login-submit" id="loginSubmitBtn">登入</button>
         </form>
 
-        <div class="login-footer-hint">
-          iPad 建議於 Safari 點擊「分享 → 加入主畫面」全螢幕使用。<br>
-          登入一次後瀏覽器將自動維持登入狀態。
-          <div id="localBypassWrap" class="hidden" style="margin-top:8px;">
-            <button type="button" class="btn subtle" id="localBypassBtn">略過登入（本機離線試用）</button>
-          </div>
+        <div class="login-hint">
+          iPad 建議於 Safari 點擊「分享 → 加入主畫面」以全螢幕模式使用。<br>
+          所有題庫內容與個人作答紀錄皆於登入後安全載入。
         </div>
       </div>
     </div>
   </section>
 
   <!-- ======================================================================
-       LAYER 2: CHAPTER HUB
+       VIEW 2: LAYER 2 — SUBJECT HUB
        ====================================================================== -->
-  <section id="viewChapters" class="view-screen">
+  <section id="viewSubjects" class="view-screen">
     <header class="topbar">
       <div class="topbar-inner">
         <div class="brand-group">
           <div class="brand-mark" aria-hidden="true">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <path d="M10 2v7.31"></path><path d="M14 9.3V1.99"></path><path d="M8.5 2h7"></path>
               <path d="M14 9.3a6.5 6.5 0 1 1-4 0"></path><path d="M5.52 16h12.96"></path>
             </svg>
           </div>
           <div>
-            <div class="brand-title">選修化學 I・練習章節大廳</div>
-            <div class="brand-sub" id="hubUserSub">108 課綱｜物質與能量</div>
+            <div class="brand-title">科目大廳</div>
+            <div class="brand-sub" id="subHubUserText">108 課綱互動練習題庫</div>
           </div>
         </div>
-
         <div class="topbar-actions">
-          <button type="button" class="btn admin-pill hidden" id="hubManageStudentsBtn">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-              <circle cx="9" cy="7" r="4"></circle>
-              <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
-              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          <button type="button" class="btn primary sm hidden admin-entry-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect width="7" height="9" x="3" y="3" rx="1"></rect><rect width="7" height="5" x="14" y="3" rx="1"></rect>
+              <rect width="7" height="9" x="14" y="12" rx="1"></rect><rect width="7" height="5" x="3" y="16" rx="1"></rect>
             </svg>
-            <span>學員管理</span>
+            <span>管理後台</span>
           </button>
-          <div class="status-pill" id="hubStatusPill">
-            <span class="status-dot"></span>
-            <span id="hubStatusText">同步就緒</span>
-          </div>
-          <button type="button" class="btn" id="hubLogoutBtn">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-              <polyline points="16 17 21 12 16 7"></polyline>
-              <line x1="21" y1="12" x2="9" y2="12"></line>
-            </svg>
-            <span>登出</span>
-          </button>
+          <button type="button" class="btn icon-only theme-toggle-btn" title="切換亮／暗色模式" aria-label="切換主題"></button>
+          <div class="status-pill sync-pill"><span class="status-dot"></span><span class="sync-text">就緒</span></div>
+          <button type="button" class="btn sm logout-btn">登出</button>
         </div>
       </div>
     </header>
 
-    <div class="teacher-bar hidden" id="hubTeacherBar">
-      <div class="teacher-bar-inner">
-        <div><strong>檢視模式：</strong>切換下方學生可即時查看各章節進度、手寫筆跡並留存批註。</div>
-        <div class="teacher-controls">
-          <label for="hubStudentSelect">檢視對象：</label>
-          <select id="hubStudentSelect" class="teacher-select"></select>
-          <button type="button" class="btn" id="hubRefreshStudentsBtn">重新整理</button>
-        </div>
+    <div class="teacher-banner hidden" id="subTeacherBanner">
+      <div class="teacher-banner-inner">
+        <span id="subTeacherBannerText">檢視模式</span>
+        <button type="button" class="btn sm" id="subReturnAdminBtn">返回管理儀表板</button>
       </div>
     </div>
 
     <main class="hub-wrap">
-      <div class="hub-hero">
+      <div class="hub-header">
         <div>
-          <h2>選擇要練習的章節</h2>
-          <p>進入章節後，每列為一組核心觀念母題；手指往左撥翻看同款類題，完成後點下方前往下一組觀念。</p>
+          <h2>選擇科目與練習入口</h2>
+          <p>挑選科目進入章節，或直接使用跨章節錯題本與多維度標籤篩選練習。</p>
         </div>
       </div>
 
-      <div class="chapter-grid" id="chapterGrid"></div>
+      <div class="quick-strip" id="subjectQuickStrip"></div>
+
+      <h3 class="section-label">已開放科目</h3>
+      <div class="card-grid" id="subjectGrid"></div>
     </main>
   </section>
 
   <!-- ======================================================================
-       LAYER 3: 2D MATRIX QUESTION WORKSPACE
+       VIEW 3: LAYER 3 — CHAPTER HUB
+       ====================================================================== -->
+  <section id="viewChapters" class="view-screen">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-group">
+          <button type="button" class="btn sm" id="backToSubjectsBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>
+            <span>科目</span>
+          </button>
+          <div style="min-width:0;">
+            <div class="brand-title" id="chHubTitle">選修化學 I（物質與能量）</div>
+            <div class="brand-sub" id="chHubSub">龍騰版・108 課綱</div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn primary sm hidden admin-entry-btn"><span>管理後台</span></button>
+          <button type="button" class="btn icon-only theme-toggle-btn" title="切換亮／暗色模式" aria-label="切換主題"></button>
+          <div class="status-pill sync-pill"><span class="status-dot"></span><span class="sync-text">就緒</span></div>
+          <button type="button" class="btn sm logout-btn">登出</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="teacher-banner hidden" id="chTeacherBanner">
+      <div class="teacher-banner-inner">
+        <span id="chTeacherBannerText">檢視模式</span>
+        <button type="button" class="btn sm" id="chReturnAdminBtn">返回管理儀表板</button>
+      </div>
+    </div>
+
+    <main class="hub-wrap">
+      <div class="hub-header">
+        <div>
+          <h2 id="chHubHeading">章節大廳</h2>
+          <p>進入章節後每列為一組核心觀念；手指往左撥翻看同款類題，完成後點下方前往下一組觀念。</p>
+        </div>
+      </div>
+
+      <div class="quick-strip" id="chapterQuickStrip"></div>
+
+      <h3 class="section-label">章節列表</h3>
+      <div class="card-grid" id="chapterGrid"></div>
+    </main>
+  </section>
+
+  <!-- ======================================================================
+       VIEW 4: UNIFIED MISTAKE NOTEBOOK & MULTI-TAG FILTER EXPLORER
+       ====================================================================== -->
+  <section id="viewFilter" class="view-screen">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-group">
+          <button type="button" class="btn sm" id="filterBackBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>
+            <span>返回</span>
+          </button>
+          <div>
+            <div class="brand-title" id="filterTitle">題庫篩選與錯題本</div>
+            <div class="brand-sub" id="filterSub">依章節、題型、能力標籤與個人狀態自由組合練習</div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn sm" id="filterResetBtn">清除條件</button>
+          <button type="button" class="btn icon-only theme-toggle-btn" title="切換亮／暗色模式" aria-label="切換主題"></button>
+        </div>
+      </div>
+    </header>
+
+    <main class="hub-wrap">
+      <div class="filter-panel" id="filterPanel"></div>
+
+      <div class="filter-action-bar">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <strong id="filterMatchCount">符合條件：0 題</strong>
+          <div class="timer-opt-box">
+            <label><input type="checkbox" id="optTimerEnable"> 開啟練習計時</label>
+            <select id="optTimerMode" class="select hidden" style="width:auto; padding:4px 8px; font-size:12.5px;">
+              <option value="stopwatch">正向計時</option>
+              <option value="countdown">倒數限時</option>
+            </select>
+            <input type="number" id="optTimerMinutes" class="input hidden" value="15" min="1" max="120" style="width:68px; padding:4px 8px; font-size:12.5px;">
+            <span id="optTimerMinUnit" class="hidden" style="font-size:12.5px;">分鐘</span>
+          </div>
+        </div>
+        <button type="button" class="btn primary" id="startFilteredPracticeBtn">開始連續練習這 0 題</button>
+      </div>
+
+      <div class="filter-list" id="filterResultsList"></div>
+    </main>
+  </section>
+
+  <!-- ======================================================================
+       VIEW 5: LAYER 4 — QUESTION WORKSPACE (2D MATRIX OR FILTERED PLAYLIST)
        ====================================================================== -->
   <section id="viewWorkspace" class="view-screen">
     <header class="topbar">
       <div class="topbar-inner">
         <div class="brand-group">
-          <button type="button" class="btn" id="backToHubBtn" title="返回章節大廳">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="m15 18-6-6 6-6"></path>
-            </svg>
-            <span>章節</span>
+          <button type="button" class="btn sm" id="wsBackBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>
+            <span id="wsBackLabel">章節</span>
           </button>
           <div style="min-width:0;">
-            <div class="brand-title" id="wsChapterTitle">第 2 章・氣體</div>
-            <div class="brand-sub" id="wsRowProgress">核心觀念 1 / 11</div>
+            <div class="brand-title" id="wsTitle">第 3 章・液態與溶液</div>
+            <div class="brand-sub" id="wsSub">核心觀念 1 / 10</div>
           </div>
         </div>
-
         <div class="topbar-actions">
-          <button type="button" class="btn admin-pill hidden" id="wsManageStudentsBtn">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-              <circle cx="9" cy="7" r="4"></circle>
-              <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
-              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-            </svg>
-            <span>學員管理</span>
+          <button type="button" class="clock-pill hidden" id="wsClockPill" title="點擊暫停／繼續計時">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            <span id="wsClockText">00:00</span>
           </button>
-          <button type="button" class="btn" id="openOverviewBtn">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
-              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
-            </svg>
-            <span>觀念速查</span>
-          </button>
-          <button type="button" class="btn" id="openDrawerBtn">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line>
-              <line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line>
-              <line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line>
-            </svg>
-            <span>觀念目錄</span>
-          </button>
-          <div class="status-pill" id="wsStatusPill">
-            <span class="status-dot"></span>
-            <span id="wsStatusText">雲端已同步</span>
-          </div>
+          <button type="button" class="btn sm" id="openOverviewBtn">觀念速查</button>
+          <button type="button" class="btn sm" id="openDrawerBtn">目錄</button>
+          <button type="button" class="btn icon-only theme-toggle-btn" title="切換亮／暗色模式" aria-label="切換主題"></button>
+          <div class="status-pill sync-pill"><span class="status-dot"></span><span class="sync-text">已同步</span></div>
         </div>
       </div>
     </header>
 
-    <div class="teacher-bar hidden" id="wsTeacherBar">
-      <div class="teacher-bar-inner">
-        <div><strong>檢視模式：</strong>正在檢視學員作答與向量筆跡，可於題目下方填寫批註。</div>
-        <div class="teacher-controls">
-          <label for="wsStudentSelect">檢視對象：</label>
-          <select id="wsStudentSelect" class="teacher-select"></select>
-        </div>
+    <div class="teacher-banner hidden" id="wsTeacherBanner">
+      <div class="teacher-banner-inner">
+        <span id="wsTeacherBannerText">檢視學員作答</span>
+        <button type="button" class="btn sm" id="wsReturnAdminBtn">返回管理儀表板</button>
       </div>
     </div>
 
-    <!-- Current Concept Row Header & Horizontal Variant Pill Strip -->
     <div class="row-header-bar">
       <div class="row-header-inner">
         <div class="row-title-line">
           <div class="row-title-left">
-            <span class="row-cat-pill" id="rowCatPill">題型 1</span>
+            <span class="badge dark" id="rowCatPill">題型 1</span>
             <span class="row-title-text" id="rowTitleText">核心觀念標題</span>
           </div>
-          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <div class="zoom-controls" aria-label="作答區縮放控制">
-              <button type="button" class="zoom-btn" id="zoomOutBtn" title="縮小作答區">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-              </button>
-              <button type="button" class="zoom-btn zoom-label" id="zoomResetBtn" title="重設為 100%">100%</button>
-              <button type="button" class="zoom-btn" id="zoomInBtn" title="放大作答區">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-              </button>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <div class="zoom-controls" aria-label="作答區縮放">
+              <button type="button" class="zoom-btn" id="zoomOutBtn" title="縮小">−</button>
+              <button type="button" class="zoom-btn zoom-label" id="zoomResetBtn" title="重設 100%">100%</button>
+              <button type="button" class="zoom-btn" id="zoomInBtn" title="放大">+</button>
             </div>
-            <button type="button" class="btn subtle" id="toggleTipBtn" style="padding:4px 9px; font-size:12.5px;">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path>
-              </svg>
-              <span>顯示本列脈絡</span>
-            </button>
           </div>
         </div>
-
-        <div class="row-tip-box hidden" id="rowTipBox"></div>
-
         <div class="variant-strip-row">
-          <div class="variant-pills" id="variantPills" role="tablist" aria-label="同觀念母題與類題"></div>
-          <div class="swipe-hint" id="swipeHintWrap">
-            <button type="button" class="arrow-mini-btn" id="prevVariantBtn" aria-label="上一題">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="m15 18-6-6 6-6"></path>
-              </svg>
+          <div class="variant-pills" id="variantPills"></div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button type="button" class="btn sm icon-only" id="prevVariantBtn" aria-label="上一題">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"></path></svg>
             </button>
-            <span id="swipeHintText">手指左撥翻看類題</span>
-            <button type="button" class="arrow-mini-btn" id="nextVariantBtn" aria-label="下一類題">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="m9 18 6-6-6-6"></path>
-              </svg>
+            <span id="swipeHintText" style="font-size:12px; color:var(--fg-muted);">左撥翻看類題</span>
+            <button type="button" class="btn sm icon-only" id="nextVariantBtn" aria-label="下一題">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 18 6-6-6-6"></path></svg>
             </button>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Horizontal Swipeable Carousel + Bottom Vertical Row Navigator -->
     <main class="workspace-main">
       <div class="variant-carousel" id="variantCarousel"></div>
 
-      <nav class="row-nav-footer" aria-label="切換核心觀念">
+      <nav class="row-nav-footer" aria-label="切換題組">
         <button type="button" class="row-nav-btn" id="prevRowBtn">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m18 15-6-6-6 6"></path>
-          </svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"></path></svg>
           <div>
-            <span class="row-nav-kicker">上一組核心觀念</span>
+            <span class="row-nav-kicker" id="prevRowKicker">上一組核心觀念</span>
             <span class="row-nav-label" id="prevRowLabel">—</span>
           </div>
         </button>
-
         <button type="button" class="row-nav-btn next" id="nextRowBtn">
           <div>
-            <span class="row-nav-kicker">下一組核心觀念</span>
+            <span class="row-nav-kicker" id="nextRowKicker">下一組核心觀念</span>
             <span class="row-nav-label" id="nextRowLabel">—</span>
           </div>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m6 9 6 6 6-6"></path>
-          </svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 18 6-6-6-6"></path></svg>
         </button>
       </nav>
     </main>
 
-    <!-- Floating Apple-Pencil Style Dock (Layer 3 only) -->
+    <!-- Floating Apple Pencil Dock -->
     <div class="pencil-dock" id="pencilDock" role="toolbar" aria-label="手寫畫記工具列">
-      <span class="dock-target-badge" id="dockTargetBadge">經典母題</span>
-      <div class="dock-sep"></div>
-
       <div class="dock-group">
         <button type="button" class="dock-btn active" data-tool="pen" title="鋼筆">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path>
-          </svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path></svg>
           <span class="dock-text">鋼筆</span>
         </button>
-
         <button type="button" class="dock-btn" data-tool="highlighter" title="螢光筆">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m9 11-6 6v3h9l3-3"></path>
-            <path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"></path>
-          </svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="m9 11-6 6v3h9l3-3"></path><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"></path></svg>
           <span class="dock-text">螢光筆</span>
         </button>
-
-        <button type="button" class="dock-btn" data-tool="eraser" title="筆劃橡皮擦">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"></path>
-            <path d="M22 21H7"></path><path d="m5 11 9 9"></path>
-          </svg>
+        <button type="button" class="dock-btn" data-tool="eraser" title="橡皮擦">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"></path><path d="M22 21H7"></path></svg>
           <span class="dock-text">橡皮擦</span>
         </button>
-
-        <button type="button" class="dock-btn" id="dockUndo" title="復原上一步（含加大空白）">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 14 4 9l5-5"></path>
-            <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"></path>
-          </svg>
+        <button type="button" class="dock-btn" id="dockUndo" title="復原">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M9 14 4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"></path></svg>
           <span class="dock-text">復原</span>
         </button>
-
-        <button type="button" class="dock-btn" id="dockExpand" title="加大本題空白計算區（可復原）">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 5v14"></path><path d="M5 12h14"></path>
-          </svg>
+        <button type="button" class="dock-btn" id="dockExpand" title="加大空白">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>
           <span class="dock-text">加大空白</span>
         </button>
-
-        <button type="button" class="dock-btn danger" id="dockClear" title="清除本題筆跡">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path>
-            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
-          </svg>
-          <span class="dock-text">清除筆跡</span>
+        <button type="button" class="dock-btn danger" id="dockClear" title="清除筆跡">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
+          <span class="dock-text">清除</span>
         </button>
       </div>
-
       <div class="dock-sep"></div>
-
       <div class="dock-group" aria-label="筆色">
-        <button type="button" class="color-dot active" data-color="#1e293b" style="background:#1e293b;" title="墨黑"></button>
+        <button type="button" class="color-dot active" data-color="#18181b" style="background:#18181b;" title="墨黑"></button>
         <button type="button" class="color-dot" data-color="#2563eb" style="background:#2563eb;" title="藍筆"></button>
         <button type="button" class="color-dot" data-color="#dc2626" style="background:#dc2626;" title="紅筆"></button>
         <button type="button" class="color-dot" data-color="#0d9488" style="background:#0d9488;" title="綠筆"></button>
       </div>
-
       <div class="dock-sep"></div>
-
-      <div class="dock-group" aria-label="筆觸粗細">
+      <div class="dock-group" aria-label="粗細">
         <button type="button" class="width-btn" data-width="1.6" title="細"><span style="width:5px;height:5px;"></span></button>
         <button type="button" class="width-btn active" data-width="2.4" title="中"><span style="width:8px;height:8px;"></span></button>
         <button type="button" class="width-btn" data-width="4.0" title="粗"><span style="width:12px;height:12px;"></span></button>
       </div>
-
       <div class="dock-sep"></div>
-
       <div class="dock-group">
-        <button type="button" class="dock-btn" id="dockFinger" title="預設僅 Apple Pencil 可畫記，手指專責捲動與左右翻類題">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"></path>
-            <path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"></path>
-            <path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"></path>
-            <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.8-5.9-2.4L3.1 16a2 2 0 0 1 2.8-2.8L8 15"></path>
-          </svg>
-          <span class="dock-text">僅筆繪</span>
+        <button type="button" class="dock-btn" id="dockFinger" title="切換手指畫記">
+          <span class="dock-text" id="dockFingerText">僅筆繪</span>
         </button>
       </div>
     </div>
   </section>
 
-  <!-- Slide-Over Concept Directory Drawer -->
-  <div class="overlay-backdrop" id="conceptDrawer" role="dialog" aria-modal="true" aria-label="本章核心觀念目錄">
+  <!-- ======================================================================
+       VIEW 6: STYLE B (shadcn-admin) ADMIN DASHBOARD
+       ====================================================================== -->
+  <section id="viewAdmin" class="view-screen">
+    <div class="admin-shell">
+      <aside class="admin-sidebar" id="adminSidebar">
+        <div class="sb-brand">
+          <div class="brand-group">
+            <div class="brand-mark">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 2v7.31"></path><path d="M14 9.3V1.99"></path><path d="M8.5 2h7"></path><path d="M14 9.3a6.5 6.5 0 1 1-4 0"></path><path d="M5.52 16h12.96"></path></svg>
+            </div>
+            <div class="sb-hide">
+              <div class="brand-title">管理儀表板</div>
+              <div class="brand-sub" id="adminProfileName">管理員</div>
+            </div>
+          </div>
+          <button type="button" class="btn ghost icon-only" id="toggleSidebarBtn" title="收合側邊欄">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></svg>
+          </button>
+        </div>
+
+        <div class="sb-subject-wrap sb-hide">
+          <div class="sb-label">篩選科目</div>
+          <select id="adminSubjectSelect" class="select" style="font-size:13px;"></select>
+        </div>
+
+        <div class="sb-label sb-hide">導覽</div>
+        <nav class="sb-nav" id="adminNav">
+          <button type="button" class="sb-nav-btn active" data-tab="overview">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="9" x="3" y="3" rx="1"></rect><rect width="7" height="5" x="14" y="3" rx="1"></rect><rect width="7" height="9" x="14" y="12" rx="1"></rect><rect width="7" height="5" x="3" y="16" rx="1"></rect></svg>
+            <span class="sb-hide">總覽 Overview</span>
+          </button>
+          <button type="button" class="sb-nav-btn" data-tab="students">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+            <span class="sb-hide">學員管理</span>
+          </button>
+          <button type="button" class="sb-nav-btn" data-tab="review">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+            <span class="sb-hide">錯題與批註追蹤</span>
+          </button>
+          <button type="button" class="sb-nav-btn" data-tab="questions">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path></svg>
+            <span class="sb-hide">題庫與詳解管理</span>
+          </button>
+        </nav>
+
+        <div class="sb-footer">
+          <button type="button" class="btn sm" id="adminToPracticeBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
+            <span class="sb-hide">切換題庫練習視角</span>
+          </button>
+          <button type="button" class="btn ghost sm logout-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+            <span class="sb-hide">登出</span>
+          </button>
+        </div>
+      </aside>
+
+      <div class="admin-main">
+        <header class="admin-topbar">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <button type="button" class="btn ghost icon-only" id="mobileMenuBtn" title="開啟選單">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="20" y2="18"></line></svg>
+            </button>
+            <strong id="adminTabTitle" style="font-size:16px;">總覽 Overview</strong>
+          </div>
+          <div class="topbar-actions">
+            <button type="button" class="btn sm" id="adminRefreshBtn">重新整理</button>
+            <button type="button" class="btn icon-only theme-toggle-btn" title="切換亮／暗色模式" aria-label="切換主題"></button>
+            <div class="status-pill sync-pill"><span class="status-dot"></span><span class="sync-text">就緒</span></div>
+          </div>
+        </header>
+
+        <div class="admin-content" id="adminContent"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide-Over Directory Drawer -->
+  <div class="overlay-backdrop" id="conceptDrawer" role="dialog" aria-modal="true">
     <div class="drawer-panel">
       <div class="drawer-header">
-        <h3 id="drawerTitle">核心觀念目錄</h3>
-        <button type="button" class="icon-close" id="closeDrawerBtn" aria-label="關閉">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 6 6 18"></path><path d="m6 6 12 12"></path>
-          </svg>
-        </button>
+        <h3 id="drawerTitle">目錄</h3>
+        <button type="button" class="btn ghost icon-only" id="closeDrawerBtn" aria-label="關閉">×</button>
       </div>
       <div class="drawer-body" id="drawerBody"></div>
     </div>
   </div>
 
-  <!-- Chapter Overview / Boundary Concepts Modal -->
-  <div class="modal-backdrop" id="overviewModal" role="dialog" aria-modal="true" aria-labelledby="overviewTitle">
+  <!-- Chapter Overview Modal -->
+  <div class="modal-backdrop" id="overviewModal" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
-        <h3 id="overviewTitle">本章開頭觀念與邊界速查</h3>
-        <button type="button" class="icon-close" id="closeOverviewBtn" aria-label="關閉">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 6 6 18"></path><path d="m6 6 12 12"></path>
-          </svg>
-        </button>
+        <h3 id="overviewTitle">本章核心觀念速查</h3>
+        <button type="button" class="btn ghost icon-only" id="closeOverviewBtn" aria-label="關閉">×</button>
       </div>
-      <div id="overviewBody"></div>
+      <div class="modal-body" id="overviewBody"></div>
     </div>
   </div>
 
-  <!-- Admin / Student Management Modal -->
-  <div class="modal-backdrop" id="studentMgmtModal" role="dialog" aria-modal="true" aria-labelledby="studentMgmtTitle">
-    <div class="modal-card" style="max-width:640px;">
+  <!-- Question & 7-Block Structured Solution Editor Modal (Admin) -->
+  <div class="modal-backdrop" id="questionEditorModal" role="dialog" aria-modal="true">
+    <div class="modal-card wide">
       <div class="modal-header">
-        <h3 id="studentMgmtTitle">學員管理與作答進度總覽</h3>
-        <button type="button" class="icon-close" id="closeStudentMgmtBtn" aria-label="關閉">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 6 6 18"></path><path d="m6 6 12 12"></path>
-          </svg>
-        </button>
+        <h3 id="editorModalTitle">編輯題目與結構化詳解</h3>
+        <button type="button" class="btn ghost icon-only" id="closeEditorBtn" aria-label="關閉">×</button>
       </div>
-      <div id="studentMgmtBody" class="student-mgmt-list"></div>
-      <div class="mgmt-footnote">
-        <strong>帳號新增與密碼重設說明：</strong>為確保公開網站安全，新增學員帳號或重設密碼請於 Supabase 後台 <strong>Authentication → Users → Add user</strong>（勾選 Auto Confirm）執行；建立完成後重新開啟此視窗即可看到新學員並修改顯示名稱。
+      <div class="modal-body" id="editorModalBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="cancelEditorBtn">取消</button>
+        <button type="button" class="btn primary" id="saveEditorBtn">儲存至資料庫</button>
       </div>
     </div>
+  </div>
+
+  <!-- Hidden file input for Admin JSON Seed Import -->
+  <input type="file" id="seedImportFileInput" accept="application/json,.json" class="hidden">
+
+  <!-- Undoable Toast -->
+  <div class="toast" id="appToast" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <button type="button" class="toast-undo hidden" id="toastUndoBtn">復原</button>
   </div>
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./js/config.js"></script>
-  <script src="./js/data/ch2_gas.js"></script>
-  <script src="./js/data/ch3_solution.js"></script>
+  <script src="./js/formatter.js"></script>
   <script src="./js/canvas.js"></script>
+  <script src="./js/timer.js"></script>
   <script src="./js/supabase_sync.js"></script>
+  <script src="./js/admin.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>
