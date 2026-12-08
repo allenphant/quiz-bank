@@ -1,0 +1,983 @@
+/**
+ * Admin Dashboard Controller (Style B: shadcn-admin Monochrome Zinc)
+ * Tabs:
+ *   1. overview  — 4 KPI cards, SVG Concept Mastery Chart, Recent Activity Feed, CSV Export
+ *   2. students  — Searchable Data Table, inline rename, per-student subject permissions, study time stats
+ *   3. review    — Multi-dimension Review Queue (timing, concept/hint telemetry, 1-click jump to student canvas)
+ *   4. questions — Online Question & 7-Block Structured Solution Editor, Soft Archive, 1-Click JSON Import/Export
+ */
+(function () {
+  const F = window.ChemFormat;
+
+  const TAB_TITLES = {
+    overview: "總覽 Overview",
+    students: "學員管理",
+    review: "錯題與批註追蹤",
+    questions: "題庫與詳解管理"
+  };
+
+  class AdminDashboard {
+    constructor({ sync, onJumpToStudentQuestion, onSwitchToPractice, showToast }) {
+      this.sync = sync;
+      this.onJumpToStudentQuestion = onJumpToStudentQuestion;
+      this.onSwitchToPractice = onSwitchToPractice;
+      this.showToast = showToast;
+
+      this.activeTab = "overview";
+      this.selectedSubjectId = "all";
+      this.overviewData = { students: [], attempts: [] };
+
+      // Filter states per tab
+      this.studentSearch = "";
+      this.reviewFilter = { studentId: "all", chapterId: "all", status: "needs_review", format: "all", assist: "all" };
+      this.qFilter = { chapterId: "all", tier: "all", search: "" };
+      this.editingQuestion = null;
+
+      this.bindShellEvents();
+    }
+
+    bindShellEvents() {
+      const sidebar = document.getElementById("adminSidebar");
+      document.getElementById("toggleSidebarBtn")?.addEventListener("click", () => {
+        sidebar.classList.toggle("collapsed");
+      });
+      document.getElementById("mobileMenuBtn")?.addEventListener("click", () => {
+        sidebar.classList.toggle("mobile-open");
+      });
+
+      document.getElementById("adminNav")?.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-tab]");
+        if (!btn) return;
+        this.activeTab = btn.dataset.tab;
+        sidebar.classList.remove("mobile-open");
+        this.updateNavState();
+        this.renderActiveTab();
+      });
+
+      document.getElementById("adminSubjectSelect")?.addEventListener("change", (e) => {
+        this.selectedSubjectId = e.target.value;
+        this.renderActiveTab();
+      });
+
+      document.getElementById("adminRefreshBtn")?.addEventListener("click", async () => {
+        await this.refresh();
+        this.showToast("儀表板資料已更新");
+      });
+
+      document.getElementById("adminToPracticeBtn")?.addEventListener("click", () => {
+        this.onSwitchToPractice();
+      });
+
+      // Editor modal close/save
+      const closeEd = () => document.getElementById("questionEditorModal").classList.remove("open");
+      document.getElementById("closeEditorBtn")?.addEventListener("click", closeEd);
+      document.getElementById("cancelEditorBtn")?.addEventListener("click", closeEd);
+      document.getElementById("saveEditorBtn")?.addEventListener("click", () => this.saveEditorModal());
+
+      // Seed JSON file import
+      document.getElementById("seedImportFileInput")?.addEventListener("change", async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const bundle = JSON.parse(text);
+          const res = await this.sync.importSeedBundle(bundle);
+          await this.refresh();
+          this.showToast(`已匯入 ${res.questions} 題（遷移舊作答 ${res.migrated} 筆）`);
+        } catch (err) {
+          this.showToast("匯入失敗：" + err.message);
+        }
+      });
+    }
+
+    async open(tab = null) {
+      if (tab) this.activeTab = tab;
+      document.getElementById("adminProfileName").textContent =
+        this.sync.profile?.display_name || this.sync.profile?.email || "管理員";
+      this.populateSubjectSelect();
+      this.updateNavState();
+      await this.refresh();
+    }
+
+    async refresh() {
+      await this.sync.loadCatalog(true);
+      this.populateSubjectSelect();
+      this.overviewData = await this.sync.fetchAdminOverview();
+      this.renderActiveTab();
+    }
+
+    populateSubjectSelect() {
+      const sel = document.getElementById("adminSubjectSelect");
+      if (!sel) return;
+      const subjects = this.sync.catalog.subjects || [];
+      sel.innerHTML = `<option value="all">全部科目 (${subjects.length})</option>` +
+        subjects.map((s) => `<option value="${F.escapeHtml(s.id)}">${F.escapeHtml(s.title)}</option>`).join("");
+      sel.value = this.selectedSubjectId;
+    }
+
+    updateNavState() {
+      document.querySelectorAll("#adminNav [data-tab]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === this.activeTab);
+      });
+      document.getElementById("adminTabTitle").textContent = TAB_TITLES[this.activeTab] || "管理儀表板";
+    }
+
+    getScopedQuestions() {
+      const all = this.sync.catalog.questions || [];
+      if (this.selectedSubjectId === "all") return all;
+      return all.filter((q) => q.subject_id === this.selectedSubjectId);
+    }
+
+    getScopedAttempts() {
+      const all = this.overviewData.attempts || [];
+      if (this.selectedSubjectId === "all") return all;
+      return all.filter((a) => a.subject_id === this.selectedSubjectId);
+    }
+
+    getStudentOnlyList() {
+      return (this.overviewData.students || []).filter((s) => s.role !== "teacher");
+    }
+
+    renderActiveTab() {
+      const container = document.getElementById("adminContent");
+      if (!container) return;
+
+      // Empty catalog banner (guides admin on first-time v4 DB setup!)
+      const activeCount = (this.sync.catalog.activeQuestions || []).length;
+      const emptyBanner = activeCount === 0
+        ? `<div class="panel-card" style="border-color:var(--warn-border); background:var(--warn-bg); margin-bottom:16px;">
+             <div class="panel-head" style="margin-bottom:6px;">
+               <div>
+                 <h3>尚未匯入題庫資料</h3>
+                 <p style="color:var(--fg);">資料庫表已就緒，請點擊右側按鈕匯入 <code>seed_v4_bundle.json</code>（或於 Supabase SQL Editor 執行 <code>seed_v4_all.sql</code>）。</p>
+               </div>
+               <button type="button" class="btn primary sm" id="quickImportSeedBtn">一鍵匯入題庫 JSON</button>
+             </div>
+           </div>`
+        : "";
+
+      if (this.activeTab === "overview") {
+        container.innerHTML = emptyBanner + this.buildOverviewHtml();
+        this.bindOverviewEvents();
+      } else if (this.activeTab === "students") {
+        container.innerHTML = emptyBanner + this.buildStudentsHtml();
+        this.bindStudentsEvents();
+      } else if (this.activeTab === "review") {
+        container.innerHTML = emptyBanner + this.buildReviewHtml();
+        this.bindReviewEvents();
+      } else if (this.activeTab === "questions") {
+        container.innerHTML = emptyBanner + this.buildQuestionsHtml();
+        this.bindQuestionsEvents();
+      }
+
+      document.getElementById("quickImportSeedBtn")?.addEventListener("click", () => {
+        document.getElementById("seedImportFileInput").click();
+      });
+    }
+
+    // ------------------------------------------------------------------------
+    // TAB 1: OVERVIEW
+    // ------------------------------------------------------------------------
+    buildOverviewHtml() {
+      const students = this.getStudentOnlyList();
+      const studentIds = new Set(students.map((s) => s.id));
+      const attempts = this.getScopedAttempts().filter((a) => studentIds.has(a.user_id));
+      const activeQs = this.getScopedQuestions().filter((q) => q.is_active !== false);
+
+      const totalAttempts = attempts.reduce((acc, a) => acc + (Number(a.attempt_count) || 1), 0);
+      const totalSolveSec = attempts.reduce((acc, a) => acc + (Number(a.solve_seconds) || 0), 0);
+      const totalReviewSec = attempts.reduce((acc, a) => acc + (Number(a.review_seconds) || 0), 0);
+      const pendingReviewCount = attempts.filter((a) => a.review_status === "needs_review" || (a.bookmarked && a.review_status !== "mastered")).length;
+      const masteredCount = attempts.filter((a) => a.review_status === "mastered").length;
+
+      // Build concept category mastery stats
+      const catStats = new Map();
+      for (const q of activeQs) {
+        const row = this.sync.catalog.byRowId.get(q.row_id);
+        const ch = this.sync.catalog.byChapterId.get(q.chapter_id);
+        const key = `${ch?.code || ""} ${row?.cat_short || "其他"}`.trim();
+        if (!catStats.has(key)) catStats.set(key, { label: key, qCount: 0, done: 0, correct: 0, graded: 0 });
+        catStats.get(key).qCount += 1;
+      }
+      for (const a of attempts) {
+        const q = this.sync.catalog.byQuestionId.get(a.question_id);
+        if (!q) continue;
+        const row = this.sync.catalog.byRowId.get(q.row_id);
+        const ch = this.sync.catalog.byChapterId.get(q.chapter_id);
+        const key = `${ch?.code || ""} ${row?.cat_short || "其他"}`.trim();
+        const st = catStats.get(key);
+        if (!st) continue;
+        if (a.is_revealed || a.has_strokes || (a.selected_options || []).length > 0) st.done += 1;
+        if (a.is_revealed && typeof a.is_correct === "boolean") {
+          st.graded += 1;
+          if (a.is_correct) st.correct += 1;
+        }
+      }
+
+      const catArr = [...catStats.values()];
+      const maxSlots = Math.max(1, students.length);
+      const chartSvg = this.buildMasteryChartSvg(catArr, maxSlots);
+
+      const studentMap = new Map(this.overviewData.students.map((s) => [s.id, s]));
+      const recent = attempts.slice(0, 8);
+
+      return `
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-head"><span>學員人數</span></div>
+            <div class="kpi-val">${students.length}</div>
+            <div class="kpi-sub">題庫上架共 ${activeQs.length} 題</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-head"><span>累計練習題次</span></div>
+            <div class="kpi-val">${totalAttempts}</div>
+            <div class="kpi-sub">涵蓋 ${attempts.length} 筆不重複作答紀錄</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-head"><span>有效練習時長</span></div>
+            <div class="kpi-val">${F.formatSeconds(totalSolveSec + totalReviewSec)}</div>
+            <div class="kpi-sub">解題 ${F.formatSeconds(totalSolveSec)} ・ 訂正 ${F.formatSeconds(totalReviewSec)}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-head"><span>待複習錯題</span></div>
+            <div class="kpi-val">${pendingReviewCount}</div>
+            <div class="kpi-sub">已攻克 ${masteredCount} 題</div>
+          </div>
+        </div>
+
+        <div class="admin-grid-2">
+          <div class="panel-card">
+            <div class="panel-head">
+              <div>
+                <h3>各觀念主題完成度與正確率</h3>
+                <p>深色為已練習比例，細條為選擇題正確率</p>
+              </div>
+              <button type="button" class="btn sm" id="exportCsvBtn">匯出 CSV 診斷報表</button>
+            </div>
+            ${chartSvg}
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-head">
+              <div>
+                <h3>最近作答動態</h3>
+                <p>含靜默耗時與觀念／思路展開紀錄</p>
+              </div>
+            </div>
+            ${recent.length === 0
+              ? `<div class="empty-state">尚無學員作答紀錄</div>`
+              : `<div class="feed-list">${recent.map((a) => {
+                  const stu = studentMap.get(a.user_id);
+                  const q = this.sync.catalog.byQuestionId.get(a.question_id);
+                  const ch = q ? this.sync.catalog.byChapterId.get(q.chapter_id) : null;
+                  const statusBadge = a.review_status === "mastered"
+                    ? `<span class="badge ok">已攻克</span>`
+                    : (a.review_status === "needs_review" || a.bookmarked)
+                      ? `<span class="badge warn">錯題本</span>`
+                      : a.is_correct === true
+                        ? `<span class="badge ok">答對</span>`
+                        : `<span class="badge">練習中</span>`;
+                  return `
+                    <div class="feed-item">
+                      <div style="min-width:0;">
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                          <strong>${F.escapeHtml(stu?.display_name || "學員")}</strong>
+                          <span style="color:var(--fg-muted);">${F.escapeHtml(ch?.code || "")} ${F.escapeHtml(q?.label || a.question_id)}</span>
+                          ${statusBadge}
+                        </div>
+                        <div style="font-size:12px; color:var(--fg-muted); margin-top:3px;">
+                          解題 ${F.formatSeconds(a.solve_seconds)} ・ 訂正 ${F.formatSeconds(a.review_seconds)}
+                          ${a.opened_concept ? " ・ 展開觀念" : ""}${a.opened_hint ? " ・ 展開思路" : ""}
+                          ・ ${F.formatShortDate(a.updated_at)}
+                        </div>
+                      </div>
+                      <button type="button" class="btn sm" data-jump-stu="${F.escapeHtml(a.user_id)}" data-jump-q="${F.escapeHtml(a.question_id)}">檢視</button>
+                    </div>`;
+                }).join("")}</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    buildMasteryChartSvg(catArr, studentCount) {
+      if (!catArr.length) return `<div class="empty-state">尚無題型資料</div>`;
+      const rowH = 34;
+      const topPad = 12;
+      const svgH = topPad + catArr.length * rowH + 10;
+      const bars = catArr.map((c, idx) => {
+        const y = topPad + idx * rowH;
+        const denom = Math.max(1, c.qCount * studentCount);
+        const compPct = Math.min(100, Math.round((c.done / denom) * 100));
+        const accPct = c.graded > 0 ? Math.round((c.correct / c.graded) * 100) : null;
+        const barW = Math.round((compPct / 100) * 260);
+        const accW = accPct !== null ? Math.round((accPct / 100) * 260) : 0;
+        return `
+          <g transform="translate(0, ${y})">
+            <text x="0" y="13" font-size="12" fill="currentColor">${F.escapeHtml(c.label.slice(0, 18))}</text>
+            <rect x="178" y="2" width="260" height="10" rx="4" fill="var(--surface-muted)" stroke="var(--border)" stroke-width="0.8"/>
+            <rect x="178" y="2" width="${barW}" height="10" rx="4" fill="var(--primary)"/>
+            ${accPct !== null ? `<rect x="178" y="15" width="${accW}" height="4" rx="2" fill="#22c55e"/>` : ""}
+            <text x="448" y="12" font-size="11.5" fill="var(--fg-muted)">${compPct}%${accPct !== null ? ` / 正確 ${accPct}%` : ""}</text>
+          </g>`;
+      }).join("");
+      return `<div style="overflow-x:auto;"><svg viewBox="0 0 580 ${svgH}" width="100%" style="min-width:460px; max-height:420px;">${bars}</svg></div>`;
+    }
+
+    bindOverviewEvents() {
+      document.getElementById("exportCsvBtn")?.addEventListener("click", () => this.exportCsvReport());
+      document.querySelectorAll("[data-jump-q]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          this.onJumpToStudentQuestion(btn.dataset.jumpStu, btn.dataset.jumpQ);
+        });
+      });
+    }
+
+    exportCsvReport() {
+      const studentMap = new Map(this.overviewData.students.map((s) => [s.id, s]));
+      const headers = ["學員", "Email", "科目", "章節", "題目", "題型", "練習次數", "是否揭曉", "是否答對", "錯題狀態", "解題秒數", "訂正秒數", "展開觀念", "展開思路", "手寫筆數", "老師批註", "更新時間"];
+      const rows = this.getScopedAttempts().map((a) => {
+        const stu = studentMap.get(a.user_id);
+        const q = this.sync.catalog.byQuestionId.get(a.question_id);
+        const ch = q ? this.sync.catalog.byChapterId.get(q.chapter_id) : null;
+        const sub = q ? this.sync.catalog.bySubjectId.get(q.subject_id) : null;
+        return [
+          stu?.display_name || "",
+          stu?.email || "",
+          sub?.title || a.subject_id,
+          ch?.title || a.chapter_id,
+          q?.label || a.question_id,
+          F.getTypeLabel(q?.question_type),
+          a.attempt_count || 1,
+          a.is_revealed ? "是" : "否",
+          a.is_correct === true ? "答對" : a.is_correct === false ? "答錯" : "非選/未判",
+          F.getReviewLabel(a.review_status),
+          a.solve_seconds || 0,
+          a.review_seconds || 0,
+          a.opened_concept ? "是" : "否",
+          a.opened_hint ? "是" : "否",
+          a.stroke_count || 0,
+          a.teacher_note || "",
+          a.updated_at || ""
+        ];
+      });
+      const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const csv = "\uFEFF" + [headers, ...rows].map((r) => r.map(esc).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `學習診斷報表_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      this.showToast("已匯出 CSV 診斷報表");
+    }
+
+    // ------------------------------------------------------------------------
+    // TAB 2: STUDENTS & SUBJECT PERMISSIONS
+    // ------------------------------------------------------------------------
+    buildStudentsHtml() {
+      const subjects = this.sync.catalog.subjects || [];
+      const activeQs = this.getScopedQuestions().filter((q) => q.is_active !== false);
+      const totalQ = Math.max(1, activeQs.length);
+      const term = this.studentSearch.trim().toLowerCase();
+
+      const list = (this.overviewData.students || []).filter((s) => {
+        if (!term) return true;
+        return (s.display_name || "").toLowerCase().includes(term) || (s.email || "").toLowerCase().includes(term);
+      });
+
+      const byUser = new Map();
+      for (const a of this.getScopedAttempts()) {
+        if (!byUser.has(a.user_id)) byUser.set(a.user_id, []);
+        byUser.get(a.user_id).push(a);
+      }
+
+      return `
+        <div class="panel-card">
+          <div class="panel-head">
+            <div>
+              <h3>學員名單與多科目權限管理</h3>
+              <p>可即時修改顯示名稱、勾選開放科目權限，並檢視每位學員有效學習時長與作答筆跡</p>
+            </div>
+            <input type="search" class="input" id="studentSearchInput" value="${F.escapeHtml(this.studentSearch)}" placeholder="搜尋姓名或帳號..." style="width:240px;">
+          </div>
+
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>學員名稱 / 帳號</th>
+                  <th>進度</th>
+                  <th>有效時長（解題 / 訂正）</th>
+                  <th>錯題本 / 攻克</th>
+                  <th>開放科目權限</th>
+                  <th style="text-align:right;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${list.map((stu) => {
+                  const atts = byUser.get(stu.id) || [];
+                  const done = atts.filter((a) => a.is_revealed || a.has_strokes || (a.selected_options || []).length > 0).length;
+                  const pct = Math.round((done / totalQ) * 100);
+                  const solveSec = atts.reduce((s, a) => s + (a.solve_seconds || 0), 0);
+                  const revSec = atts.reduce((s, a) => s + (a.review_seconds || 0), 0);
+                  const needRev = atts.filter((a) => a.review_status === "needs_review" || (a.bookmarked && a.review_status !== "mastered")).length;
+                  const mastered = atts.filter((a) => a.review_status === "mastered").length;
+                  const isAdmin = stu.role === "teacher";
+
+                  const subChecks = subjects.map((sub) => {
+                    const checked = isAdmin || (stu.allowed_subjects || []).includes(sub.id);
+                    return `
+                      <label style="display:inline-flex; align-items:center; gap:5px; margin-right:10px; font-size:12.5px; cursor:${isAdmin ? "default" : "pointer"};">
+                        <input type="checkbox" class="stu-sub-chk" data-stu="${F.escapeHtml(stu.id)}" data-sub="${F.escapeHtml(sub.id)}" ${checked ? "checked" : ""} ${isAdmin ? "disabled" : ""}>
+                        <span>${F.escapeHtml(sub.title)}</span>
+                      </label>`;
+                  }).join("");
+
+                  return `
+                    <tr>
+                      <td>
+                        <div style="display:flex; align-items:center; gap:6px; margin-bottom:3px;">
+                          <input type="text" class="input stu-name-input" data-stu="${F.escapeHtml(stu.id)}" value="${F.escapeHtml(stu.display_name || "")}" style="width:130px; padding:4px 8px; font-size:13px;">
+                          <button type="button" class="btn sm stu-name-save" data-stu="${F.escapeHtml(stu.id)}">存名</button>
+                          ${isAdmin ? `<span class="badge dark">管理員</span>` : ""}
+                        </div>
+                        <div style="font-size:12px; color:var(--fg-muted);">${F.escapeHtml(stu.email)}</div>
+                      </td>
+                      <td style="min-width:130px;">
+                        <div style="font-size:12.5px; font-weight:600; margin-bottom:4px;">${done} / ${activeQs.length} (${pct}%)</div>
+                        <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+                      </td>
+                      <td style="white-space:nowrap;">
+                        <div style="font-weight:600;">${F.formatSeconds(solveSec + revSec)}</div>
+                        <div style="font-size:11.5px; color:var(--fg-muted);">解 ${F.formatSeconds(solveSec)} / 訂 ${F.formatSeconds(revSec)}</div>
+                      </td>
+                      <td style="white-space:nowrap;">
+                        <span class="badge warn">待複習 ${needRev}</span>
+                        <span class="badge ok">攻克 ${mastered}</span>
+                      </td>
+                      <td>${subChecks || `<span style="color:var(--fg-muted); font-size:12px;">尚無科目</span>`}</td>
+                      <td style="text-align:right; white-space:nowrap;">
+                        ${!isAdmin
+                          ? `<button type="button" class="btn primary sm stu-inspect-btn" data-stu="${F.escapeHtml(stu.id)}">檢視作答</button>`
+                          : `<span style="font-size:12px; color:var(--fg-muted);">管理帳號</span>`}
+                      </td>
+                    </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+          <div style="margin-top:12px; font-size:12.5px; color:var(--fg-muted);">
+            新增學員帳號或重設密碼請於 Supabase Dashboard 的 <strong>Authentication → Users → Add user</strong>（勾選 Auto Confirm）建立，完成後點擊右上角「重新整理」即可設定顯示名稱與開放科目。
+          </div>
+        </div>
+      `;
+    }
+
+    bindStudentsEvents() {
+      document.getElementById("studentSearchInput")?.addEventListener("input", (e) => {
+        this.studentSearch = e.target.value;
+        this.renderActiveTab();
+        const inp = document.getElementById("studentSearchInput");
+        if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+      });
+
+      document.querySelectorAll(".stu-name-save").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const stuId = btn.dataset.stu;
+          const inp = document.querySelector(`.stu-name-input[data-stu="${CSS.escape(stuId)}"]`);
+          if (!inp) return;
+          try {
+            await this.sync.updateStudentProfile(stuId, { display_name: inp.value });
+            this.showToast("已更新學員顯示名稱");
+          } catch (err) {
+            this.showToast("更新失敗：" + err.message);
+          }
+        });
+      });
+
+      document.querySelectorAll(".stu-sub-chk").forEach((chk) => {
+        chk.addEventListener("change", async () => {
+          const stuId = chk.dataset.stu;
+          const allChks = [...document.querySelectorAll(`.stu-sub-chk[data-stu="${CSS.escape(stuId)}"]`)];
+          const allowed = allChks.filter((c) => c.checked).map((c) => c.dataset.sub);
+          try {
+            await this.sync.updateStudentProfile(stuId, { allowed_subjects: allowed });
+            this.showToast("已更新學員開放科目權限");
+          } catch (err) {
+            this.showToast("權限更新失敗：" + err.message);
+          }
+        });
+      });
+
+      document.querySelectorAll(".stu-inspect-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          this.onJumpToStudentQuestion(btn.dataset.stu, null);
+        });
+      });
+    }
+
+    // ------------------------------------------------------------------------
+    // TAB 3: REVIEW QUEUE (Multi-Tag + Timing + Concept/Hint Diagnostics)
+    // ------------------------------------------------------------------------
+    buildReviewHtml() {
+      const students = this.getStudentOnlyList();
+      const studentMap = new Map(students.map((s) => [s.id, s]));
+      const chapters = this.sync.catalog.chapters.filter((c) =>
+        this.selectedSubjectId === "all" || c.subject_id === this.selectedSubjectId
+      );
+
+      const f = this.reviewFilter;
+      const rows = this.getScopedAttempts().filter((a) => {
+        if (!studentMap.has(a.user_id)) return false;
+        if (f.studentId !== "all" && a.user_id !== f.studentId) return false;
+        if (f.chapterId !== "all" && a.chapter_id !== f.chapterId) return false;
+        if (f.status === "needs_review" && !(a.review_status === "needs_review" || (a.bookmarked && a.review_status !== "mastered"))) return false;
+        if (f.status === "mastered" && a.review_status !== "mastered") return false;
+        if (f.status === "with_note" && !(a.teacher_note || "").trim()) return false;
+        if (f.status === "wrong" && a.is_correct !== false) return false;
+        const q = this.sync.catalog.byQuestionId.get(a.question_id);
+        if (f.format !== "all" && q?.question_type !== f.format) return false;
+        if (f.assist === "concept" && !a.opened_concept) return false;
+        if (f.assist === "hint" && !a.opened_hint) return false;
+        return true;
+      });
+
+      return `
+        <div class="panel-card">
+          <div class="panel-head">
+            <div>
+              <h3>錯題、耗時與批註追蹤</h3>
+              <p>點擊任一筆紀錄即可直接開啟該生手寫畫布、切換歷次重練筆跡並撰寫批註</p>
+            </div>
+            <span class="badge dark">符合 ${rows.length} 筆</span>
+          </div>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+            <select id="rvStudentSel" class="select" style="width:auto; min-width:130px; font-size:13px;">
+              <option value="all">全部學員</option>
+              ${students.map((s) => `<option value="${F.escapeHtml(s.id)}" ${f.studentId === s.id ? "selected" : ""}>${F.escapeHtml(s.display_name || s.email)}</option>`).join("")}
+            </select>
+            <select id="rvChapterSel" class="select" style="width:auto; min-width:140px; font-size:13px;">
+              <option value="all">全部章節</option>
+              ${chapters.map((c) => `<option value="${F.escapeHtml(c.id)}" ${f.chapterId === c.id ? "selected" : ""}>${F.escapeHtml(c.code)} ${F.escapeHtml(c.title)}</option>`).join("")}
+            </select>
+            <select id="rvStatusSel" class="select" style="width:auto; min-width:135px; font-size:13px;">
+              <option value="needs_review" ${f.status === "needs_review" ? "selected" : ""}>錯題本待複習</option>
+              <option value="wrong" ${f.status === "wrong" ? "selected" : ""}>曾答錯</option>
+              <option value="mastered" ${f.status === "mastered" ? "selected" : ""}>已攻克</option>
+              <option value="with_note" ${f.status === "with_note" ? "selected" : ""}>已有老師批註</option>
+              <option value="all" ${f.status === "all" ? "selected" : ""}>全部作答紀錄</option>
+            </select>
+            <select id="rvFormatSel" class="select" style="width:auto; min-width:115px; font-size:13px;">
+              <option value="all" ${f.format === "all" ? "selected" : ""}>全部題型</option>
+              <option value="single_choice" ${f.format === "single_choice" ? "selected" : ""}>單選題</option>
+              <option value="multi_choice" ${f.format === "multi_choice" ? "selected" : ""}>多選題</option>
+              <option value="free_response" ${f.format === "free_response" ? "selected" : ""}>非選計算題</option>
+            </select>
+            <select id="rvAssistSel" class="select" style="width:auto; min-width:125px; font-size:13px;">
+              <option value="all" ${f.assist === "all" ? "selected" : ""}>輔助展開（不限）</option>
+              <option value="concept" ${f.assist === "concept" ? "selected" : ""}>曾展開基礎觀念</option>
+              <option value="hint" ${f.assist === "hint" ? "selected" : ""}>曾展開解題思路</option>
+            </select>
+          </div>
+
+          ${rows.length === 0
+            ? `<div class="empty-state">目前條件下無符合的作答紀錄</div>`
+            : `<div class="data-table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>學員</th>
+                      <th>章節與題目</th>
+                      <th>狀態 / 練習次數</th>
+                      <th>解題 / 訂正耗時</th>
+                      <th>輔助診斷</th>
+                      <th>批註摘要</th>
+                      <th style="text-align:right;">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${rows.map((a) => {
+                      const stu = studentMap.get(a.user_id);
+                      const q = this.sync.catalog.byQuestionId.get(a.question_id);
+                      const ch = q ? this.sync.catalog.byChapterId.get(q.chapter_id) : null;
+                      return `
+                        <tr>
+                          <td><strong>${F.escapeHtml(stu?.display_name || "學員")}</strong></td>
+                          <td>
+                            <div style="font-weight:600;">${F.escapeHtml(ch?.code || "")}・${F.escapeHtml(q?.label || a.question_id)}</div>
+                            <div style="font-size:12px; color:var(--fg-muted);">${F.getTypeLabel(q?.question_type)} ${a.has_strokes ? `・手寫 ${a.stroke_count} 筆` : ""}</div>
+                          </td>
+                          <td>
+                            <span class="badge ${a.review_status === "mastered" ? "ok" : a.review_status === "needs_review" ? "warn" : ""}">${F.getReviewLabel(a.review_status)}</span>
+                            <span class="badge">第 ${a.attempt_count || 1} 次</span>
+                          </td>
+                          <td style="white-space:nowrap;">
+                            <div>解題 ${F.formatSeconds(a.solve_seconds)}</div>
+                            <div style="font-size:11.5px; color:var(--fg-muted);">訂正 ${F.formatSeconds(a.review_seconds)}</div>
+                          </td>
+                          <td>
+                            ${a.opened_concept ? `<span class="badge info">觀念</span> ` : ""}
+                            ${a.opened_hint ? `<span class="badge info">思路</span>` : ""}
+                            ${(!a.opened_concept && !a.opened_hint) ? `<span style="font-size:12px; color:var(--fg-muted);">獨立作答</span>` : ""}
+                          </td>
+                          <td style="max-width:180px; font-size:12.5px; color:var(--fg-muted);">${F.escapeHtml((a.teacher_note || "").slice(0, 36)) || "—"}</td>
+                          <td style="text-align:right; white-space:nowrap;">
+                            <button type="button" class="btn primary sm rv-open-btn" data-stu="${F.escapeHtml(a.user_id)}" data-q="${F.escapeHtml(a.question_id)}">檢視筆跡與批註</button>
+                          </td>
+                        </tr>`;
+                    }).join("")}
+                  </tbody>
+                </table>
+              </div>`}
+        </div>
+      `;
+    }
+
+    bindReviewEvents() {
+      const syncSel = (id, key) => {
+        document.getElementById(id)?.addEventListener("change", (e) => {
+          this.reviewFilter[key] = e.target.value;
+          this.renderActiveTab();
+        });
+      };
+      syncSel("rvStudentSel", "studentId");
+      syncSel("rvChapterSel", "chapterId");
+      syncSel("rvStatusSel", "status");
+      syncSel("rvFormatSel", "format");
+      syncSel("rvAssistSel", "assist");
+
+      document.querySelectorAll(".rv-open-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          this.onJumpToStudentQuestion(btn.dataset.stu, btn.dataset.q);
+        });
+      });
+    }
+
+    // ------------------------------------------------------------------------
+    // TAB 4: QUESTION BANK & 7-BLOCK STRUCTURED SOLUTION EDITOR
+    // ------------------------------------------------------------------------
+    buildQuestionsHtml() {
+      const chapters = this.sync.catalog.chapters.filter((c) =>
+        this.selectedSubjectId === "all" || c.subject_id === this.selectedSubjectId
+      );
+      const qf = this.qFilter;
+      const term = qf.search.trim().toLowerCase();
+
+      const list = this.getScopedQuestions().filter((q) => {
+        if (qf.chapterId !== "all" && q.chapter_id !== qf.chapterId) return false;
+        const tier = q.solution?.quality_tier || "standard";
+        if (qf.tier !== "all" && tier !== qf.tier) return false;
+        if (term) {
+          const blob = `${q.id} ${q.label} ${F.stripHtml(q.stem_html)} ${(q.tags || []).join(" ")}`.toLowerCase();
+          if (!blob.includes(term)) return false;
+        }
+        return true;
+      });
+
+      const v4FullCount = this.getScopedQuestions().filter((q) => q.solution?.quality_tier === "v4_full").length;
+
+      return `
+        <div class="panel-card">
+          <div class="panel-head">
+            <div>
+              <h3>題庫與結構化詳解管理（共 ${this.getScopedQuestions().length} 題，完整零基礎詳解 ${v4FullCount} 題）</h3>
+              <p>所有題目與詳解皆儲存於 Supabase，線上修改立即生效；刪除採軟下架保留學員歷史筆跡</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn sm" id="importSeedBtn">匯入題庫 JSON</button>
+              <button type="button" class="btn sm" id="exportSeedBtn">匯出備份 JSON</button>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+            <select id="qbChapterSel" class="select" style="width:auto; min-width:150px; font-size:13px;">
+              <option value="all">全部章節</option>
+              ${chapters.map((c) => `<option value="${F.escapeHtml(c.id)}" ${qf.chapterId === c.id ? "selected" : ""}>${F.escapeHtml(c.code)} ${F.escapeHtml(c.title)}</option>`).join("")}
+            </select>
+            <select id="qbTierSel" class="select" style="width:auto; min-width:155px; font-size:13px;">
+              <option value="all" ${qf.tier === "all" ? "selected" : ""}>全部詳解等級</option>
+              <option value="v4_full" ${qf.tier === "v4_full" ? "selected" : ""}>完整零基礎詳解</option>
+              <option value="standard" ${qf.tier === "standard" ? "selected" : ""}>待升級詳解</option>
+            </select>
+            <input type="search" id="qbSearchInput" class="input" value="${F.escapeHtml(qf.search)}" placeholder="搜尋題號、題幹或標籤..." style="width:240px;">
+          </div>
+
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>題目編號 / 標籤</th>
+                  <th>題幹摘要</th>
+                  <th>題型</th>
+                  <th>詳解規格</th>
+                  <th>狀態</th>
+                  <th style="text-align:right;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${list.map((q) => {
+                  const ch = this.sync.catalog.byChapterId.get(q.chapter_id);
+                  const isFull = q.solution?.quality_tier === "v4_full";
+                  const isActive = q.is_active !== false;
+                  return `
+                    <tr style="${isActive ? "" : "opacity:0.55;"}">
+                      <td style="min-width:150px;">
+                        <div style="font-weight:700;">${F.escapeHtml(ch?.code || "")}・${F.escapeHtml(q.label)}</div>
+                        <div style="font-size:11.5px; color:var(--fg-muted); margin-bottom:4px;">${F.escapeHtml(q.id)}</div>
+                        <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                          ${(q.tags || []).map((t) => `<span class="badge">${F.escapeHtml(t)}</span>`).join("")}
+                        </div>
+                      </td>
+                      <td style="max-width:300px; font-size:13px;">${F.escapeHtml(F.stripHtml(q.stem_html).slice(0, 68))}...</td>
+                      <td style="white-space:nowrap;">
+                        <span class="badge">${F.getTypeLabel(q.question_type)}</span>
+                        ${q.has_visual ? `<span class="badge info">附圖表</span>` : ""}
+                      </td>
+                      <td style="white-space:nowrap;">
+                        ${isFull ? `<span class="badge ok">零基礎完整</span>` : `<span class="badge warn">待升級</span>`}
+                      </td>
+                      <td style="white-space:nowrap;">
+                        ${isActive ? `<span class="badge ok">上架中</span>` : `<span class="badge">已下架</span>`}
+                      </td>
+                      <td style="text-align:right; white-space:nowrap;">
+                        <button type="button" class="btn primary sm qb-edit-btn" data-qid="${F.escapeHtml(q.id)}">編輯</button>
+                        <button type="button" class="btn sm qb-toggle-btn" data-qid="${F.escapeHtml(q.id)}" data-active="${isActive ? "1" : "0"}">${isActive ? "下架" : "恢復"}</button>
+                      </td>
+                    </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    bindQuestionsEvents() {
+      document.getElementById("importSeedBtn")?.addEventListener("click", () => {
+        document.getElementById("seedImportFileInput").click();
+      });
+      document.getElementById("exportSeedBtn")?.addEventListener("click", () => {
+        const data = this.sync.exportCatalogBundle();
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `quiz_bank_backup_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        this.showToast("已匯出完整題庫備份 JSON");
+      });
+
+      document.getElementById("qbChapterSel")?.addEventListener("change", (e) => {
+        this.qFilter.chapterId = e.target.value;
+        this.renderActiveTab();
+      });
+      document.getElementById("qbTierSel")?.addEventListener("change", (e) => {
+        this.qFilter.tier = e.target.value;
+        this.renderActiveTab();
+      });
+      document.getElementById("qbSearchInput")?.addEventListener("input", (e) => {
+        this.qFilter.search = e.target.value;
+        this.renderActiveTab();
+        const inp = document.getElementById("qbSearchInput");
+        if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+      });
+
+      document.querySelectorAll(".qb-edit-btn").forEach((btn) => {
+        btn.addEventListener("click", () => this.openQuestionEditor(btn.dataset.qid));
+      });
+      document.querySelectorAll(".qb-toggle-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const next = btn.dataset.active !== "1";
+          try {
+            await this.sync.setQuestionActive(btn.dataset.qid, next);
+            this.renderActiveTab();
+            this.showToast(next ? "已恢復上架該題" : "已軟下架該題（歷史筆跡已保留）");
+          } catch (err) {
+            this.showToast("操作失敗：" + err.message);
+          }
+        });
+      });
+    }
+
+    openQuestionEditor(questionId) {
+      const q = this.sync.catalog.byQuestionId.get(questionId);
+      if (!q) return;
+      this.editingQuestion = q;
+      const sol = q.solution || {};
+
+      const stepsText = (sol.steps || []).map((s) => `${s.title || ""} || ${s.body || ""}`).join("\n");
+      const diagText = (sol.option_analysis || []).map((o) => `${o.label || ""} | ${o.verdict || ""} | ${o.detail || ""}`).join("\n");
+
+      document.getElementById("editorModalTitle").textContent = `編輯題目：${q.label} (${q.id})`;
+      document.getElementById("editorModalBody").innerHTML = `
+        <div class="editor-grid">
+          <div class="form-field">
+            <label>顯示名稱（Label）</label>
+            <input type="text" class="input" id="edLabel" value="${F.escapeHtml(q.label)}">
+          </div>
+          <div class="form-field">
+            <label>題型格式</label>
+            <select class="select" id="edType">
+              <option value="single_choice" ${q.question_type === "single_choice" ? "selected" : ""}>單選題</option>
+              <option value="multi_choice" ${q.question_type === "multi_choice" ? "selected" : ""}>多選題</option>
+              <option value="free_response" ${q.question_type === "free_response" ? "selected" : ""}>非選計算題</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label>能力標籤（以逗號分隔）</label>
+            <input type="text" class="input" id="edTags" value="${F.escapeHtml((q.tags || []).join(", "))}">
+          </div>
+          <div class="form-field">
+            <label>詳解規格等級</label>
+            <select class="select" id="edTier">
+              <option value="v4_full" ${sol.quality_tier === "v4_full" ? "selected" : ""}>完整零基礎詳解 (v4_full)</option>
+              <option value="standard" ${sol.quality_tier !== "v4_full" ? "selected" : ""}>標準詳解 (standard)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label>題幹內容（支援 **粗體** 與 [[分子/分母]] 分數語法）</label>
+          <textarea class="textarea" id="edStem" rows="3">${F.escapeHtml(q.stem_html)}</textarea>
+        </div>
+
+        <div class="editor-grid">
+          <div class="form-field">
+            <label>參考數值 / 附註（given_text）</label>
+            <input type="text" class="input" id="edGiven" value="${F.escapeHtml(q.given_text || "")}">
+          </div>
+          <div class="form-field">
+            <label>標準答案文字（final_answer）</label>
+            <input type="text" class="input" id="edAnswerText" value="${F.escapeHtml(sol.final_answer || q.answer_text || "")}">
+          </div>
+        </div>
+
+        <div class="editor-grid">
+          <div class="form-field">
+            <label>選項列表（每行一個選項，非選題留空）</label>
+            <textarea class="textarea" id="edOptions" rows="5">${F.escapeHtml((q.options || []).join("\n"))}</textarea>
+          </div>
+          <div class="form-field">
+            <label>自動對答案鍵（逗號分隔，例如 A 或 A,E；非選題留空）</label>
+            <input type="text" class="input" id="edAnswerKeys" value="${F.escapeHtml((q.answer_keys || []).join(", "))}">
+            <label style="margin-top:10px;">SVG 圖表碼（選填）</label>
+            <textarea class="textarea" id="edSvg" rows="2">${F.escapeHtml(q.svg_markup || "")}</textarea>
+          </div>
+        </div>
+
+        <div class="editor-section-title">結構化詳解（支援 **粗體** 與 [[分子/分母]] 自動排版分數）</div>
+
+        <div class="editor-grid">
+          <div class="form-field">
+            <label>基礎觀念（每行一點）</label>
+            <textarea class="textarea" id="edConcepts" rows="5">${F.escapeHtml((sol.prerequisite_concepts || []).join("\n"))}</textarea>
+          </div>
+          <div class="form-field">
+            <label>解題思路（每行一步）</label>
+            <textarea class="textarea" id="edStrategy" rows="5">${F.escapeHtml((sol.thinking_strategy || []).join("\n"))}</textarea>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label>不跳步推導步驟（每行格式：步驟標題 || 詳細推導內容）</label>
+          <textarea class="textarea" id="edSteps" rows="6">${F.escapeHtml(stepsText)}</textarea>
+        </div>
+
+        <div class="form-field">
+          <label>逐選項／逐小題診斷（每行格式：(A) | 正確或錯誤 | 說明）</label>
+          <textarea class="textarea" id="edDiag" rows="5">${F.escapeHtml(diagText)}</textarea>
+        </div>
+
+        <div class="editor-grid">
+          <div class="form-field">
+            <label>常見分岔點（每行一點）</label>
+            <textarea class="textarea" id="edTraps" rows="3">${F.escapeHtml((sol.common_traps || []).join("\n"))}</textarea>
+          </div>
+          <div class="form-field">
+            <label>帶走一句話（takeaway）</label>
+            <textarea class="textarea" id="edTakeaway" rows="3">${F.escapeHtml(sol.takeaway || "")}</textarea>
+          </div>
+        </div>
+
+        <div class="panel-card" style="margin-top:10px; margin-bottom:0; background:var(--surface-muted);">
+          <div style="font-size:12px; font-weight:700; color:var(--fg-muted); margin-bottom:6px;">分數與粗體即時預覽（取自不跳步推導）</div>
+          <div id="edLivePreview" style="font-size:13.5px; line-height:1.7;"></div>
+        </div>
+      `;
+
+      const updatePreview = () => {
+        const raw = document.getElementById("edSteps").value;
+        document.getElementById("edLivePreview").innerHTML = F.formatRichText(raw.replace(/\|\|/g, "："));
+      };
+      document.getElementById("edSteps").addEventListener("input", updatePreview);
+      updatePreview();
+
+      document.getElementById("questionEditorModal").classList.add("open");
+    }
+
+    async saveEditorModal() {
+      const q = this.editingQuestion;
+      if (!q) return;
+
+      const splitLines = (id) => document.getElementById(id).value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      const tags = document.getElementById("edTags").value.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+      const answerKeys = document.getElementById("edAnswerKeys").value.split(/[,，\s]+/).map((s) => s.trim().toUpperCase()).filter(Boolean);
+
+      const steps = splitLines("edSteps").map((line, idx) => {
+        const parts = line.split("||");
+        if (parts.length >= 2) {
+          return { title: parts[0].trim(), body: parts.slice(1).join("||").trim() };
+        }
+        return { title: `步驟 ${idx + 1}`, body: line };
+      });
+
+      const option_analysis = splitLines("edDiag").map((line) => {
+        const parts = line.split("|").map((s) => s.trim());
+        return {
+          label: parts[0] || "",
+          verdict: parts[1] || "核對",
+          detail: parts.slice(2).join(" | ")
+        };
+      });
+
+      const ansText = document.getElementById("edAnswerText").value.trim();
+      const updated = {
+        ...q,
+        label: document.getElementById("edLabel").value.trim() || q.label,
+        question_type: document.getElementById("edType").value,
+        tags,
+        stem_html: document.getElementById("edStem").value.trim(),
+        given_text: document.getElementById("edGiven").value.trim(),
+        svg_markup: document.getElementById("edSvg").value.trim(),
+        options: splitLines("edOptions"),
+        answer_text: ansText,
+        answer_keys: answerKeys,
+        solution: {
+          quality_tier: document.getElementById("edTier").value,
+          prerequisite_concepts: splitLines("edConcepts"),
+          thinking_strategy: splitLines("edStrategy"),
+          final_answer: ansText,
+          steps,
+          option_analysis,
+          common_traps: splitLines("edTraps"),
+          takeaway: document.getElementById("edTakeaway").value.trim()
+        }
+      };
+
+      try {
+        await this.sync.saveQuestion(updated);
+        document.getElementById("questionEditorModal").classList.remove("open");
+        this.renderActiveTab();
+        this.showToast("題目與結構化詳解已儲存至資料庫");
+      } catch (err) {
+        this.showToast("儲存失敗：" + err.message);
+      }
+    }
+  }
+
+  window.AdminDashboard = AdminDashboard;
+})();
