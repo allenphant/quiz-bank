@@ -408,9 +408,8 @@
               <thead>
                 <tr>
                   <th>學員名稱 / 帳號</th>
-                  <th>進度</th>
-                  <th>有效時長（解題 / 訂正）</th>
-                  <th>錯題本 / 攻克</th>
+                  <th>進度與錯題</th>
+                  <th>有效時長</th>
                   <th>開放科目權限</th>
                   <th style="text-align:right;">操作</th>
                 </tr>
@@ -431,7 +430,7 @@
                   const subChecks = subjects.map((sub) => {
                     const checked = isSystemRole || (stu.allowed_subjects || []).includes(sub.id);
                     return `
-                      <label style="display:inline-flex; align-items:center; gap:5px; margin-right:10px; font-size:12.5px; cursor:${isSystemRole ? "default" : "pointer"};">
+                      <label class="sub-perm-chip ${isSystemRole ? "disabled" : ""}">
                         <input type="checkbox" class="stu-sub-chk" data-stu="${F.escapeHtml(stu.id)}" data-sub="${F.escapeHtml(sub.id)}" ${checked ? "checked" : ""} ${isSystemRole ? "disabled" : ""}>
                         <span>${F.escapeHtml(sub.title)}</span>
                       </label>`;
@@ -439,27 +438,29 @@
 
                   return `
                     <tr>
-                      <td>
-                        <div style="display:flex; align-items:center; gap:6px; margin-bottom:3px;">
-                          <input type="text" class="input stu-name-input" data-stu="${F.escapeHtml(stu.id)}" value="${F.escapeHtml(stu.display_name || "")}" style="width:130px; padding:4px 8px; font-size:13px;">
+                      <td style="min-width:190px;">
+                        <div style="display:flex; align-items:center; gap:6px; margin-bottom:4px; flex-wrap:wrap;">
+                          <input type="text" class="input stu-name-input" data-stu="${F.escapeHtml(stu.id)}" value="${F.escapeHtml(stu.display_name || "")}" style="width:112px; padding:4px 8px; font-size:13px;">
                           <button type="button" class="btn sm stu-name-save" data-stu="${F.escapeHtml(stu.id)}">存名</button>
                           ${isAdmin ? `<span class="badge dark">管理員</span>` : isEditor ? `<span class="badge info">題庫專帳</span>` : ""}
                         </div>
                         <div style="font-size:12px; color:var(--fg-muted);">${F.escapeHtml(stu.email)}</div>
                       </td>
-                      <td style="min-width:130px;">
+                      <td style="min-width:136px;">
                         <div style="font-size:12.5px; font-weight:600; margin-bottom:4px;">${done} / ${activeQs.length} (${pct}%)</div>
-                        <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+                        <div class="progress-track" style="margin-bottom:6px;"><div class="progress-fill" style="width:${pct}%"></div></div>
+                        <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                          <span class="badge warn">待複習 ${needRev}</span>
+                          <span class="badge ok">攻克 ${mastered}</span>
+                        </div>
                       </td>
                       <td style="white-space:nowrap;">
                         <div style="font-weight:600;">${F.formatSeconds(solveSec + revSec)}</div>
                         <div style="font-size:11.5px; color:var(--fg-muted);">解 ${F.formatSeconds(solveSec)} / 訂 ${F.formatSeconds(revSec)}</div>
                       </td>
-                      <td style="white-space:nowrap;">
-                        <span class="badge warn">待複習 ${needRev}</span>
-                        <span class="badge ok">攻克 ${mastered}</span>
+                      <td style="min-width:185px;">
+                        <div class="sub-perm-list">${subChecks || `<span style="color:var(--fg-muted); font-size:12px;">尚無科目</span>`}</div>
                       </td>
-                      <td>${subChecks || `<span style="color:var(--fg-muted); font-size:12px;">尚無科目</span>`}</td>
                       <td style="text-align:right; white-space:nowrap;">
                         ${!isSystemRole
                           ? `<button type="button" class="btn primary sm stu-inspect-btn" data-stu="${F.escapeHtml(stu.id)}">檢視作答</button>`
