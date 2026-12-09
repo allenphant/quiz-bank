@@ -264,6 +264,20 @@ as $$
   );
 $$;
 
+-- 判斷是否具備題庫維護權限（teacher 或最小權限 editor；editor 不可讀取任何學員資料）
+create or replace function public.can_edit_content()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role in ('teacher', 'editor')
+  );
+$$;
+
 -- 判斷目前登入者是否有權限存取指定科目
 create or replace function public.can_access_subject(p_subject_id text)
 returns boolean
@@ -276,7 +290,7 @@ as $$
     select 1 from public.profiles
     where id = auth.uid()
       and (
-        role = 'teacher'
+        role in ('teacher', 'editor')
         or p_subject_id = any(allowed_subjects)
       )
   );
@@ -382,7 +396,7 @@ alter table public.questions enable row level security;
 alter table public.question_attempts enable row level security;
 alter table public.attempt_revisions enable row level security;
 
--- profiles 權限
+-- profiles 權限（editor 不可讀取任何其他學員資料）
 drop policy if exists "Users read own profile or teacher reads all" on public.profiles;
 create policy "Users read own profile or teacher reads all"
   on public.profiles for select
@@ -410,60 +424,60 @@ drop policy if exists "Authorized users read subjects" on public.subjects;
 create policy "Authorized users read subjects"
   on public.subjects for select
   using (
-    public.is_teacher()
+    public.can_edit_content()
     or (is_active = true and public.can_access_subject(id))
   );
 
 drop policy if exists "Teachers manage subjects" on public.subjects;
 create policy "Teachers manage subjects"
   on public.subjects for all
-  using (public.is_teacher())
-  with check (public.is_teacher());
+  using (public.can_edit_content())
+  with check (public.can_edit_content());
 
 -- chapters 權限
 drop policy if exists "Authorized users read chapters" on public.chapters;
 create policy "Authorized users read chapters"
   on public.chapters for select
   using (
-    public.is_teacher()
+    public.can_edit_content()
     or (is_active = true and public.can_access_subject(subject_id))
   );
 
 drop policy if exists "Teachers manage chapters" on public.chapters;
 create policy "Teachers manage chapters"
   on public.chapters for all
-  using (public.is_teacher())
-  with check (public.is_teacher());
+  using (public.can_edit_content())
+  with check (public.can_edit_content());
 
 -- concept_rows 權限
 drop policy if exists "Authorized users read concept_rows" on public.concept_rows;
 create policy "Authorized users read concept_rows"
   on public.concept_rows for select
   using (
-    public.is_teacher()
+    public.can_edit_content()
     or (is_active = true and public.can_access_subject(subject_id))
   );
 
 drop policy if exists "Teachers manage concept_rows" on public.concept_rows;
 create policy "Teachers manage concept_rows"
   on public.concept_rows for all
-  using (public.is_teacher())
-  with check (public.is_teacher());
+  using (public.can_edit_content())
+  with check (public.can_edit_content());
 
 -- questions 權限
 drop policy if exists "Authorized users read questions" on public.questions;
 create policy "Authorized users read questions"
   on public.questions for select
   using (
-    public.is_teacher()
+    public.can_edit_content()
     or (is_active = true and public.can_access_subject(subject_id))
   );
 
 drop policy if exists "Teachers manage questions" on public.questions;
 create policy "Teachers manage questions"
   on public.questions for all
-  using (public.is_teacher())
-  with check (public.is_teacher());
+  using (public.can_edit_content())
+  with check (public.can_edit_content());
 
 -- question_attempts 權限
 drop policy if exists "Students read own attempts or teacher reads all" on public.question_attempts;
