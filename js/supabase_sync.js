@@ -45,6 +45,20 @@
     );
   }
 
+  function isMissingTableError(err) {
+    if (!err) return false;
+    const code = String(err.code || "");
+    const msg = String(err.message || err.details || err || "").toLowerCase();
+    return (
+      code === "42P01"
+      || code === "PGRST205"
+      || err.status === 404
+      || msg.includes("does not exist")
+      || msg.includes("could not find the table")
+      || msg.includes("schema cache")
+    );
+  }
+
   class SyncManager {
     constructor() {
       const cfg = window.CHEM_CONFIG || {};
@@ -67,15 +81,20 @@
         conceptRows: [],
         questions: [],
         activeQuestions: [],
+        allActiveQuestions: [],
+        mockExams: [],
         bySubjectId: new Map(),
         byChapterId: new Map(),
         byRowId: new Map(),
-        byQuestionId: new Map()
+        byQuestionId: new Map(),
+        byMockExamId: new Map()
       };
 
       this.detailCache = new Map();
       this.saveTimers = new Map();
       this.pendingPayloads = new Map();
+      this.examSaveTimers = new Map();
+      this.pendingExamPayloads = new Map();
       this.pendingCount = 0;
       this.replaying = false;
       this.offlineReady = false;
@@ -387,21 +406,29 @@
 
       this.onStatusChange("saving", "載入題庫資料中...");
       try {
-        const [subRes, chRes, rowRes, qRes] = await Promise.all([
+        const [subRes, chRes, rowRes, qRes, examRes] = await Promise.all([
           this.client.from("subjects").select("*").order("sort_order", { ascending: true }),
           this.client.from("chapters").select("*").order("sort_order", { ascending: true }),
           this.client.from("concept_rows").select("*").order("sort_order", { ascending: true }),
-          this.client.from("questions").select("*").order("sort_order", { ascending: true })
+          this.client.from("questions").select("*").order("sort_order", { ascending: true }),
+          this.client.from("mock_exams").select("*").order("sort_order", { ascending: true })
+            .then((r) => r)
+            .catch((e) => ({ data: [], error: e }))
         ]);
 
         const err = subRes.error || chRes.error || rowRes.error || qRes.error;
         if (err) throw err;
+
+        const mockExamsData = (examRes && !examRes.error && Array.isArray(examRes.data))
+          ? examRes.data
+          : [];
 
         const bundle = {
           subjects: subRes.data || [],
           chapters: chRes.data || [],
           concept_rows: rowRes.data || [],
           questions: qRes.data || [],
+          mock_exams: mockExamsData,
           cachedAt: Date.now()
         };
         this.hydrateCatalog(bundle);
@@ -430,11 +457,13 @@
       const chapters = (raw.chapters || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
       const conceptRows = (raw.concept_rows || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
       const questions = (raw.questions || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+      const rawExams = (raw.mock_exams || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
 
       const bySubjectId = new Map();
       const byChapterId = new Map();
       const byRowId = new Map();
       const byQuestionId = new Map();
+      const byMockExamId = new Map();
 
       for (const s of subjects) {
         bySubjectId.set(s.id, { ...s, chapters: [] });
@@ -454,13 +483,16 @@
       for (const q of questions) {
         const qObj = {
           ...q,
+          is_exam_only: Boolean(q.is_exam_only),
           tags: Array.isArray(q.tags) ? q.tags : [],
           options: Array.isArray(q.options) ? q.options : [],
           answer_keys: Array.isArray(q.answer_keys) ? q.answer_keys : [],
           solution: q.solution && typeof q.solution === "object" ? q.solution : {}
         };
         byQuestionId.set(q.id, qObj);
-        if (qObj.is_active !== false) {
+        // Unexposed exam-only questions stay in byQuestionId (for Mock Exams & Mistake Book),
+        // but are strictly excluded from regular Chapter/Row practice browsing!
+        if (qObj.is_active !== false && !qObj.is_exam_only) {
           const row = byRowId.get(q.row_id);
           if (row) row.questions.push(qObj);
           const ch = byChapterId.get(q.chapter_id);
@@ -468,18 +500,46 @@
         }
       }
 
+      const mockExams = [];
+      for (const ex of rawExams) {
+        const exObj = {
+          ...ex,
+          sections: Array.isArray(ex.sections) ? ex.sections : [],
+          time_limit_minutes: Number(ex.time_limit_minutes) || 40,
+          total_points: Number(ex.total_points) || 100
+        };
+        byMockExamId.set(exObj.id, exObj);
+        if (exObj.is_active !== false) {
+          mockExams.push(exObj);
+        }
+      }
+
+      const allQs = [...byQuestionId.values()];
       this.catalog = {
         loaded: true,
         subjects: [...bySubjectId.values()],
         chapters: [...byChapterId.values()],
         conceptRows: [...byRowId.values()],
-        questions: [...byQuestionId.values()],
-        activeQuestions: [...byQuestionId.values()].filter((q) => q.is_active !== false),
+        questions: allQs,
+        activeQuestions: allQs.filter((q) => q.is_active !== false && !q.is_exam_only),
+        allActiveQuestions: allQs.filter((q) => q.is_active !== false),
+        mockExams,
         bySubjectId,
         byChapterId,
         byRowId,
-        byQuestionId
+        byQuestionId,
+        byMockExamId
       };
+    }
+
+    getVisibleMockExams(subjectId = null) {
+      const visibleSubIds = new Set(this.getVisibleSubjects().map((s) => s.id));
+      return (this.catalog.mockExams || []).filter((ex) => {
+        if (ex.is_active === false) return false;
+        if (!visibleSubIds.has(ex.subject_id)) return false;
+        if (subjectId && ex.subject_id !== subjectId) return false;
+        return true;
+      });
     }
 
     getVisibleSubjects() {
@@ -844,6 +904,14 @@
       for (const qId of keys) {
         await this.commitAttemptPayload(qId);
       }
+      for (const [sid, timer] of this.examSaveTimers.entries()) {
+        clearTimeout(timer);
+        this.examSaveTimers.delete(sid);
+      }
+      const examKeys = [...this.pendingExamPayloads.keys()];
+      for (const sid of examKeys) {
+        await this.commitMockExamSession(sid);
+      }
     }
 
     async replayOfflineQueue() {
@@ -851,14 +919,15 @@
       const uid = this.user.id;
       const pendingRevs = await this.store.getPendingRevisions(uid);
       const pendingAtts = await this.store.getPendingAttempts(uid);
-      if (pendingRevs.length === 0 && pendingAtts.length === 0) {
+      const pendingExams = await this.store.getPendingExamSessions(uid);
+      if (pendingRevs.length === 0 && pendingAtts.length === 0 && pendingExams.length === 0) {
         this.pendingCount = 0;
         this.emitConnectivity();
         return 0;
       }
 
       this.replaying = true;
-      this.pendingCount = pendingRevs.length + pendingAtts.length;
+      this.pendingCount = pendingRevs.length + pendingAtts.length + pendingExams.length;
       this.emitConnectivity();
 
       let synced = 0;
@@ -932,11 +1001,248 @@
             }
           }
         }
+
+        // 3. Replay pending mock exam sessions
+        if (this.checkOnline()) {
+          for (const entry of pendingExams) {
+            const { _queued_at, id: _ignoreId, ...examRow } = entry.value || {};
+            if (!examRow.client_session_id || !examRow.exam_id) continue;
+            if (this.mockMode) {
+              window.__QUIZ_MOCK__.examSessions = window.__QUIZ_MOCK__.examSessions || [];
+              const list = window.__QUIZ_MOCK__.examSessions;
+              const idx = list.findIndex(
+                (s) => s.user_id === uid && s.client_session_id === examRow.client_session_id
+              );
+              const saved = { ...examRow, updated_at: new Date().toISOString() };
+              if (idx >= 0) list[idx] = { ...list[idx], ...saved };
+              else list.push({ id: Date.now(), ...saved });
+              await this.store.delPendingExamSession(uid, examRow.client_session_id);
+              synced++;
+              continue;
+            }
+            if (!this.client) break;
+            try {
+              const { error } = await this.client
+                .from("mock_exam_sessions")
+                .upsert(examRow, { onConflict: "user_id,client_session_id" });
+              if (error) throw error;
+              await this.store.delPendingExamSession(uid, examRow.client_session_id);
+              synced++;
+            } catch (err) {
+              if (isLikelyNetworkError(err)) {
+                this.isOnline = false;
+                break;
+              }
+              if (isMissingTableError(err)) {
+                break;
+              }
+            }
+          }
+        }
       } finally {
         this.replaying = false;
         await this.refreshPendingCount();
       }
       return synced;
+    }
+
+    // ------------------------------------------------------------------------
+    // Mock Exam Sessions (Offline-First IndexedDB + Supabase Sync)
+    // ------------------------------------------------------------------------
+    async mergePendingExamSessions(targetUserId, baseList) {
+      const byCid = new Map();
+      for (const s of baseList || []) {
+        if (s?.client_session_id) byCid.set(s.client_session_id, s);
+      }
+      if (this.store && !this.isViewingStudent()) {
+        const localAll = await this.store.getExamSessions(targetUserId);
+        for (const s of localAll) {
+          if (!s?.client_session_id) continue;
+          const prev = byCid.get(s.client_session_id);
+          if (!prev || new Date(s.updated_at || 0) >= new Date(prev.updated_at || 0)) {
+            byCid.set(s.client_session_id, s);
+          }
+        }
+        const pending = await this.store.getPendingExamSessions(targetUserId);
+        for (const entry of pending) {
+          const { _queued_at, ...s } = entry.value || {};
+          if (s.client_session_id) byCid.set(s.client_session_id, { ...(byCid.get(s.client_session_id) || {}), ...s });
+        }
+      }
+      return [...byCid.values()].sort(
+        (a, b) => new Date(b.updated_at || b.started_at || 0) - new Date(a.updated_at || a.started_at || 0)
+      );
+    }
+
+    async loadMockExamSessions(targetUserIdOverride = null) {
+      const targetUserId = targetUserIdOverride || this.getTargetUserId();
+      if (!targetUserId) return [];
+
+      if (this.mockMode) {
+        const list = (window.__QUIZ_MOCK__.examSessions || []).filter((s) => s.user_id === targetUserId);
+        return this.mergePendingExamSessions(targetUserId, list);
+      }
+
+      if (!this.checkOnline() || !this.client) {
+        return this.mergePendingExamSessions(targetUserId, []);
+      }
+
+      try {
+        const { data, error } = await this.client
+          .from("mock_exam_sessions")
+          .select("*")
+          .eq("user_id", targetUserId)
+          .order("updated_at", { ascending: false });
+        if (error) {
+          if (isMissingTableError(error)) return this.mergePendingExamSessions(targetUserId, []);
+          throw error;
+        }
+        if (!this.isViewingStudent() && this.store && Array.isArray(data)) {
+          for (const row of data) {
+            if (row?.client_session_id) {
+              const hasPend = await this.store.get("pending_exam_sessions", `${targetUserId}::${row.client_session_id}`);
+              if (!hasPend) {
+                await this.store.putExamSession(targetUserId, row.client_session_id, row);
+              }
+            }
+          }
+        }
+        return this.mergePendingExamSessions(targetUserId, data || []);
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          this.isOnline = false;
+          this.emitConnectivity();
+        }
+        return this.mergePendingExamSessions(targetUserId, []);
+      }
+    }
+
+    async loadMockExamSessionDetail(clientSessionId, targetUserIdOverride = null) {
+      const targetUserId = targetUserIdOverride || this.getTargetUserId();
+      if (!targetUserId || !clientSessionId) return null;
+
+      if (this.mockMode) {
+        const local = await this.store?.get("exam_sessions", `${targetUserId}::${clientSessionId}`);
+        const cloud = (window.__QUIZ_MOCK__.examSessions || []).find(
+          (s) => s.user_id === targetUserId && s.client_session_id === clientSessionId
+        );
+        return local || cloud || null;
+      }
+
+      if (!this.checkOnline() || !this.client) {
+        return await this.store?.get("exam_sessions", `${targetUserId}::${clientSessionId}`);
+      }
+
+      try {
+        const { data, error } = await this.client
+          .from("mock_exam_sessions")
+          .select("*")
+          .eq("user_id", targetUserId)
+          .eq("client_session_id", clientSessionId)
+          .maybeSingle();
+        if (error) {
+          if (isMissingTableError(error)) return null;
+          throw error;
+        }
+        return data || (await this.store?.get("exam_sessions", `${targetUserId}::${clientSessionId}`));
+      } catch (_) {
+        return await this.store?.get("exam_sessions", `${targetUserId}::${clientSessionId}`);
+      }
+    }
+
+    saveMockExamSession(session, { immediate = false } = {}) {
+      if (!session || !session.client_session_id || !session.exam_id || !this.user || this.isViewingStudent()) return;
+      const uid = this.user.id;
+      const cid = session.client_session_id;
+      const payload = {
+        client_session_id: cid,
+        user_id: uid,
+        exam_id: session.exam_id,
+        attempt_no: Math.max(1, Number(session.attempt_no) || 1),
+        status: session.status === "submitted" ? "submitted" : "in_progress",
+        started_at: session.started_at || new Date().toISOString(),
+        submitted_at: session.submitted_at || null,
+        duration_seconds: Math.max(0, Math.round(Number(session.duration_seconds) || 0)),
+        overtime_seconds: Math.max(0, Math.round(Number(session.overtime_seconds) || 0)),
+        objective_score: Number((Number(session.objective_score) || 0).toFixed(2)),
+        subjective_score: Number((Number(session.subjective_score) || 0).toFixed(2)),
+        total_score: Number((Number(session.total_score) || 0).toFixed(2)),
+        max_score: Number((Number(session.max_score) || 100).toFixed(2)),
+        item_results: session.item_results && typeof session.item_results === "object" ? session.item_results : {},
+        strokes_by_question: session.strokes_by_question && typeof session.strokes_by_question === "object" ? session.strokes_by_question : {}
+      };
+
+      const localCopy = { ...payload, updated_at: new Date().toISOString() };
+      this.pendingExamPayloads.set(cid, payload);
+      this.store?.putExamSession(uid, cid, localCopy);
+
+      if (this.mockMode) {
+        if (!this.checkOnline()) {
+          this.store?.putPendingExamSession(uid, cid, payload).then(() => this.refreshPendingCount());
+          return;
+        }
+        window.__QUIZ_MOCK__.examSessions = window.__QUIZ_MOCK__.examSessions || [];
+        const list = window.__QUIZ_MOCK__.examSessions;
+        const idx = list.findIndex((s) => s.user_id === uid && s.client_session_id === cid);
+        if (idx >= 0) list[idx] = { ...list[idx], ...localCopy };
+        else list.push({ id: Date.now(), ...localCopy });
+        this.pendingExamPayloads.delete(cid);
+        this.store?.delPendingExamSession(uid, cid).then(() => this.refreshPendingCount());
+        this.onStatusChange("synced", "模擬考作答已自動儲存");
+        return;
+      }
+
+      if (!this.checkOnline()) {
+        this.store?.putPendingExamSession(uid, cid, payload).then(() => this.refreshPendingCount());
+        return;
+      }
+
+      this.store?.putPendingExamSession(uid, cid, payload).then(() => this.refreshPendingCount());
+      this.onStatusChange("saving", "儲存模擬考紀錄中...");
+      if (this.examSaveTimers.has(cid)) clearTimeout(this.examSaveTimers.get(cid));
+      if (immediate) {
+        this.commitMockExamSession(cid);
+      } else {
+        const timer = setTimeout(() => {
+          this.examSaveTimers.delete(cid);
+          this.commitMockExamSession(cid);
+        }, 800);
+        this.examSaveTimers.set(cid, timer);
+      }
+    }
+
+    async commitMockExamSession(cid) {
+      const payload = this.pendingExamPayloads.get(cid);
+      if (!payload || !this.user) return;
+      this.pendingExamPayloads.delete(cid);
+      const uid = this.user.id;
+
+      if (!this.checkOnline() || !this.client) {
+        await this.store?.putPendingExamSession(uid, cid, payload);
+        await this.refreshPendingCount();
+        return;
+      }
+
+      try {
+        const { error } = await this.client
+          .from("mock_exam_sessions")
+          .upsert(payload, { onConflict: "user_id,client_session_id" });
+        if (error) {
+          if (isMissingTableError(error)) {
+            await this.refreshPendingCount();
+            return;
+          }
+          throw error;
+        }
+        await this.store?.delPendingExamSession(uid, cid);
+        await this.refreshPendingCount();
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          this.isOnline = false;
+        }
+        await this.store?.putPendingExamSession(uid, cid, payload);
+        await this.refreshPendingCount();
+      }
     }
 
     // ------------------------------------------------------------------------
@@ -1084,21 +1390,31 @@
     }
 
     async fetchAdminOverview() {
-      if (!this.isTeacher()) return { students: [], attempts: [] };
+      if (!this.isTeacher()) return { students: [], attempts: [], examSessions: [] };
       if (!this.requireOnline("開啟管理儀表板")) throw new Error("離線模式無法載入管理儀表板");
       await this.fetchStudents();
       if (this.mockMode) {
         return {
           students: this.students,
-          attempts: (window.__QUIZ_MOCK__.attempts || []).map(({ strokes, ...meta }) => meta)
+          attempts: (window.__QUIZ_MOCK__.attempts || []).map(({ strokes, ...meta }) => meta),
+          examSessions: (window.__QUIZ_MOCK__.examSessions || []).map(({ strokes_by_question, ...meta }) => meta)
         };
       }
-      const { data, error } = await this.client
-        .from("question_attempts")
-        .select(ATTEMPT_META_COLS)
-        .order("updated_at", { ascending: false });
-      if (error) throw error;
-      return { students: this.students, attempts: data || [] };
+      const [attRes, examRes] = await Promise.all([
+        this.client
+          .from("question_attempts")
+          .select(ATTEMPT_META_COLS)
+          .order("updated_at", { ascending: false }),
+        this.client
+          .from("mock_exam_sessions")
+          .select("id, client_session_id, user_id, exam_id, attempt_no, status, started_at, submitted_at, duration_seconds, overtime_seconds, objective_score, subjective_score, total_score, max_score, item_results, updated_at")
+          .order("updated_at", { ascending: false })
+          .then((r) => r)
+          .catch((e) => ({ data: [], error: e }))
+      ]);
+      if (attRes.error) throw attRes.error;
+      const examSessions = (examRes && !examRes.error && Array.isArray(examRes.data)) ? examRes.data : [];
+      return { students: this.students, attempts: attRes.data || [], examSessions };
     }
 
     async updateStudentProfile(studentId, patch) {
@@ -1202,7 +1518,8 @@
         { table: "subjects", rows: bundle.subjects },
         { table: "chapters", rows: bundle.chapters || [] },
         { table: "concept_rows", rows: bundle.concept_rows || [] },
-        { table: "questions", rows: bundle.questions }
+        { table: "questions", rows: bundle.questions },
+        { table: "mock_exams", rows: bundle.mock_exams || [] }
       ];
 
       for (const st of steps) {
@@ -1213,7 +1530,10 @@
           const { error } = await this.client
             .from(st.table)
             .upsert(chunk, { onConflict: "id" });
-          if (error) throw new Error(`匯入 ${st.table} 失敗：${error.message}`);
+          if (error) {
+            if (st.table === "mock_exams" && isMissingTableError(error)) break;
+            throw new Error(`匯入 ${st.table} 失敗：${error.message}`);
+          }
         }
       }
 
@@ -1229,12 +1549,13 @@
 
     exportCatalogBundle() {
       return {
-        schema_version: 4,
+        schema_version: 5,
         exported_at: new Date().toISOString(),
         subjects: this.catalog.subjects.map(({ chapters, ...s }) => s),
         chapters: this.catalog.chapters.map(({ rows, questions, ...c }) => c),
         concept_rows: this.catalog.conceptRows.map(({ questions, ...r }) => r),
-        questions: this.catalog.questions
+        questions: this.catalog.questions,
+        mock_exams: this.catalog.mockExams
       };
     }
   }

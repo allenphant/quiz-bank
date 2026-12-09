@@ -6,8 +6,8 @@
  */
 (function () {
   const DB_NAME = "chem_quiz_offline_v1";
-  const DB_VERSION = 1;
-  const STORES = ["kv", "details", "pending_attempts", "pending_revisions"];
+  const DB_VERSION = 2;
+  const STORES = ["kv", "details", "pending_attempts", "pending_revisions", "exam_sessions", "pending_exam_sessions"];
 
   class OfflineStore {
     constructor() {
@@ -229,12 +229,43 @@
         .sort((a, b) => (a.value?._queued_at || 0) - (b.value?._queued_at || 0));
     }
 
+    putExamSession(userId, clientSessionId, session) {
+      return this.set("exam_sessions", `${userId}::${clientSessionId}`, {
+        ...session,
+        updated_at: session?.updated_at || new Date().toISOString()
+      });
+    }
+    async getExamSessions(userId) {
+      const all = await this.getAllEntries("exam_sessions");
+      return all
+        .filter((e) => !userId || e.value?.user_id === userId)
+        .map((e) => e.value)
+        .sort((a, b) => new Date(b?.updated_at || b?.started_at || 0) - new Date(a?.updated_at || a?.started_at || 0));
+    }
+
+    putPendingExamSession(userId, clientSessionId, session) {
+      return this.set("pending_exam_sessions", `${userId}::${clientSessionId}`, {
+        ...session,
+        _queued_at: Date.now()
+      });
+    }
+    delPendingExamSession(userId, clientSessionId) {
+      return this.del("pending_exam_sessions", `${userId}::${clientSessionId}`);
+    }
+    async getPendingExamSessions(userId) {
+      const all = await this.getAllEntries("pending_exam_sessions");
+      return all
+        .filter((e) => !userId || e.value?.user_id === userId)
+        .sort((a, b) => (a.value?._queued_at || 0) - (b.value?._queued_at || 0));
+    }
+
     async countPending(userId) {
-      const [atts, revs] = await Promise.all([
+      const [atts, revs, exams] = await Promise.all([
         this.getPendingAttempts(userId),
-        this.getPendingRevisions(userId)
+        this.getPendingRevisions(userId),
+        this.getPendingExamSessions(userId)
       ]);
-      return atts.length + revs.length;
+      return atts.length + revs.length + exams.length;
     }
   }
 

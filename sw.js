@@ -5,7 +5,7 @@
  * - Cache-First (with network fill) for immutable CDN assets (KaTeX, Supabase SDK, Google Fonts)
  * - NEVER caches version.json or Supabase API requests (handled by IndexedDB OfflineStore)
  */
-const SW_VERSION = "2026.12.08.9";
+const SW_VERSION = "2026.12.08.10";
 const SHELL_CACHE = `quiz-bank-shell-${SW_VERSION}`;
 const CDN_CACHE = "quiz-bank-cdn-v1";
 
@@ -21,6 +21,7 @@ const LOCAL_SHELL_ASSETS = [
   "./js/zoom_pan.js",
   "./js/timer.js",
   "./js/supabase_sync.js",
+  "./js/mock_exam.js",
   "./js/admin.js",
   "./js/app.js"
 ];
