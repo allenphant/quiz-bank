@@ -689,32 +689,30 @@ html, body {
   width: 100%;
   max-width: 100%;
   margin: 0 auto;
-  padding: 14px 0 40px;
+  padding: 14px 0 48px;
 }
 
-.variant-carousel {
-  display: flex;
-  align-items: flex-start;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-snap-type: x mandatory;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  gap: 0;
-  transition: height 0.22s ease;
-}
-.variant-carousel::-webkit-scrollbar { display: none; }
-.variant-carousel.zoom-locked { overflow-x: hidden; }
-.variant-slide {
-  flex: 0 0 100%;
+.q-doc-zoom-host {
+  position: relative;
   width: 100%;
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
+  overflow: hidden;
+}
+
+.q-doc-stack {
+  width: min(1020px, calc(100% - 28px));
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  will-change: transform;
+}
+
+.q-doc-item {
+  width: 100%;
 }
 
 .q-card {
-  width: min(1020px, calc(100% - 28px));
-  margin: 0 auto;
+  width: 100%;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -1877,27 +1875,23 @@ html, body {
 .lasso-color-dot:hover { transform: scale(1.14); }
 
 /* ----------------------------------------------------------------------------
-   Card-Only GPU Zoom Host, Reset Pill & Plan B Edge-Resistance Flip Hint
+   Vertical Document GPU Zoom & Full-Bleed Immersive Paper Mode
    ---------------------------------------------------------------------------- */
-.q-card-zoom-host {
-  position: relative;
-  width: 100%;
-  overflow: hidden;
-}
-.q-card-zoom-host > .q-card {
-  will-change: transform;
-}
-
-/* Full-bleed immersive paper surface when card is zoomed (> 1.0x) */
 #viewWorkspace.is-card-zoomed {
   background: var(--surface);
 }
 #viewWorkspace.is-card-zoomed .workspace-main {
   padding-top: 0;
 }
+#viewWorkspace.is-card-zoomed .q-doc-stack {
+  gap: 0;
+}
 #viewWorkspace.is-card-zoomed .q-card {
   border-radius: 0;
-  border-color: transparent;
+  border-left-color: transparent;
+  border-right-color: transparent;
+  border-top-color: transparent;
+  border-bottom: 1.5px solid var(--border);
   box-shadow: none;
 }
 
@@ -1927,52 +1921,6 @@ html, body {
   border-color: var(--primary);
 }
 .zoom-reset-sep { opacity: 0.5; }
-
-.edge-flip-hint {
-  position: fixed;
-  top: 50%;
-  z-index: 50;
-  padding: 10px 16px 12px;
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--fg);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-lg);
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-  pointer-events: none;
-  overflow: hidden;
-  opacity: 0;
-  transform: translateY(-50%) scale(0.92);
-  transition: opacity 0.14s ease, transform 0.16s ease, background-color 0.14s ease, color 0.14s ease;
-}
-.edge-flip-hint::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 3px;
-  width: var(--flip-pct, 0%);
-  background: var(--primary);
-  transition: width 0.04s linear;
-}
-.edge-flip-hint.right { right: 16px; left: auto; }
-.edge-flip-hint.left { left: 16px; right: auto; }
-.edge-flip-hint.show {
-  opacity: 1;
-  transform: translateY(-50%) scale(1);
-}
-.edge-flip-hint.ready {
-  background: var(--primary);
-  color: var(--primary-fg);
-  border-color: var(--primary);
-  transform: translateY(-50%) scale(1.05);
-}
-.edge-flip-hint.ready::after {
-  background: var(--primary-fg);
-  opacity: 0.5;
-}
 
 /* ----------------------------------------------------------------------------
    KaTeX Expanded LaTeX Math & Upgraded Teaching Solution Blocks
