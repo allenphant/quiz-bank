@@ -17,15 +17,16 @@
   };
 
   class AdminDashboard {
-    constructor({ sync, onJumpToStudentQuestion, onSwitchToPractice, showToast }) {
+    constructor({ sync, onJumpToStudentQuestion, onInspectExamSession, onSwitchToPractice, showToast }) {
       this.sync = sync;
       this.onJumpToStudentQuestion = onJumpToStudentQuestion;
+      this.onInspectExamSession = onInspectExamSession;
       this.onSwitchToPractice = onSwitchToPractice;
       this.showToast = showToast;
 
       this.activeTab = "overview";
       this.selectedSubjectId = "all";
-      this.overviewData = { students: [], attempts: [] };
+      this.overviewData = { students: [], attempts: [], examSessions: [] };
 
       // Filter states per tab
       this.studentSearch = "";
@@ -194,7 +195,7 @@
       const students = this.getStudentOnlyList();
       const studentIds = new Set(students.map((s) => s.id));
       const attempts = this.getScopedAttempts().filter((a) => studentIds.has(a.user_id));
-      const activeQs = this.getScopedQuestions().filter((q) => q.is_active !== false);
+      const activeQs = this.getScopedQuestions().filter((q) => q.is_active !== false && !q.is_exam_only);
 
       const totalAttempts = attempts.reduce((acc, a) => acc + (Number(a.attempt_count) || 1), 0);
       const totalSolveSec = attempts.reduce((acc, a) => acc + (Number(a.solve_seconds) || 0), 0);
@@ -213,7 +214,7 @@
       }
       for (const a of attempts) {
         const q = this.sync.catalog.byQuestionId.get(a.question_id);
-        if (!q) continue;
+        if (!q || q.is_exam_only) continue;
         const row = this.sync.catalog.byRowId.get(q.row_id);
         const ch = this.sync.catalog.byChapterId.get(q.chapter_id);
         const key = `${ch?.code || ""} ${row?.cat_short || "其他"}`.trim();
@@ -232,6 +233,53 @@
 
       const studentMap = new Map(this.overviewData.students.map((s) => [s.id, s]));
       const recent = attempts.slice(0, 8);
+      const examSessions = (this.overviewData.examSessions || []).filter((s) => {
+        if (!studentIds.has(s.user_id)) return false;
+        if (this.selectedSubjectId !== "all") {
+          const ex = this.sync.catalog.byMockExamId.get(s.exam_id);
+          if (ex && ex.subject_id !== this.selectedSubjectId) return false;
+        }
+        return true;
+      });
+
+      const examTableHtml = examSessions.length === 0
+        ? `<div class="empty-state" style="padding:18px;">尚無學員模擬考成績紀錄</div>`
+        : `<div class="table-wrap">
+             <table class="data-table">
+               <thead>
+                 <tr>
+                   <th>學員</th>
+                   <th>模擬考卷</th>
+                   <th>狀態</th>
+                   <th>總分</th>
+                   <th>選擇／非選</th>
+                   <th>耗時</th>
+                   <th>作答時間</th>
+                   <th></th>
+                 </tr>
+               </thead>
+               <tbody>
+                 ${examSessions.slice(0, 12).map((s) => {
+                   const stu = studentMap.get(s.user_id);
+                   const ex = this.sync.catalog.byMockExamId.get(s.exam_id);
+                   const statusTag = s.status === "submitted"
+                     ? `<span class="badge ok">已交卷</span>`
+                     : `<span class="badge warn">進行中</span>`;
+                   return `
+                     <tr>
+                       <td style="white-space:nowrap;"><strong>${F.escapeHtml(stu?.display_name || "學員")}</strong></td>
+                       <td>${F.escapeHtml(ex?.title || s.exam_id)}（第 ${s.attempt_no || 1} 次）</td>
+                       <td style="white-space:nowrap;">${statusTag}</td>
+                       <td style="white-space:nowrap;"><strong>${Number(s.total_score || 0).toFixed(1).replace(/\.0$/, "")} / ${Number(s.max_score || 100)}</strong></td>
+                       <td style="font-size:12.5px; color:var(--fg-muted); white-space:nowrap;">選擇 ${Number(s.objective_score || 0).toFixed(1).replace(/\.0$/, "")}・非選 ${Number(s.subjective_score || 0).toFixed(1).replace(/\.0$/, "")}</td>
+                       <td style="white-space:nowrap;">${F.formatSeconds(s.duration_seconds)}${s.overtime_seconds > 0 ? ` (+${F.formatSeconds(s.overtime_seconds)})` : ""}</td>
+                       <td style="white-space:nowrap;">${F.formatShortDate(s.submitted_at || s.updated_at)}</td>
+                       <td style="white-space:nowrap;"><button type="button" class="btn sm" data-inspect-exam-stu="${F.escapeHtml(s.user_id)}" data-inspect-exam-id="${F.escapeHtml(s.exam_id)}" data-inspect-exam-cid="${F.escapeHtml(s.client_session_id)}">檢視考卷筆跡</button></td>
+                     </tr>`;
+                 }).join("")}
+               </tbody>
+             </table>
+           </div>`;
 
       return `
         <div class="kpi-grid">
@@ -308,6 +356,17 @@
                 }).join("")}</div>`}
           </div>
         </div>
+
+        <div class="panel-card" style="margin-top:16px;">
+          <div class="panel-head">
+            <div>
+              <h3>模擬考成績紀錄</h3>
+              <p>顯示學員各次限時模擬考得分與耗時，點擊右側可檢視完整手寫考卷</p>
+            </div>
+            <span class="badge">共 ${examSessions.length} 筆</span>
+          </div>
+          ${examTableHtml}
+        </div>
       `;
     }
 
@@ -340,6 +399,15 @@
       document.querySelectorAll("[data-jump-q]").forEach((btn) => {
         btn.addEventListener("click", () => {
           this.onJumpToStudentQuestion(btn.dataset.jumpStu, btn.dataset.jumpQ);
+        });
+      });
+      document.querySelectorAll("[data-inspect-exam-cid]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          this.onInspectExamSession?.(
+            btn.dataset.inspectExamStu,
+            btn.dataset.inspectExamId,
+            btn.dataset.inspectExamCid
+          );
         });
       });
     }

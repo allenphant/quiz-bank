@@ -1877,10 +1877,12 @@ html, body {
 /* ----------------------------------------------------------------------------
    Vertical Document GPU Zoom & Full-Bleed Immersive Paper Mode
    ---------------------------------------------------------------------------- */
-#viewWorkspace.is-card-zoomed {
+#viewWorkspace.is-card-zoomed,
+#viewExamPaper.is-card-zoomed {
   background: var(--surface);
 }
-#viewWorkspace.is-card-zoomed .q-card {
+#viewWorkspace.is-card-zoomed .q-card,
+#viewExamPaper.is-card-zoomed .q-card {
   border-radius: 0;
   border-left-color: transparent;
   border-right-color: transparent;
@@ -2081,6 +2083,236 @@ body.app-is-offline .admin-entry-btn,
 body.app-is-offline [data-action="save-note"] {
   opacity: 0.52;
 }
+
+/* ----------------------------------------------------------------------------
+   Built-In Mock Exam Lobby, Timed Paper & Post-Submit Reviewer
+   ---------------------------------------------------------------------------- */
+.exam-history-list {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.exam-history-head {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--fg-muted);
+}
+.exam-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+.exam-history-meta {
+  font-size: 11.5px;
+  color: var(--fg-muted);
+  margin-top: 2px;
+}
+.exam-history-empty {
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--fg-muted);
+}
+
+.exam-overtime-banner {
+  background: var(--warn-bg);
+  border-bottom: 1px solid var(--warn-border);
+  color: var(--warn);
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.clock-pill.warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn);
+}
+.clock-pill.overtime {
+  background: var(--err-bg);
+  border-color: var(--err-border);
+  color: var(--err);
+}
+
+.exam-intro-strip {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 13px 16px;
+  font-size: 13.5px;
+  color: var(--fg);
+}
+
+.exam-section-banner {
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  border-left: 4px solid var(--primary);
+  margin-top: 6px;
+}
+.exam-section-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--fg);
+}
+.exam-section-sub {
+  font-size: 12.5px;
+  color: var(--fg-muted);
+  margin-top: 2px;
+}
+
+.exam-score-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  box-shadow: var(--shadow-sm);
+}
+.exam-score-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.exam-score-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--fg-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.exam-score-big {
+  font-size: 38px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+}
+.exam-score-max {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--fg-muted);
+}
+.exam-score-breakdown {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.exam-bd-item {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  min-width: 126px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.exam-bd-item span {
+  font-size: 11.5px;
+  color: var(--fg-muted);
+}
+.exam-bd-item strong {
+  font-size: 14px;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+.exam-score-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.exam-score-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.exam-rubric-bar {
+  padding: 12px 16px;
+  background: var(--info-bg);
+  border-top: 1px solid var(--info-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.exam-rubric-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--info);
+}
+.exam-rubric-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.exam-rubric-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--fg);
+  margin-left: 4px;
+}
+.exam-rubric-input {
+  width: 74px;
+  padding: 5px 8px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.opt-btn.missed-correct {
+  border-color: var(--ok);
+  border-style: dashed;
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.ws-dot.dot-answered {
+  background: var(--info);
+  border-color: var(--info);
+}
+.ws-dot.dot-ok {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+.ws-dot.dot-warn {
+  background: var(--warn);
+  border-color: var(--warn);
+}
+.ws-dot.dot-err {
+  background: var(--err);
+  border-color: var(--err);
+}
+
+.exam-bottom-submit {
+  display: flex;
+  justify-content: center;
+  padding: 14px 0 30px;
+}
+.exam-bottom-submit .btn {
+  padding: 12px 28px;
+  font-size: 15px;
+}
+
 
 
 

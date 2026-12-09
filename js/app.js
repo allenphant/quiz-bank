@@ -49,6 +49,7 @@
 
   let sync = null;
   let admin = null;
+  let mockExam = null;
   let timeTracker = null;
   let practiceClock = null;
   let cardZoomPan = null;
@@ -203,6 +204,9 @@
       cardZoomPan?.resetZoom({ silent: true, animate: false });
       document.getElementById("wsClockPill").classList.add("hidden");
     }
+    if (state.view === "examPaper" && viewName !== "examPaper") {
+      mockExam?.cleanupPaper();
+    }
     state.view = viewName;
     const map = {
       login: "viewLogin",
@@ -210,6 +214,8 @@
       chapters: "viewChapters",
       filter: "viewFilter",
       workspace: "viewWorkspace",
+      exams: "viewExams",
+      examPaper: "viewExamPaper",
       admin: "viewAdmin"
     };
     Object.entries(map).forEach(([k, id]) => {
@@ -263,10 +269,10 @@
       ? `正在檢視學員：${stu?.display_name || stu?.email || "學員"}（唯讀檢視筆跡，可於題目下方撰寫批註）`
       : "";
 
-    ["subTeacherBanner", "chTeacherBanner", "wsTeacherBanner"].forEach((id) => {
+    ["subTeacherBanner", "chTeacherBanner", "wsTeacherBanner", "examsTeacherBanner", "examTeacherBanner"].forEach((id) => {
       document.getElementById(id)?.classList.toggle("hidden", !inspecting);
     });
-    ["subTeacherBannerText", "chTeacherBannerText", "wsTeacherBannerText"].forEach((id) => {
+    ["subTeacherBannerText", "chTeacherBannerText", "wsTeacherBannerText", "examsTeacherBannerText", "examTeacherBannerText"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.textContent = label;
     });
@@ -399,7 +405,9 @@
 
     const visibleSubIds = new Set(subjects.map((s) => s.id));
     const scopedQs = (sync.catalog.activeQuestions || []).filter((q) => visibleSubIds.has(q.subject_id));
-    const mistakeCount = scopedQs.filter((q) => isInMistakeBook(state.attempts[q.id])).length;
+    const allScopedQs = (sync.catalog.allActiveQuestions || scopedQs).filter((q) => visibleSubIds.has(q.subject_id));
+    const mistakeCount = allScopedQs.filter((q) => isInMistakeBook(state.attempts[q.id])).length;
+    const visibleExams = sync.getVisibleMockExams();
 
     document.getElementById("subjectQuickStrip").innerHTML = `
       <button type="button" class="quick-card" id="subMistakeCard">
@@ -411,6 +419,18 @@
           </div>
         </div>
         <div class="quick-count">${mistakeCount}</div>
+      </button>
+      <button type="button" class="quick-card" id="subExamsCard">
+        <div class="quick-card-left">
+          <div class="quick-icon" style="color:var(--info);">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path><rect width="6" height="4" x="9" y="3" rx="1"></rect><path d="m9 14 2 2 4-4"></path></svg>
+          </div>
+          <div>
+            <div class="quick-title">全真模擬考卷</div>
+            <div class="quick-sub">限時實戰測驗・含未曝光新題與自動計分</div>
+          </div>
+        </div>
+        <div class="quick-count">${visibleExams.length}</div>
       </button>
       <button type="button" class="quick-card" id="subFilterCard">
         <div class="quick-card-left">
@@ -429,6 +449,9 @@
     document.getElementById("subMistakeCard").addEventListener("click", () => {
       openFilterExplorer({ originView: "subjects", scopeSubjectId: null, presetMistakes: true });
     });
+    document.getElementById("subExamsCard").addEventListener("click", () => {
+      mockExam?.openLobby({ originView: "subjects", subjectId: null });
+    });
     document.getElementById("subFilterCard").addEventListener("click", () => {
       openFilterExplorer({ originView: "subjects", scopeSubjectId: null, presetMistakes: false });
     });
@@ -443,7 +466,7 @@
       const subQs = scopedQs.filter((q) => q.subject_id === sub.id);
       const done = subQs.filter((q) => isAttemptDone(state.attempts[q.id])).length;
       const pct = subQs.length ? Math.round((done / subQs.length) * 100) : 0;
-      const subMistakes = subQs.filter((q) => isInMistakeBook(state.attempts[q.id])).length;
+      const subMistakes = allScopedQs.filter((q) => q.subject_id === sub.id && isInMistakeBook(state.attempts[q.id])).length;
       return `
         <article class="hub-card">
           <div class="hub-card-top">
@@ -492,7 +515,9 @@
     document.getElementById("chHubHeading").textContent = sub.title;
 
     const subQs = (sync.catalog.activeQuestions || []).filter((q) => q.subject_id === sub.id);
-    const mistakeCount = subQs.filter((q) => isInMistakeBook(state.attempts[q.id])).length;
+    const allSubQs = (sync.catalog.allActiveQuestions || subQs).filter((q) => q.subject_id === sub.id);
+    const mistakeCount = allSubQs.filter((q) => isInMistakeBook(state.attempts[q.id])).length;
+    const subExams = sync.getVisibleMockExams(sub.id);
 
     document.getElementById("chapterQuickStrip").innerHTML = `
       <button type="button" class="quick-card" id="chMistakeCard">
@@ -504,6 +529,18 @@
           </div>
         </div>
         <div class="quick-count">${mistakeCount}</div>
+      </button>
+      <button type="button" class="quick-card" id="chExamsCard">
+        <div class="quick-card-left">
+          <div class="quick-icon" style="color:var(--info);">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path><rect width="6" height="4" x="9" y="3" rx="1"></rect><path d="m9 14 2 2 4-4"></path></svg>
+          </div>
+          <div>
+            <div class="quick-title">本科模擬考卷</div>
+            <div class="quick-sub">限時實戰測驗・自動計分與詳解</div>
+          </div>
+        </div>
+        <div class="quick-count">${subExams.length}</div>
       </button>
       <button type="button" class="quick-card" id="chFilterCard">
         <div class="quick-card-left">
@@ -521,6 +558,9 @@
 
     document.getElementById("chMistakeCard").addEventListener("click", () => {
       openFilterExplorer({ originView: "chapters", scopeSubjectId: sub.id, presetMistakes: true });
+    });
+    document.getElementById("chExamsCard").addEventListener("click", () => {
+      mockExam?.openLobby({ originView: "chapters", subjectId: sub.id });
     });
     document.getElementById("chFilterCard").addEventListener("click", () => {
       openFilterExplorer({ originView: "chapters", scopeSubjectId: sub.id, presetMistakes: false });
@@ -580,9 +620,13 @@
 
   function getFilterPool() {
     const visibleSubIds = new Set(sync.getVisibleSubjects().map((s) => s.id));
-    return (sync.catalog.activeQuestions || []).filter((q) => {
+    const allActive = sync.catalog.allActiveQuestions || sync.catalog.activeQuestions || [];
+    return allActive.filter((q) => {
       if (!visibleSubIds.has(q.subject_id)) return false;
       if (state.filterScopeSubjectId && q.subject_id !== state.filterScopeSubjectId) return false;
+      // Never expose unattempted exam-only questions in normal filter browsing;
+      // include them ONLY once they have entered the student's Mistake Book!
+      if (q.is_exam_only && !isInMistakeBook(state.attempts[q.id])) return false;
       return true;
     });
   }
@@ -2170,6 +2214,36 @@
       txt.textContent = running ? display : `${display} (暫停)`;
     });
 
+    mockExam = new window.MockExamController({
+      sync,
+      getAttempts: () => state.attempts,
+      getAttempt,
+      isInMistakeBook,
+      toggleQuestionBookmark,
+      showView,
+      showToast,
+      updateTeacherBanners,
+      buildSolutionPanelHtml,
+      openMistakeBook: (subjectId) => {
+        openFilterExplorer({
+          originView: subjectId ? "chapters" : "subjects",
+          scopeSubjectId: subjectId,
+          presetMistakes: true
+        });
+      },
+      onReturnHome: async (targetView, subjectId) => {
+        if (targetView === "admin") {
+          sync.viewingStudentId = null;
+          await openAdminView();
+        } else if (targetView === "chapters" && (subjectId || state.currentSubjectId)) {
+          await openChapterHub(subjectId || state.currentSubjectId);
+        } else {
+          await openSubjectHub();
+        }
+      }
+    });
+    window.__MOCK_EXAM__ = mockExam;
+
     admin = new window.AdminDashboard({
       sync,
       showToast,
@@ -2177,6 +2251,15 @@
         sync.viewingStudentId = null;
         setTopLoading(true);
         try { await openSubjectHub(); } finally { setTopLoading(false); }
+      },
+      onInspectExamSession: async (studentId, examId, clientSessionId) => {
+        if (!sync.requireOnline("檢視學員模擬考卷")) return;
+        setTopLoading(true);
+        try {
+          await mockExam.openAdminInspectSession(studentId, examId, clientSessionId);
+        } finally {
+          setTopLoading(false);
+        }
       },
       onJumpToStudentQuestion: async (studentId, questionId) => {
         if (!sync.requireOnline("檢視學員作答")) return;

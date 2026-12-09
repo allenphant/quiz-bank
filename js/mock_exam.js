@@ -1,0 +1,1263 @@
+/**
+ * Built-In Full Mock Exam Controller (v5)
+ * - Lobby (#viewExams): Lists subject mock exams, best scores, resume in-progress, and past review papers
+ * - Authentic Exam Room (#viewExamPaper):
+ *   - Live countdown timer (with gentle overtime notice at 00:00, no forced lockout)
+ *   - Strictly hides 基礎觀念, 解題思路, 核對詳解, and strategy hints (提示：) while in_progress
+ *   - Full Apple Pencil canvas + Lasso + Dual Eraser + Full-Bleed CardZoomPanController
+ *   - Instant post-submit auto-grading: Single-choice + Taiwan 108 分科測驗 5-option multi-choice partial credit
+ *   - Free-response self-scoring rubric controls (live total score recalculation)
+ *   - Automatic Mistake Book collection for wrong/partial items (works 100% offline with reconnect auto-sync)
+ */
+(function () {
+  const F = window.ChemFormat;
+  const STAR_OUTLINE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
+  const STAR_FILLED = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
+
+  function roundScore(v) {
+    return Math.round((Number(v) || 0) * 100) / 100;
+  }
+
+  function formatScoreNum(v) {
+    const n = roundScore(v);
+    return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, "");
+  }
+
+  // Taiwan 108 Curriculum 分科測驗 5-option multi-choice & single-choice scorer
+  function scoreObjectiveQuestion(q, pickedArr, maxPoints) {
+    const picked = [...new Set((pickedArr || []).map((x) => String(x).toUpperCase()))].sort();
+    const keys = [...new Set((q.answer_keys || []).map((x) => String(x).toUpperCase()))].sort();
+    const maxPts = Number(maxPoints) || 0;
+
+    if (q.question_type === "single_choice") {
+      const ok = picked.length === 1 && keys.length === 1 && picked[0] === keys[0];
+      return {
+        selected: picked,
+        score: ok ? maxPts : 0,
+        max_points: maxPts,
+        is_correct: ok,
+        diff_count: ok ? 0 : 1
+      };
+    }
+
+    if (q.question_type === "multi_choice") {
+      if (picked.length === 0) {
+        return {
+          selected: [],
+          score: 0,
+          max_points: maxPts,
+          is_correct: false,
+          diff_count: 5
+        };
+      }
+      const pSet = new Set(picked);
+      const kSet = new Set(keys);
+      let diff = 0;
+      for (const x of pSet) if (!kSet.has(x)) diff += 1;
+      for (const x of kSet) if (!pSet.has(x)) diff += 1;
+      const earned = Math.max(0, roundScore((maxPts * (5 - 2 * diff)) / 5));
+      return {
+        selected: picked,
+        score: earned,
+        max_points: maxPts,
+        is_correct: diff === 0,
+        diff_count: diff
+      };
+    }
+
+    return {
+      selected: picked,
+      score: 0,
+      max_points: maxPts,
+      is_correct: null,
+      diff_count: null
+    };
+  }
+
+  function flattenExamItems(exam, byQuestionId) {
+    const list = [];
+    let num = 0;
+    for (let sIdx = 0; sIdx < (exam.sections || []).length; sIdx++) {
+      const sec = exam.sections[sIdx];
+      for (const it of sec.items || []) {
+        const q = byQuestionId.get(it.question_id);
+        if (!q) continue;
+        num += 1;
+        list.push({
+          number: num,
+          sectionIndex: sIdx,
+          sectionTitle: sec.title || "",
+          sectionSubtitle: sec.subtitle || "",
+          points: Number(it.points) || 0,
+          question: q
+        });
+      }
+    }
+    return list;
+  }
+
+  function isStrategyHintGiven(text) {
+    return /^提示[：:]/.test(String(text || "").trim());
+  }
+
+  class MockExamController {
+    constructor(opts) {
+      this.sync = opts.sync;
+      this.getAttempts = opts.getAttempts;
+      this.getAttempt = opts.getAttempt;
+      this.isInMistakeBook = opts.isInMistakeBook;
+      this.toggleQuestionBookmark = opts.toggleQuestionBookmark;
+      this.showView = opts.showView;
+      this.showToast = opts.showToast;
+      this.updateTeacherBanners = opts.updateTeacherBanners;
+      this.buildSolutionPanelHtml = opts.buildSolutionPanelHtml;
+      this.openMistakeBook = opts.openMistakeBook;
+      this.onReturnHome = opts.onReturnHome;
+
+      this.lobbyOriginView = "chapters";
+      this.lobbySubjectId = null;
+      this.sessions = [];
+
+      this.currentExam = null;
+      this.currentSession = null;
+      this.flatItems = [];
+      this.readOnlyMode = false;
+      this.returnToAdminOnExit = false;
+
+      this.timerHandle = null;
+      this.overtimeNotified = false;
+      this.tool = { mode: "pen", eraserMode: "stroke", color: "#18181b", width: 2.4, fingerDraw: false };
+      this.inkControllers = new Map();
+      this.activeInk = null;
+      this.zoomPan = null;
+      this.scrollSpyRaf = 0;
+      this.activeDotIndex = 0;
+      this.allSolutionsExpanded = false;
+
+      this.bindStaticEvents();
+    }
+
+    bindStaticEvents() {
+      document.getElementById("examsBackBtn")?.addEventListener("click", () => {
+        this.onReturnHome(this.lobbyOriginView, this.lobbySubjectId);
+      });
+
+      document.getElementById("examPaperBackBtn")?.addEventListener("click", () => {
+        this.exitExamPaper();
+      });
+
+      document.getElementById("examSubmitBtn")?.addEventListener("click", () => {
+        this.confirmAndSubmit();
+      });
+
+      document.getElementById("examReturnAdminBtn")?.addEventListener("click", () => {
+        this.cleanupPaper();
+        this.onReturnHome("admin", null);
+      });
+
+      document.getElementById("examsReturnAdminBtn")?.addEventListener("click", () => {
+        this.onReturnHome("admin", null);
+      });
+
+      // Sticky Pencil Toolbar bindings for Exam Paper
+      const dock = document.getElementById("examPencilDock");
+      if (dock) {
+        dock.querySelectorAll("[data-tool]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            this.tool.mode = btn.dataset.tool;
+            this.syncToolbarUI();
+          });
+        });
+        dock.querySelectorAll("[data-eraser-mode]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            this.tool.eraserMode = btn.dataset.eraserMode;
+            this.syncToolbarUI();
+          });
+        });
+        dock.querySelectorAll("[data-color]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            this.tool.color = btn.dataset.color;
+            if (this.tool.mode === "eraser") this.tool.mode = "pen";
+            this.syncToolbarUI();
+          });
+        });
+        dock.querySelectorAll("[data-width]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            this.tool.width = Number(btn.dataset.width) || 2.4;
+            this.syncToolbarUI();
+          });
+        });
+        document.getElementById("examDockFinger")?.addEventListener("click", () => {
+          this.tool.fingerDraw = !this.tool.fingerDraw;
+          this.inkControllers.forEach((ctrl) => ctrl.setFingerDrawMode?.(this.tool.fingerDraw));
+          this.syncToolbarUI();
+        });
+        document.getElementById("examDockPaste")?.addEventListener("click", () => {
+          this.activeInk?.pasteFromClipboard?.();
+        });
+        document.getElementById("examDockUndo")?.addEventListener("click", () => {
+          this.activeInk?.undo();
+        });
+        document.getElementById("examDockExpand")?.addEventListener("click", () => {
+          this.activeInk?.expandPad();
+        });
+        document.getElementById("examDockClear")?.addEventListener("click", () => {
+          if (!this.activeInk) return;
+          if (confirm("確定要清除目前這題的手寫筆跡嗎？")) {
+            this.activeInk.clearInk();
+          }
+        });
+      }
+
+      document.getElementById("examZoomResetPill")?.addEventListener("click", () => {
+        this.zoomPan?.resetZoom({ animate: true });
+      });
+
+      window.addEventListener("scroll", () => this.scheduleScrollSpy(), { passive: true });
+    }
+
+    syncToolbarUI() {
+      const dock = document.getElementById("examPencilDock");
+      if (!dock) return;
+      dock.querySelectorAll("[data-tool]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tool === this.tool.mode);
+      });
+      const seg = document.getElementById("examEraserModeSeg");
+      if (seg) {
+        seg.classList.toggle("hidden", this.tool.mode !== "eraser");
+        seg.querySelectorAll("[data-eraser-mode]").forEach((b) => {
+          b.classList.toggle("active", b.dataset.eraserMode === this.tool.eraserMode);
+        });
+      }
+      dock.querySelectorAll("[data-color]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.color === this.tool.color);
+      });
+      dock.querySelectorAll("[data-width]").forEach((b) => {
+        b.classList.toggle("active", Number(b.dataset.width) === this.tool.width);
+      });
+      const fingerBtn = document.getElementById("examDockFinger");
+      const fingerText = document.getElementById("examDockFingerText");
+      if (fingerBtn && fingerText) {
+        fingerBtn.classList.toggle("active", this.tool.fingerDraw);
+        fingerText.textContent = this.tool.fingerDraw ? "手指可畫" : "僅筆繪";
+      }
+      const pasteBtn = document.getElementById("examDockPaste");
+      if (pasteBtn && window.QuestionInkController) {
+        pasteBtn.classList.toggle("hidden", !window.QuestionInkController.hasClipboard?.());
+      }
+    }
+
+    // ------------------------------------------------------------------------
+    // View: Mock Exam Lobby (#viewExams)
+    // ------------------------------------------------------------------------
+    async openLobby({ originView = "chapters", subjectId = null } = {}) {
+      this.lobbyOriginView = originView;
+      this.lobbySubjectId = subjectId;
+      this.returnToAdminOnExit = false;
+      this.updateTeacherBanners();
+      await this.sync.loadCatalog();
+      this.sessions = await this.sync.loadMockExamSessions();
+      this.renderLobby();
+      this.showView("exams");
+    }
+
+    renderLobby() {
+      const exams = this.sync.getVisibleMockExams(this.lobbySubjectId);
+      const sub = this.lobbySubjectId ? this.sync.catalog.bySubjectId.get(this.lobbySubjectId) : null;
+      document.getElementById("examsTitle").textContent = sub ? `${sub.title}・模擬考卷` : "全真模擬考卷";
+      document.getElementById("examsSub").textContent = "限時實戰測驗・含未曝光新題・交卷自動計分並收錄錯題";
+
+      const grid = document.getElementById("examsGrid");
+      if (!grid) return;
+
+      if (exams.length === 0) {
+        grid.innerHTML = `<div class="empty-state">目前尚未發布模擬考卷。管理員完成資料庫遷移與同步後，模擬考卷將顯示於此處。</div>`;
+        return;
+      }
+
+      const inspecting = this.sync.isViewingStudent();
+      grid.innerHTML = exams.map((ex) => {
+        const items = flattenExamItems(ex, this.sync.catalog.byQuestionId);
+        const mySessions = this.sessions.filter((s) => s.exam_id === ex.id);
+        const inProgress = mySessions.find((s) => s.status === "in_progress");
+        const submitted = mySessions.filter((s) => s.status === "submitted");
+        const bestScore = submitted.length > 0
+          ? Math.max(...submitted.map((s) => Number(s.total_score) || 0))
+          : null;
+
+        const historyHtml = submitted.length > 0
+          ? `<div class="exam-history-list">
+               <div class="exam-history-head">歷史測驗紀錄（共 ${submitted.length} 次）</div>
+               ${submitted.slice(0, 4).map((s) => `
+                 <div class="exam-history-row">
+                   <div>
+                     <strong>第 ${s.attempt_no || 1} 次・${formatScoreNum(s.total_score)} / ${formatScoreNum(s.max_score || ex.total_points)} 分</strong>
+                     <div class="exam-history-meta">${F.formatShortDate(s.submitted_at || s.updated_at)}・耗時 ${F.formatSeconds(s.duration_seconds)}${s.overtime_seconds > 0 ? `（超時 ${F.formatSeconds(s.overtime_seconds)}）` : ""}</div>
+                   </div>
+                   <button type="button" class="btn sm" data-review-session="${F.escapeHtml(s.client_session_id)}" data-exam-id="${F.escapeHtml(ex.id)}">檢視考卷</button>
+                 </div>
+               `).join("")}
+             </div>`
+          : `<div class="exam-history-empty">尚未作答過這份考卷</div>`;
+
+        const remainSec = inProgress
+          ? Math.max(0, ex.time_limit_minutes * 60 - (Number(inProgress.duration_seconds) || 0))
+          : 0;
+
+        return `
+          <article class="hub-card exam-lobby-card">
+            <div class="hub-card-top">
+              <span class="badge dark">${ex.time_limit_minutes} 分鐘・滿分 ${ex.total_points} 分</span>
+              <span class="badge">${items.length} 題</span>
+              ${bestScore !== null ? `<span class="badge ok">最高 ${formatScoreNum(bestScore)} 分</span>` : `<span class="badge info">未測驗</span>`}
+            </div>
+            <h3>${F.escapeHtml(ex.title)}</h3>
+            <p class="desc">${F.escapeHtml(ex.description || ex.subtitle || "")}</p>
+            ${historyHtml}
+            ${!inspecting ? `
+              <div class="hub-card-actions" style="flex-wrap:wrap;">
+                ${inProgress
+                  ? `<button type="button" class="btn primary" data-resume-session="${F.escapeHtml(inProgress.client_session_id)}" data-exam-id="${F.escapeHtml(ex.id)}">繼續上次測驗（剩餘 ${F.formatClock(remainSec)}）</button>
+                     <button type="button" class="btn" data-start-exam="${F.escapeHtml(ex.id)}">開始全新測驗</button>`
+                  : `<button type="button" class="btn primary" data-start-exam="${F.escapeHtml(ex.id)}">開始模擬考（計時 ${ex.time_limit_minutes} 分鐘）</button>`}
+              </div>` : ""}
+          </article>`;
+      }).join("");
+
+      grid.querySelectorAll("[data-start-exam]").forEach((btn) => {
+        btn.addEventListener("click", () => this.startNewExam(btn.dataset.startExam));
+      });
+      grid.querySelectorAll("[data-resume-session]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const s = this.sessions.find((x) => x.client_session_id === btn.dataset.resumeSession);
+          if (s) this.openExamSession(btn.dataset.examId, s, { readOnly: false });
+        });
+      });
+      grid.querySelectorAll("[data-review-session]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const s = this.sessions.find((x) => x.client_session_id === btn.dataset.reviewSession);
+          if (s) this.openExamSession(btn.dataset.examId, s, { readOnly: this.sync.isViewingStudent() });
+        });
+      });
+    }
+
+    // Admin entry: inspect a specific student's submitted mock exam paper with strokes!
+    async openAdminInspectSession(studentId, examId, clientSessionId) {
+      this.sync.viewingStudentId = studentId;
+      this.returnToAdminOnExit = true;
+      await this.sync.loadCatalog();
+      const fullSession = await this.sync.loadMockExamSessionDetail(clientSessionId, studentId);
+      if (!fullSession) {
+        this.showToast("無法載入該筆模擬考作答紀錄");
+        return;
+      }
+      this.openExamSession(examId, fullSession, { readOnly: true });
+    }
+
+    startNewExam(examId) {
+      const exam = this.sync.catalog.byMockExamId.get(examId);
+      if (!exam || !this.sync.user) return;
+      const prevCount = this.sessions.filter((s) => s.exam_id === examId).length;
+      const cid = `exam_${examId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const session = {
+        client_session_id: cid,
+        user_id: this.sync.user.id,
+        exam_id: examId,
+        attempt_no: prevCount + 1,
+        status: "in_progress",
+        started_at: new Date().toISOString(),
+        submitted_at: null,
+        duration_seconds: 0,
+        overtime_seconds: 0,
+        objective_score: 0,
+        subjective_score: 0,
+        total_score: 0,
+        max_score: exam.total_points || 100,
+        item_results: {},
+        strokes_by_question: {}
+      };
+      this.sessions.unshift(session);
+      this.sync.saveMockExamSession(session, { immediate: true });
+      this.openExamSession(examId, session, { readOnly: false });
+    }
+
+    // ------------------------------------------------------------------------
+    // View: Exam Paper & Review Room (#viewExamPaper)
+    // ------------------------------------------------------------------------
+    openExamSession(examId, session, { readOnly = false } = {}) {
+      const exam = this.sync.catalog.byMockExamId.get(examId);
+      if (!exam) {
+        this.showToast("找不到此模擬考卷資料");
+        return;
+      }
+
+      this.cleanupPaper();
+      this.currentExam = exam;
+      this.currentSession = {
+        ...session,
+        item_results: { ...(session.item_results || {}) },
+        strokes_by_question: { ...(session.strokes_by_question || {}) }
+      };
+      this.readOnlyMode = Boolean(readOnly || this.sync.isViewingStudent());
+      this.flatItems = flattenExamItems(exam, this.sync.catalog.byQuestionId);
+      this.overtimeNotified = false;
+      this.allSolutionsExpanded = false;
+
+      this.updateTeacherBanners();
+      this.renderExamPaper();
+      this.showView("examPaper");
+
+      if (this.currentSession.status === "in_progress" && !this.readOnlyMode) {
+        this.startCountdownTimer();
+      } else {
+        this.updateTimerDisplay();
+      }
+    }
+
+    cleanupPaper() {
+      if (this.timerHandle) {
+        clearInterval(this.timerHandle);
+        this.timerHandle = null;
+      }
+      this.inkControllers.forEach((ctrl) => ctrl.destroy?.());
+      this.inkControllers.clear();
+      this.activeInk = null;
+      this.zoomPan?.resetZoom({ silent: true, animate: false });
+    }
+
+    exitExamPaper() {
+      if (this.currentSession?.status === "in_progress" && !this.readOnlyMode) {
+        if (!confirm("測驗尚在進行中，要暫存目前進度並返回模擬考列表嗎？（下次可繼續作答）")) {
+          return;
+        }
+        this.sync.saveMockExamSession(this.currentSession, { immediate: true });
+      }
+      this.cleanupPaper();
+      if (this.returnToAdminOnExit) {
+        this.returnToAdminOnExit = false;
+        this.onReturnHome("admin", null);
+        return;
+      }
+      this.openLobby({ originView: this.lobbyOriginView, subjectId: this.lobbySubjectId });
+    }
+
+    startCountdownTimer() {
+      if (this.timerHandle) clearInterval(this.timerHandle);
+      this.updateTimerDisplay();
+      this.timerHandle = setInterval(() => {
+        if (!this.currentSession || this.currentSession.status !== "in_progress") {
+          clearInterval(this.timerHandle);
+          this.timerHandle = null;
+          return;
+        }
+        if (document.visibilityState === "hidden") return;
+        this.currentSession.duration_seconds = (Number(this.currentSession.duration_seconds) || 0) + 1;
+        const limitSec = (this.currentExam?.time_limit_minutes || 40) * 60;
+        if (this.currentSession.duration_seconds > limitSec) {
+          this.currentSession.overtime_seconds = this.currentSession.duration_seconds - limitSec;
+          if (!this.overtimeNotified) {
+            this.overtimeNotified = true;
+            this.showOvertimeBanner(true);
+            this.showToast("測驗時間已到！可立即點擊右上角「交卷核對」，或繼續完成並記錄超時時間");
+          }
+        }
+        this.updateTimerDisplay();
+        if (this.currentSession.duration_seconds % 15 === 0) {
+          this.sync.saveMockExamSession(this.currentSession, { immediate: false });
+        }
+      }, 1000);
+    }
+
+    showOvertimeBanner(visible) {
+      const el = document.getElementById("examOvertimeBanner");
+      if (el) el.classList.toggle("hidden", !visible);
+    }
+
+    updateTimerDisplay() {
+      const pill = document.getElementById("examClockPill");
+      const txt = document.getElementById("examClockText");
+      if (!pill || !txt || !this.currentExam || !this.currentSession) return;
+      const limitSec = (this.currentExam.time_limit_minutes || 40) * 60;
+      const elapsed = Number(this.currentSession.duration_seconds) || 0;
+
+      if (this.currentSession.status === "submitted") {
+        pill.classList.remove("warn", "overtime");
+        txt.textContent = `耗時 ${F.formatClock(elapsed)}`;
+        this.showOvertimeBanner(false);
+        return;
+      }
+
+      if (elapsed <= limitSec) {
+        const rem = limitSec - elapsed;
+        txt.textContent = F.formatClock(rem);
+        pill.classList.toggle("warn", rem <= 300);
+        pill.classList.remove("overtime");
+        this.showOvertimeBanner(false);
+      } else {
+        const over = elapsed - limitSec;
+        txt.textContent = `超時 +${F.formatClock(over)}`;
+        pill.classList.remove("warn");
+        pill.classList.add("overtime");
+        this.showOvertimeBanner(true);
+      }
+    }
+
+    renderExamPaper() {
+      const exam = this.currentExam;
+      const sess = this.currentSession;
+      const isSubmitted = sess.status === "submitted";
+
+      document.getElementById("examPaperTitle").textContent = exam.title;
+      document.getElementById("examPaperSub").textContent = isSubmitted
+        ? `第 ${sess.attempt_no || 1} 次作答・已完成檢討`
+        : `第 ${sess.attempt_no || 1} 次作答・測驗進行中（交卷後解鎖詳解）`;
+
+      const submitBtn = document.getElementById("examSubmitBtn");
+      if (submitBtn) {
+        submitBtn.classList.toggle("hidden", isSubmitted || this.readOnlyMode);
+      }
+
+      const pencilBar = document.getElementById("examPencilBarWrap");
+      if (pencilBar) {
+        pencilBar.classList.toggle("hidden", this.readOnlyMode);
+      }
+
+      this.syncToolbarUI();
+      this.renderExamDots();
+
+      const host = document.getElementById("examDocHost");
+      const stack = document.getElementById("examDocStack");
+      if (!host || !stack) return;
+
+      let html = "";
+      if (isSubmitted) {
+        html += `<div id="examScoreSummaryMount">${this.buildScoreSummaryHtml()}</div>`;
+      } else {
+        html += `
+          <div class="exam-intro-strip">
+            <div><strong>測驗規則：</strong>本卷共 ${this.flatItems.length} 題，限時 ${exam.time_limit_minutes} 分鐘，滿分 ${exam.total_points} 分。</div>
+            <div style="font-size:12.5px; color:var(--fg-muted); margin-top:3px;">作答期間已鎖定「基礎觀念」「解題思路」與「詳解」；手寫演算與選項皆自動暫存（離線亦可正常作答與交卷）。</div>
+          </div>`;
+      }
+
+      let lastSecIdx = -1;
+      for (const entry of this.flatItems) {
+        if (entry.sectionIndex !== lastSecIdx) {
+          lastSecIdx = entry.sectionIndex;
+          html += `
+            <div class="exam-section-banner">
+              <div class="exam-section-title">${F.escapeHtml(entry.sectionTitle)}</div>
+              ${entry.sectionSubtitle ? `<div class="exam-section-sub">${F.escapeHtml(entry.sectionSubtitle)}</div>` : ""}
+            </div>`;
+        }
+        html += this.buildExamCardHtml(entry, isSubmitted);
+      }
+
+      if (!isSubmitted && !this.readOnlyMode) {
+        html += `
+          <div class="exam-bottom-submit">
+            <button type="button" class="btn primary" id="examBottomSubmitBtn">確認完成並交卷核對</button>
+          </div>`;
+      }
+
+      stack.innerHTML = html;
+
+      // Bind summary actions
+      this.bindScoreSummaryEvents();
+      document.getElementById("examBottomSubmitBtn")?.addEventListener("click", () => this.confirmAndSubmit());
+
+      // Mount InkControllers & card interaction handlers
+      const cardEls = [...stack.querySelectorAll(".exam-q-slide")];
+      cardEls.forEach((slideEl, idx) => {
+        const entry = this.flatItems[idx];
+        if (entry) this.bindExamCard(slideEl, entry, isSubmitted);
+      });
+
+      // Initialize full-bleed zero-jitter CardZoomPanController on Exam Doc Host
+      if (!this.zoomPan && window.CardZoomPanController) {
+        this.zoomPan = new window.CardZoomPanController({
+          workspaceEl: document.getElementById("viewExamPaper"),
+          hostEl: host,
+          contentEl: stack,
+          resetPillEl: document.getElementById("examZoomResetPill"),
+          resetTextEl: document.getElementById("examZoomResetText"),
+          isFingerDrawOn: () => this.tool.fingerDraw,
+          isLassoDragging: () => {
+            for (const ctrl of this.inkControllers.values()) {
+              if (ctrl.isLassoInteractionActive?.()) return true;
+            }
+            return false;
+          },
+          onZoomSettled: () => {
+            this.inkControllers.forEach((ctrl) => ctrl.syncCanvasSize?.());
+          }
+        });
+      }
+      this.zoomPan?.resetZoom({ silent: true, animate: false });
+    }
+
+    buildScoreSummaryHtml() {
+      const sess = this.currentSession;
+      const exam = this.currentExam;
+      let objMax = 0;
+      let subjMax = 0;
+      let freeTotal = 0;
+      let freeGraded = 0;
+      let mistakeCount = 0;
+
+      for (const entry of this.flatItems) {
+        const q = entry.question;
+        const r = sess.item_results[q.id] || {};
+        if (q.question_type === "free_response") {
+          subjMax += entry.points;
+          freeTotal += 1;
+          if (r.self_graded) freeGraded += 1;
+          if (r.self_graded && (Number(r.score) || 0) < entry.points) mistakeCount += 1;
+        } else {
+          objMax += entry.points;
+          if ((Number(r.score) || 0) < entry.points) mistakeCount += 1;
+        }
+      }
+
+      const pendingFreeNotice = freeGraded < freeTotal
+        ? `<span class="badge warn">尚有 ${freeTotal - freeGraded} 題非選待對照詳解自填得分</span>`
+        : `<span class="badge ok">全部非選題已完成自評</span>`;
+
+      return `
+        <section class="exam-score-card" id="examScoreCard">
+          <div class="exam-score-top">
+            <div>
+              <div class="exam-score-label">模擬考總得分</div>
+              <div class="exam-score-big">
+                <span id="examTotalScoreVal">${formatScoreNum(sess.total_score)}</span>
+                <span class="exam-score-max">/ ${formatScoreNum(sess.max_score || exam.total_points)}</span>
+              </div>
+            </div>
+            <div class="exam-score-breakdown">
+              <div class="exam-bd-item">
+                <span>選擇題自動計分</span>
+                <strong>${formatScoreNum(sess.objective_score)} / ${formatScoreNum(objMax)}</strong>
+              </div>
+              <div class="exam-bd-item">
+                <span>非選題自評得分</span>
+                <strong>${formatScoreNum(sess.subjective_score)} / ${formatScoreNum(subjMax)}</strong>
+              </div>
+              <div class="exam-bd-item">
+                <span>作答耗時</span>
+                <strong>${F.formatSeconds(sess.duration_seconds)}${sess.overtime_seconds > 0 ? `（超時 +${F.formatSeconds(sess.overtime_seconds)}）` : ""}</strong>
+              </div>
+            </div>
+          </div>
+          <div class="exam-score-meta">
+            ${pendingFreeNotice}
+            <span class="badge info">自動收錄錯題：${mistakeCount} 題</span>
+          </div>
+          <div class="exam-score-actions">
+            <button type="button" class="btn sm" id="examToggleAllSolBtn">${this.allSolutionsExpanded ? "全部收合詳解" : "全部展開詳解"}</button>
+            ${!this.readOnlyMode ? `<button type="button" class="btn sm primary" id="examGoMistakeBtn">前往錯題本複習</button>` : ""}
+            <button type="button" class="btn sm" id="examBackLobbyBtn">返回模擬考列表</button>
+          </div>
+        </section>`;
+    }
+
+    bindScoreSummaryEvents() {
+      document.getElementById("examToggleAllSolBtn")?.addEventListener("click", () => {
+        this.allSolutionsExpanded = !this.allSolutionsExpanded;
+        document.querySelectorAll("#examDocStack [data-exam-sol-panel]").forEach((p) => {
+          p.classList.toggle("hidden", !this.allSolutionsExpanded);
+        });
+        document.querySelectorAll("#examDocStack [data-exam-toggle-sol]").forEach((b) => {
+          b.textContent = this.allSolutionsExpanded ? "收合詳解" : "展開詳解";
+        });
+        const btn = document.getElementById("examToggleAllSolBtn");
+        if (btn) btn.textContent = this.allSolutionsExpanded ? "全部收合詳解" : "全部展開詳解";
+      });
+
+      document.getElementById("examGoMistakeBtn")?.addEventListener("click", () => {
+        this.cleanupPaper();
+        this.openMistakeBook(this.currentExam?.subject_id || null);
+      });
+
+      document.getElementById("examBackLobbyBtn")?.addEventListener("click", () => {
+        this.exitExamPaper();
+      });
+    }
+
+    refreshScoreSummaryOnly() {
+      const mount = document.getElementById("examScoreSummaryMount");
+      if (!mount) return;
+      mount.innerHTML = this.buildScoreSummaryHtml();
+      this.bindScoreSummaryEvents();
+      this.renderExamDots();
+    }
+
+    buildExamCardHtml(entry, isSubmitted) {
+      const { number, points, question: q } = entry;
+      const res = this.currentSession.item_results[q.id] || {};
+      const selected = Array.isArray(res.selected) ? res.selected : [];
+      const keys = Array.isArray(q.answer_keys) ? q.answer_keys : [];
+      const isFree = q.question_type === "free_response";
+      const att = this.getAttempt(q);
+      const starred = this.isInMistakeBook(att);
+
+      // Score pill after submit
+      let scorePillHtml = `<span class="badge">${points} 分</span>`;
+      if (isSubmitted) {
+        if (isFree) {
+          if (res.self_graded) {
+            const earned = Number(res.score) || 0;
+            const cls = earned >= points ? "ok" : earned > 0 ? "warn" : "err";
+            scorePillHtml = `<span class="badge ${cls}" data-exam-score-pill>得分 ${formatScoreNum(earned)} / ${points}</span>`;
+          } else {
+            scorePillHtml = `<span class="badge warn" data-exam-score-pill>待自評 / ${points} 分</span>`;
+          }
+        } else {
+          const earned = Number(res.score) || 0;
+          const cls = earned >= points ? "ok" : earned > 0 ? "warn" : "err";
+          scorePillHtml = `<span class="badge ${cls}" data-exam-score-pill>得分 ${formatScoreNum(earned)} / ${points}</span>`;
+        }
+      }
+
+      // Options
+      const optsList = q.options || [];
+      const maxOptLen = optsList.reduce((m, o) => Math.max(m, F.stripHtml(o).length), 0);
+      const optLayoutCls = maxOptLen <= 16 ? "q-options compact" : "q-options stacked";
+      const optionsHtml = optsList.length > 0
+        ? `<div class="${optLayoutCls}">${optsList.map((opt, i) => {
+            const letter = (opt.match(/\(([A-E])\)/) || [])[1] || String.fromCharCode(65 + i);
+            const isSel = selected.includes(letter);
+            const isKey = keys.includes(letter);
+            let cls = "opt-btn";
+            if (!isSubmitted) {
+              if (isSel) cls += " selected";
+            } else {
+              if (isSel && isKey) cls += " selected correct";
+              else if (isSel && !isKey) cls += " selected wrong";
+              else if (!isSel && isKey) cls += " missed-correct";
+            }
+            return `<button type="button" class="${cls}" data-letter="${letter}" ${isSubmitted || this.readOnlyMode ? "disabled" : ""}>${F.formatRichText(opt)}</button>`;
+          }).join("")}</div>`
+        : "";
+
+      // Hide strategy hints (提示：...) during exam; keep constants (已知：/參考數值：)
+      const showGiven = Boolean(q.given_text) && (isSubmitted || !isStrategyHintGiven(q.given_text));
+      const svgClean = F.sanitizeSvg(q.svg_markup);
+      const savedPadHeight = (this.currentSession.strokes_by_question[q.id]?.pad_height) || (isFree ? 320 : 220);
+
+      // Post-submit assists (strictly hidden during exam!)
+      const sol = q.solution || {};
+      const conceptsHtml = (sol.prerequisite_concepts || []).length > 0
+        ? `<ul>${sol.prerequisite_concepts.map((c) => `<li>${F.formatRichText(c)}</li>`).join("")}</ul>`
+        : `<div style="color:var(--fg-muted);">本題無額外前置觀念補充。</div>`;
+      const strategyHtml = (sol.thinking_strategy || []).length > 0
+        ? `<ol>${sol.thinking_strategy.map((s) => `<li>${F.formatRichText(s)}</li>`).join("")}</ol>`
+        : `<div style="color:var(--fg-muted);">先整理題幹已知條件與所求目標再列式。</div>`;
+
+      const assistHtml = isSubmitted
+        ? `<div class="assist-section">
+             <div class="assist-pill-bar">
+               <button type="button" class="assist-pill-btn" data-assist-toggle="concept" aria-expanded="false">
+                 <svg class="assist-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m9 18 6-6-6-6"></path></svg>
+                 <span>基礎觀念</span>
+                 <span class="assist-pill-state">點擊展開</span>
+               </button>
+               <button type="button" class="assist-pill-btn" data-assist-toggle="hint" aria-expanded="false">
+                 <svg class="assist-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m9 18 6-6-6-6"></path></svg>
+                 <span>解題思路</span>
+                 <span class="assist-pill-state">點擊展開</span>
+               </button>
+             </div>
+             <div class="assist-panels">
+               <div class="assist-card hidden" data-assist-panel="concept">
+                 <div class="assist-card-head"><span>基礎觀念</span><button type="button" class="assist-card-close" data-assist-close="concept">收合</button></div>
+                 <div class="assist-body">${conceptsHtml}</div>
+               </div>
+               <div class="assist-card hidden" data-assist-panel="hint">
+                 <div class="assist-card-head"><span>解題思路</span><button type="button" class="assist-card-close" data-assist-close="hint">收合</button></div>
+                 <div class="assist-body">${strategyHtml}</div>
+               </div>
+             </div>
+           </div>`
+        : "";
+
+      // Post-submit Free-Response Rubric Self-Scoring Bar
+      const halfPts = roundScore(points / 2);
+      const freeScoreBarHtml = (isSubmitted && isFree && !this.readOnlyMode)
+        ? `<div class="exam-rubric-bar" data-rubric-bar>
+             <div class="exam-rubric-label">對照下方詳解自填非選得分（滿分 ${points} 分）：</div>
+             <div class="exam-rubric-controls">
+               <button type="button" class="btn sm ${res.self_graded && Number(res.score) === points ? "ok" : ""}" data-set-score="${points}">滿分 ${points} 分</button>
+               <button type="button" class="btn sm ${res.self_graded && Number(res.score) === halfPts ? "primary" : ""}" data-set-score="${halfPts}">部分 ${formatScoreNum(halfPts)} 分</button>
+               <button type="button" class="btn sm ${res.self_graded && Number(res.score) === 0 ? "danger" : ""}" data-set-score="0">0 分（收進錯題本）</button>
+               <label class="exam-rubric-input-wrap">
+                 <span>自訂：</span>
+                 <input type="number" class="input exam-rubric-input" data-custom-score min="0" max="${points}" step="0.5" value="${res.self_graded ? formatScoreNum(res.score) : ""}" placeholder="0~${points}">
+                 <span>分</span>
+               </label>
+             </div>
+           </div>`
+        : "";
+
+      const solPanelHtml = isSubmitted
+        ? `<div class="q-footer" style="justify-content:space-between;">
+             <div style="font-size:12.5px; color:var(--fg-muted);">
+               ${!isFree
+                 ? `你的作答：<strong>${selected.length ? selected.map((x) => `(${x})`).join("") : "未作答"}</strong>・正確答案：<strong>${keys.map((x) => `(${x})`).join("")}</strong>`
+                 : `請展開詳解並依各小題配分自填得分`}
+             </div>
+             <button type="button" class="btn primary sm" data-exam-toggle-sol>${this.allSolutionsExpanded ? "收合詳解" : "展開詳解"}</button>
+           </div>
+           ${freeScoreBarHtml}
+           <div class="sol-panel ${this.allSolutionsExpanded ? "" : "hidden"}" data-exam-sol-panel>
+             ${this.buildExamSolutionHtml(q)}
+           </div>`
+        : "";
+
+      return `
+        <div class="exam-q-slide" data-qid="${F.escapeHtml(q.id)}" data-qnum="${number}">
+          <article class="q-card">
+            <div class="q-card-header">
+              <div class="q-meta-left">
+                <span class="badge dark">第 ${number} 題</span>
+                <span class="badge">${F.getTypeLabel(q.question_type)}</span>
+                ${scorePillHtml}
+              </div>
+              <div class="q-meta-right">
+                ${isSubmitted && !this.readOnlyMode ? `
+                  <button type="button" class="star-btn ${starred ? "active" : ""}" data-exam-star>
+                    ${starred ? STAR_FILLED : STAR_OUTLINE}
+                    <span>${starred ? "已在錯題本" : "加入錯題本"}</span>
+                  </button>` : ""}
+              </div>
+            </div>
+
+            ${assistHtml}
+
+            <div class="q-stage-viewport">
+              <div class="q-stage-sizer">
+                <div class="q-stage">
+                  <canvas class="q-canvas"></canvas>
+                  <div class="q-body">
+                    <div class="q-stem-grid">
+                      <div class="q-stem-text">
+                        <div>${F.formatRichText(q.stem_html)}</div>
+                        ${showGiven ? `<div class="q-given">${F.formatRichText(q.given_text)}</div>` : ""}
+                      </div>
+                      ${svgClean ? `<div class="q-svg-box">${svgClean}</div>` : ""}
+                    </div>
+                    ${optionsHtml}
+                  </div>
+                  <div class="q-pad" style="height:${savedPadHeight}px;">
+                    <span class="q-pad-label">${isFree ? "非選計算作答區（支援 Apple Pencil 書寫）" : "手寫計算草稿區（支援 Apple Pencil 書寫）"}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            ${solPanelHtml}
+          </article>
+        </div>`;
+    }
+
+    buildExamSolutionHtml(q) {
+      const sol = q.solution || {};
+      const finalAns = sol.final_answer || q.answer_text || "";
+      const storyHtml = sol.phenomenon_story
+        ? `<div class="sol-block sol-story-block">
+             <div class="sol-block-title">① 題目發生了什麼事？（物理／微觀現象）</div>
+             <div class="sol-story-body">${F.formatRichText(sol.phenomenon_story)}</div>
+           </div>`
+        : "";
+      const formulasHtml = (sol.core_formulas || []).length > 0
+        ? `<div class="sol-block sol-formulas-block">
+             <div class="sol-block-title">② 需要用到的核心公式與代數定義</div>
+             <div class="sol-formula-list">
+               ${sol.core_formulas.map((f) => `
+                 <div class="sol-formula-card">
+                   ${f.title ? `<div class="sol-formula-name">${F.formatRichText(f.title)}</div>` : ""}
+                   ${f.latex ? F.renderKatex(f.latex, true) : ""}
+                   ${(f.variables || []).length > 0
+                     ? `<ul class="sol-var-list">${f.variables.map((v) => `<li>${F.formatRichText(v)}</li>`).join("")}</ul>`
+                     : ""}
+                 </div>`).join("")}
+             </div>
+           </div>`
+        : "";
+      const stepsHtml = (sol.steps || []).length > 0
+        ? `<div class="sol-block">
+             <div class="sol-block-title">③ 逐步代入計算與推導</div>
+             ${sol.steps.map((st, idx) => `
+               <div class="sol-step">
+                 <div class="sol-step-head">${F.formatRichText(st.title || `步驟 ${idx + 1}`)}</div>
+                 <div class="sol-step-body">${F.formatRichText(st.body)}</div>
+               </div>`).join("")}
+           </div>`
+        : "";
+      const trapsHtml = (sol.common_traps || []).length > 0
+        ? `<div class="sol-block">
+             <div class="sol-block-title">常見分岔點檢查</div>
+             <ul class="sol-list">${sol.common_traps.map((t) => `<li>${F.formatRichText(t)}</li>`).join("")}</ul>
+           </div>`
+        : "";
+      const takeawayHtml = sol.takeaway
+        ? `<div class="sol-block" style="border-left:3px solid var(--primary);">
+             <div class="sol-block-title">帶走一句話</div>
+             <div class="sol-takeaway">${F.formatRichText(sol.takeaway)}</div>
+           </div>`
+        : "";
+
+      return `
+        <div class="sol-answer-banner">
+          <div style="min-width:0; flex:1;">
+            <div class="sol-answer-label">參考答案</div>
+            <div class="sol-answer-val">${F.formatRichText(finalAns)}</div>
+          </div>
+        </div>
+        ${storyHtml}
+        ${formulasHtml}
+        ${stepsHtml}
+        ${trapsHtml}
+        ${takeawayHtml}`;
+    }
+
+    bindExamCard(slideEl, entry, isSubmitted) {
+      const { question: q, points } = entry;
+      const stageEl = slideEl.querySelector(".q-stage");
+      const sizerEl = slideEl.querySelector(".q-stage-sizer");
+      const canvasEl = slideEl.querySelector(".q-canvas");
+      const padEl = slideEl.querySelector(".q-pad");
+
+      const ink = new window.QuestionInkController({
+        key: `exam::${this.currentSession.client_session_id}::${q.id}`,
+        stageEl,
+        sizerEl,
+        canvasEl,
+        padEl,
+        getToolState: () => this.tool,
+        getScale: () => (this.zoomPan ? this.zoomPan.getScale() : 1),
+        isReadOnly: () => this.readOnlyMode,
+        onActivate: (ctrl) => {
+          this.activeInk = ctrl;
+          this.syncToolbarUI();
+        },
+        onChange: (ctrl) => {
+          const exported = ctrl.exportState();
+          this.currentSession.strokes_by_question[q.id] = {
+            strokes: exported.strokes,
+            pad_height: exported.pad_height
+          };
+          this.sync.saveMockExamSession(this.currentSession, { immediate: false });
+          this.renderExamDots();
+        }
+      });
+      this.inkControllers.set(q.id, ink);
+      if (!this.activeInk) this.activeInk = ink;
+
+      // Hydrate saved exam strokes
+      const savedInk = this.currentSession.strokes_by_question[q.id];
+      const defaultPadH = q.question_type === "free_response" ? 320 : 220;
+      ink.loadState({
+        strokes: savedInk?.strokes || [],
+        pad_height: savedInk?.pad_height || defaultPadH
+      });
+      ink.setFingerDrawMode(this.tool.fingerDraw);
+
+      // Option buttons (interactive during in_progress)
+      if (!isSubmitted && !this.readOnlyMode) {
+        slideEl.querySelectorAll(".opt-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const letter = btn.dataset.letter;
+            const prev = this.currentSession.item_results[q.id] || { selected: [] };
+            let nextSel = Array.isArray(prev.selected) ? [...prev.selected] : [];
+            if (q.question_type === "single_choice") {
+              nextSel = nextSel[0] === letter ? [] : [letter];
+            } else {
+              if (nextSel.includes(letter)) nextSel = nextSel.filter((x) => x !== letter);
+              else nextSel.push(letter);
+              nextSel.sort();
+            }
+            this.currentSession.item_results[q.id] = { ...prev, selected: nextSel };
+            slideEl.querySelectorAll(".opt-btn").forEach((b) => {
+              b.classList.toggle("selected", nextSel.includes(b.dataset.letter));
+            });
+            this.sync.saveMockExamSession(this.currentSession, { immediate: false });
+            this.renderExamDots();
+          });
+        });
+      }
+
+      // Post-submit interactions
+      if (isSubmitted) {
+        // Assist accordions
+        const setAssist = (kind, open) => {
+          const tBtn = slideEl.querySelector(`[data-assist-toggle="${kind}"]`);
+          const panel = slideEl.querySelector(`[data-assist-panel="${kind}"]`);
+          if (!tBtn || !panel) return;
+          tBtn.setAttribute("aria-expanded", open ? "true" : "false");
+          tBtn.classList.toggle("open", open);
+          const lbl = tBtn.querySelector(".assist-pill-state");
+          if (lbl) lbl.textContent = open ? "收合" : "點擊展開";
+          panel.classList.toggle("hidden", !open);
+        };
+        slideEl.querySelectorAll("[data-assist-toggle]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const kind = btn.dataset.assistToggle;
+            const isOpen = btn.getAttribute("aria-expanded") === "true";
+            setAssist(kind, !isOpen);
+          });
+        });
+        slideEl.querySelectorAll("[data-assist-close]").forEach((btn) => {
+          btn.addEventListener("click", () => setAssist(btn.dataset.assistClose, false));
+        });
+
+        // Solution toggle
+        const solBtn = slideEl.querySelector("[data-exam-toggle-sol]");
+        const solPanel = slideEl.querySelector("[data-exam-sol-panel]");
+        if (solBtn && solPanel) {
+          solBtn.addEventListener("click", () => {
+            const opening = solPanel.classList.contains("hidden");
+            solPanel.classList.toggle("hidden", !opening);
+            solBtn.textContent = opening ? "收合詳解" : "展開詳解";
+          });
+        }
+
+        // Mistake book star toggle
+        const starBtn = slideEl.querySelector("[data-exam-star]");
+        if (starBtn) {
+          starBtn.addEventListener("click", () => {
+            this.toggleQuestionBookmark(q, () => {
+              const nowStarred = this.isInMistakeBook(this.getAttempt(q));
+              starBtn.classList.toggle("active", nowStarred);
+              starBtn.innerHTML = `${nowStarred ? STAR_FILLED : STAR_OUTLINE}<span>${nowStarred ? "已在錯題本" : "加入錯題本"}</span>`;
+            });
+          });
+        }
+
+        // Free-response rubric self-scoring buttons + custom input
+        const applyFreeScore = (rawVal) => {
+          const clamped = Math.max(0, Math.min(points, roundScore(rawVal)));
+          const prev = this.currentSession.item_results[q.id] || {};
+          this.currentSession.item_results[q.id] = {
+            ...prev,
+            score: clamped,
+            max_points: points,
+            self_graded: true,
+            is_correct: clamped >= points
+          };
+          this.recalculateTotals();
+          this.sync.saveMockExamSession(this.currentSession, { immediate: true });
+
+          // Auto-add to Mistake Book if not full credit
+          if (clamped < points) {
+            this.autoCollectMistake(q);
+            if (starBtn) {
+              starBtn.classList.add("active");
+              starBtn.innerHTML = `${STAR_FILLED}<span>已在錯題本</span>`;
+            }
+          }
+
+          // Update card badge & buttons immediately
+          const pill = slideEl.querySelector("[data-exam-score-pill]");
+          if (pill) {
+            const cls = clamped >= points ? "ok" : clamped > 0 ? "warn" : "err";
+            pill.className = `badge ${cls}`;
+            pill.textContent = `得分 ${formatScoreNum(clamped)} / ${points}`;
+          }
+          slideEl.querySelectorAll("[data-set-score]").forEach((b) => {
+            const target = Number(b.dataset.setScore);
+            b.classList.remove("ok", "primary", "danger");
+            if (clamped === target) {
+              b.classList.add(target === points ? "ok" : target === 0 ? "danger" : "primary");
+            }
+          });
+          const inp = slideEl.querySelector("[data-custom-score]");
+          if (inp && Number(inp.value) !== clamped) inp.value = formatScoreNum(clamped);
+
+          this.refreshScoreSummaryOnly();
+        };
+
+        slideEl.querySelectorAll("[data-set-score]").forEach((btn) => {
+          btn.addEventListener("click", () => applyFreeScore(Number(btn.dataset.setScore)));
+        });
+        const customInput = slideEl.querySelector("[data-custom-score]");
+        if (customInput) {
+          customInput.addEventListener("change", () => {
+            if (customInput.value === "") return;
+            applyFreeScore(Number(customInput.value));
+          });
+        }
+      }
+    }
+
+    recalculateTotals() {
+      let obj = 0;
+      let subj = 0;
+      for (const entry of this.flatItems) {
+        const q = entry.question;
+        const r = this.currentSession.item_results[q.id];
+        if (!r) continue;
+        if (q.question_type === "free_response") {
+          if (r.self_graded) subj += Number(r.score) || 0;
+        } else {
+          obj += Number(r.score) || 0;
+        }
+      }
+      this.currentSession.objective_score = roundScore(obj);
+      this.currentSession.subjective_score = roundScore(subj);
+      this.currentSession.total_score = roundScore(obj + subj);
+    }
+
+    autoCollectMistake(q) {
+      if (this.readOnlyMode || this.sync.isViewingStudent()) return;
+      const att = this.getAttempt(q);
+      att.bookmarked = true;
+      att.review_status = "needs_review";
+      att.is_revealed = true;
+      if (att.is_correct !== false) att.is_correct = false;
+      this.sync.scheduleSaveAttempt(q, att, { immediate: true });
+    }
+
+    confirmAndSubmit() {
+      if (!this.currentSession || this.currentSession.status === "submitted" || this.readOnlyMode) return;
+      const choiceItems = this.flatItems.filter((e) => e.question.question_type !== "free_response");
+      const unansweredChoices = choiceItems.filter((e) => {
+        const r = this.currentSession.item_results[e.question.id];
+        return !r || !Array.isArray(r.selected) || r.selected.length === 0;
+      });
+      const msg = unansweredChoices.length > 0
+        ? `尚有 ${unansweredChoices.length} 題選擇題未選答（第 ${unansweredChoices.map((e) => e.number).join("、")} 題），確定要立即交卷核對嗎？`
+        : "確定要交卷核對嗎？交卷後將立即計算選擇題成績並解鎖完整詳解。";
+      if (!confirm(msg)) return;
+      this.submitCurrentExam();
+    }
+
+    submitCurrentExam() {
+      if (!this.currentSession || this.currentSession.status === "submitted") return;
+      if (this.timerHandle) {
+        clearInterval(this.timerHandle);
+        this.timerHandle = null;
+      }
+
+      // Sync latest strokes from all active ink controllers
+      for (const [qid, ctrl] of this.inkControllers.entries()) {
+        if (ctrl && typeof ctrl.exportState === "function") {
+          const exp = ctrl.exportState();
+          if (exp.strokes.length > 0 || this.currentSession.strokes_by_question[qid]) {
+            this.currentSession.strokes_by_question[qid] = {
+              strokes: exp.strokes,
+              pad_height: exp.pad_height
+            };
+          }
+        }
+      }
+
+      // Auto-grade all objective questions (single + 108 partial-credit multi-choice)
+      let wrongCollected = 0;
+      for (const entry of this.flatItems) {
+        const q = entry.question;
+        const prev = this.currentSession.item_results[q.id] || {};
+        if (q.question_type === "free_response") {
+          this.currentSession.item_results[q.id] = {
+            ...prev,
+            score: prev.self_graded ? (Number(prev.score) || 0) : 0,
+            max_points: entry.points,
+            self_graded: Boolean(prev.self_graded),
+            is_correct: prev.self_graded ? (Number(prev.score) >= entry.points) : null
+          };
+        } else {
+          const graded = scoreObjectiveQuestion(q, prev.selected || [], entry.points);
+          this.currentSession.item_results[q.id] = graded;
+          if (graded.score < entry.points) {
+            this.autoCollectMistake(q);
+            wrongCollected += 1;
+          }
+        }
+      }
+
+      this.recalculateTotals();
+      this.currentSession.status = "submitted";
+      this.currentSession.submitted_at = new Date().toISOString();
+      this.sync.saveMockExamSession(this.currentSession, { immediate: true });
+
+      // Update local sessions list
+      const idx = this.sessions.findIndex((s) => s.client_session_id === this.currentSession.client_session_id);
+      if (idx >= 0) this.sessions[idx] = { ...this.currentSession };
+      else this.sessions.unshift({ ...this.currentSession });
+
+      this.updateTimerDisplay();
+      this.renderExamPaper();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      this.showToast(
+        wrongCollected > 0
+          ? `交卷完成！選擇題得 ${formatScoreNum(this.currentSession.objective_score)} 分，已自動收錄 ${wrongCollected} 題錯題至錯題本`
+          : `交卷完成！選擇題滿分 ${formatScoreNum(this.currentSession.objective_score)} 分，請繼續對照非選題詳解自評`
+      );
+    }
+
+    // ------------------------------------------------------------------------
+    // Progress Dots & Scroll-Spy
+    // ------------------------------------------------------------------------
+    renderExamDots() {
+      const wrap = document.getElementById("examPageDots");
+      if (!wrap || !this.currentSession) return;
+      const isSubmitted = this.currentSession.status === "submitted";
+      wrap.innerHTML = this.flatItems.map((entry, idx) => {
+        const q = entry.question;
+        const r = this.currentSession.item_results[q.id];
+        const hasInk = (this.currentSession.strokes_by_question[q.id]?.strokes?.length || 0) > 0;
+        let stateCls = "";
+        if (isSubmitted && r) {
+          if (q.question_type === "free_response") {
+            stateCls = !r.self_graded ? "dot-warn" : (r.score >= entry.points ? "dot-ok" : "dot-err");
+          } else {
+            stateCls = r.score >= entry.points ? "dot-ok" : (r.score > 0 ? "dot-warn" : "dot-err");
+          }
+        } else if ((r?.selected?.length || 0) > 0 || hasInk) {
+          stateCls = "dot-answered";
+        }
+        return `<button type="button" class="ws-dot ${stateCls} ${idx === this.activeDotIndex ? "active" : ""}" data-exam-dot="${idx}" title="第 ${entry.number} 題"></button>`;
+      }).join("");
+
+      wrap.querySelectorAll("[data-exam-dot]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.examDot);
+          const target = document.querySelectorAll("#examDocStack .exam-q-slide")[idx];
+          if (target) {
+            this.activeDotIndex = idx;
+            target.scrollIntoView({ behavior: "smooth", block: "start" });
+            this.renderExamDots();
+          }
+        });
+      });
+    }
+
+    scheduleScrollSpy() {
+      if (!document.getElementById("viewExamPaper")?.classList.contains("active")) return;
+      if (this.scrollSpyRaf) return;
+      this.scrollSpyRaf = requestAnimationFrame(() => {
+        this.scrollSpyRaf = 0;
+        const slides = [...document.querySelectorAll("#examDocStack .exam-q-slide")];
+        if (!slides.length) return;
+        const anchorY = 140;
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        slides.forEach((el, i) => {
+          const d = Math.abs(el.getBoundingClientRect().top - anchorY);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        });
+        if (bestIdx !== this.activeDotIndex) {
+          this.activeDotIndex = bestIdx;
+          document.querySelectorAll("#examPageDots .ws-dot").forEach((dot, i) => {
+            dot.classList.toggle("active", i === bestIdx);
+          });
+        }
+      });
+    }
+  }
+
+  window.MockExamController = MockExamController;
+  window.MockExamScorer = { scoreObjectiveQuestion, roundScore, formatScoreNum };
+})();

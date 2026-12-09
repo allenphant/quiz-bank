@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="./css/style.css?v=20261208.9">
+  <link rel="stylesheet" href="./css/style.css?v=20261208.10">
 </head>
 <body>
   <div class="pwa-status-shield" aria-hidden="true"></div>
@@ -361,6 +361,168 @@
   </section>
 
   <!-- ======================================================================
+       VIEW 5B: MOCK EXAM LOBBY
+       ====================================================================== -->
+  <section id="viewExams" class="view-screen">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-group">
+          <button type="button" class="btn sm" id="examsBackBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>
+            <span>返回</span>
+          </button>
+          <div style="min-width:0;">
+            <div class="brand-title" id="examsTitle">全真模擬考卷</div>
+            <div class="brand-sub" id="examsSub">限時實戰測驗・含未曝光新題・交卷自動計分</div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn primary sm hidden admin-entry-btn"><span>管理後台</span></button>
+          <button type="button" class="btn icon-only app-refresh-btn" title="重新整理並同步最新題庫" aria-label="重新整理">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"></path><path d="M21 3v5h-5"></path></svg>
+          </button>
+          <button type="button" class="btn icon-only theme-toggle-btn" title="切換亮／暗色模式" aria-label="切換主題"></button>
+          <div class="status-pill sync-pill"><span class="status-dot"></span><span class="sync-text">就緒</span></div>
+        </div>
+      </div>
+    </header>
+
+    <div class="teacher-banner hidden" id="examsTeacherBanner">
+      <div class="teacher-banner-inner">
+        <span id="examsTeacherBannerText">檢視學員模擬考紀錄</span>
+        <button type="button" class="btn sm" id="examsReturnAdminBtn">返回管理儀表板</button>
+      </div>
+    </div>
+
+    <main class="hub-wrap">
+      <div class="hub-header">
+        <div>
+          <h2>模擬考卷列表</h2>
+          <p>選擇考卷立即開始計時實戰測驗，或隨時複習過去已交卷的模擬考卷與詳解。</p>
+        </div>
+      </div>
+      <div class="card-grid" id="examsGrid"></div>
+    </main>
+  </section>
+
+  <!-- ======================================================================
+       VIEW 5C: FULL MOCK EXAM ROOM & POST-SUBMIT REVIEWER
+       ====================================================================== -->
+  <section id="viewExamPaper" class="view-screen">
+    <header class="topbar ws-topbar">
+      <div class="topbar-inner ws-topbar-inner">
+        <div class="brand-group ws-brand-group">
+          <button type="button" class="btn sm" id="examPaperBackBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>
+            <span>返回</span>
+          </button>
+          <div class="ws-title-stack">
+            <div class="brand-title" id="examPaperTitle">第 3 章・全真模擬卷 A</div>
+            <div class="brand-sub ws-concept-sub" id="examPaperSub">測驗進行中</div>
+          </div>
+        </div>
+
+        <div class="ws-dots-wrap" id="examPageDots" role="tablist" aria-label="考卷題號進度"></div>
+
+        <div class="topbar-actions ws-topbar-actions">
+          <div class="clock-pill" id="examClockPill" title="測驗剩餘時間">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            <span id="examClockText">40:00</span>
+          </div>
+          <button type="button" class="btn primary sm" id="examSubmitBtn">交卷核對</button>
+          <button type="button" class="btn icon-only theme-toggle-btn" title="切換亮／暗色模式" aria-label="切換主題"></button>
+          <div class="status-pill sync-pill"><span class="status-dot"></span><span class="sync-text">已同步</span></div>
+        </div>
+      </div>
+    </header>
+
+    <div class="teacher-banner hidden" id="examTeacherBanner">
+      <div class="teacher-banner-inner">
+        <span id="examTeacherBannerText">檢視學員模擬考作答</span>
+        <button type="button" class="btn sm" id="examReturnAdminBtn">返回管理儀表板</button>
+      </div>
+    </div>
+
+    <div class="exam-overtime-banner hidden" id="examOvertimeBanner" role="status" aria-live="polite">
+      <span>測驗時間已到！您可立即點擊右上角「交卷核對」，或繼續完成並自動標記超時時間。</span>
+    </div>
+
+    <div class="pencil-bar-wrap" id="examPencilBarWrap">
+      <div class="pencil-dock" id="examPencilDock" role="toolbar" aria-label="考卷手寫工具列">
+        <div class="dock-group">
+          <button type="button" class="dock-btn active" data-tool="pen" title="鋼筆">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path></svg>
+            <span class="dock-text">鋼筆</span>
+          </button>
+          <button type="button" class="dock-btn" data-tool="highlighter" title="螢光筆">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="m9 11-6 6v3h9l3-3"></path><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"></path></svg>
+            <span class="dock-text">螢光筆</span>
+          </button>
+          <button type="button" class="dock-btn" data-tool="eraser" title="橡皮擦">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"></path><path d="M22 21H7"></path></svg>
+            <span class="dock-text">橡皮擦</span>
+          </button>
+          <div class="eraser-mode-seg hidden" id="examEraserModeSeg" role="group" aria-label="橡皮擦模式">
+            <button type="button" class="seg-btn active" data-eraser-mode="stroke">筆劃擦</button>
+            <button type="button" class="seg-btn" data-eraser-mode="partial">局部擦</button>
+          </div>
+          <button type="button" class="dock-btn" data-tool="lasso" title="套索選取">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M7 22a5 5 0 0 1-2-4"></path><path d="M3.3 14A6.8 6.8 0 0 1 2 10c0-4.4 4.5-8 10-8s10 3.6 10 8-4.5 8-10 8a12 12 0 0 1-5-1"></path><circle cx="5" cy="16" r="2"></circle></svg>
+            <span class="dock-text">套索</span>
+          </button>
+          <button type="button" class="dock-btn hidden" id="examDockPaste" title="貼上">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect width="8" height="4" x="8" y="2" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path></svg>
+            <span class="dock-text">貼上</span>
+          </button>
+          <button type="button" class="dock-btn" id="examDockUndo" title="復原">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M9 14 4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"></path></svg>
+            <span class="dock-text">復原</span>
+          </button>
+          <button type="button" class="dock-btn" id="examDockExpand" title="加大空白">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>
+            <span class="dock-text">加大空白</span>
+          </button>
+          <button type="button" class="dock-btn danger" id="examDockClear" title="清除筆跡">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
+            <span class="dock-text">清除</span>
+          </button>
+        </div>
+        <div class="dock-sep"></div>
+        <div class="dock-group" aria-label="筆色">
+          <button type="button" class="color-dot active" data-color="#18181b" style="background:#18181b;" title="墨黑"></button>
+          <button type="button" class="color-dot" data-color="#2563eb" style="background:#2563eb;" title="藍筆"></button>
+          <button type="button" class="color-dot" data-color="#dc2626" style="background:#dc2626;" title="紅筆"></button>
+          <button type="button" class="color-dot" data-color="#0d9488" style="background:#0d9488;" title="綠筆"></button>
+        </div>
+        <div class="dock-sep"></div>
+        <div class="dock-group" aria-label="粗細／橡皮擦大小">
+          <button type="button" class="width-btn" data-width="1.6" title="細"><span style="width:5px;height:5px;"></span></button>
+          <button type="button" class="width-btn active" data-width="2.4" title="中"><span style="width:8px;height:8px;"></span></button>
+          <button type="button" class="width-btn" data-width="4.0" title="粗"><span style="width:12px;height:12px;"></span></button>
+        </div>
+        <div class="dock-sep"></div>
+        <div class="dock-group">
+          <button type="button" class="dock-btn" id="examDockFinger" title="切換手指畫記">
+            <span class="dock-text" id="examDockFingerText">僅筆繪</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="zoom-reset-pill hidden" id="examZoomResetPill" title="點擊還原 100% 大小">
+      <span id="examZoomResetText">150%</span>
+      <span class="zoom-reset-sep">・</span>
+      <span>還原</span>
+    </button>
+
+    <main class="workspace-main">
+      <div class="q-doc-zoom-host" id="examDocHost">
+        <div class="q-doc-stack" id="examDocStack"></div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ======================================================================
        VIEW 6: STYLE B (shadcn-admin) ADMIN DASHBOARD
        ====================================================================== -->
   <section id="viewAdmin" class="view-screen">
@@ -483,14 +645,15 @@
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./js/config.js?v=20261208.9"></script>
-  <script src="./js/offline_store.js?v=20261208.9"></script>
-  <script src="./js/formatter.js?v=20261208.9"></script>
-  <script src="./js/canvas.js?v=20261208.9"></script>
-  <script src="./js/zoom_pan.js?v=20261208.9"></script>
-  <script src="./js/timer.js?v=20261208.9"></script>
-  <script src="./js/supabase_sync.js?v=20261208.9"></script>
-  <script src="./js/admin.js?v=20261208.9"></script>
-  <script src="./js/app.js?v=20261208.9"></script>
+  <script src="./js/config.js?v=20261208.10"></script>
+  <script src="./js/offline_store.js?v=20261208.10"></script>
+  <script src="./js/formatter.js?v=20261208.10"></script>
+  <script src="./js/canvas.js?v=20261208.10"></script>
+  <script src="./js/zoom_pan.js?v=20261208.10"></script>
+  <script src="./js/timer.js?v=20261208.10"></script>
+  <script src="./js/supabase_sync.js?v=20261208.10"></script>
+  <script src="./js/mock_exam.js?v=20261208.10"></script>
+  <script src="./js/admin.js?v=20261208.10"></script>
+  <script src="./js/app.js?v=20261208.10"></script>
 </body>
 </html>
