@@ -1,10 +1,10 @@
 /**
- * GPU-Accelerated Vertical Document Zoom & Pan Engine
+ * Zero-Jitter GPU-Accelerated Vertical Document Zoom & Pan Engine
  * - Keeps Chapter Topbar and Sticky Pencil Bar fixed at 1.0x native scale
- * - Full-bleed edge-to-edge zoomed canvas (zero gray side margins, zero text/ink reflow)
- * - Smooth 2-finger pinch zoom (1.0x - 3.5x) anchored at gesture midpoint (X & Y)
- * - 1-finger pan freely in all directions when zoomed (> 1.0x); Apple Pencil stylus always writes directly
- * - Auto-syncs container height via ResizeObserver whenever any solution or handwriting pad expands
+ * - Pure-GPU translate3d(tx, ty, 0) scale(s) during pinch (ZERO layout reflow or window.scrollBy inside touchmove)
+ * - Atomic pixel-matched ty -> window.scrollY handoff on touchend so vertical position stays rock-steady with zero shake
+ * - Full-bleed edge-to-edge zoomed canvas (zero gray side margins)
+ * - Absolute-delta 1-finger pan when zoomed (> 1.0x); Apple Pencil stylus always writes directly
  */
 (function () {
   const MIN_SCALE = 1.0;
@@ -40,6 +40,7 @@
 
       this.scale = 1.0;
       this.tx = 0;
+      this.ty = 0; // GPU-only vertical offset used exclusively during active pinch gestures
       this.gesture = null;
       this.settleTimer = null;
 
@@ -50,6 +51,7 @@
     observeContentSize() {
       if (!this.contentEl || typeof ResizeObserver === "undefined") return;
       this.ro = new ResizeObserver(() => {
+        if (this.gesture?.type === "pinch") return;
         if (this.scale > 1.001) {
           this.syncHostHeight();
         }
@@ -64,7 +66,8 @@
     getState() {
       return {
         scale: this.scale,
-        tx: this.tx
+        tx: this.tx,
+        ty: this.ty
       };
     }
 
@@ -117,18 +120,47 @@
       }
     }
 
-    applyTransform({ animate = false, visualTx = null } = {}) {
+    applyTransform({ animate = false, visualTx = null, visualTy = null } = {}) {
       if (!this.contentEl) return;
       const drawTx = visualTx !== null ? visualTx : this.tx;
+      const drawTy = visualTy !== null ? visualTy : this.ty;
       this.contentEl.style.transition = animate ? "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)" : "none";
-      if (this.scale <= 1.001 && Math.abs(drawTx) < 0.5) {
+      if (this.scale <= 1.001 && Math.abs(drawTx) < 0.5 && Math.abs(drawTy) < 0.5) {
         this.contentEl.style.transform = "";
         this.contentEl.style.transformOrigin = "";
       } else {
         this.contentEl.style.transformOrigin = "0 0";
-        this.contentEl.style.transform = `translate3d(${drawTx.toFixed(1)}px, 0px, 0) scale(${this.scale.toFixed(4)})`;
+        this.contentEl.style.transform = `translate3d(${drawTx.toFixed(1)}px, ${drawTy.toFixed(1)}px, 0) scale(${this.scale.toFixed(4)})`;
       }
       this.updateOverlayUI();
+    }
+
+    // Atomically convert GPU vertical pinch offset (this.ty) into native window.scrollY with ZERO visual jump
+    commitVerticalOffset() {
+      if (!this.hostEl || !this.contentEl) return;
+      const pendingTy = this.ty;
+      this.ty = 0;
+
+      // 1. Update host height FIRST so document scroll range matches the new scaled height
+      this.syncHostHeight(this.scale);
+
+      // 2. Compute exact scroll target to preserve pixel-for-pixel vertical anchor
+      const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const targetScrollY = clamp(window.scrollY - pendingTy, 0, maxScrollY);
+      const residualTy = targetScrollY - (window.scrollY - pendingTy);
+
+      // 3. Apply transform (ty = 0) and scrollTo in the exact same frame
+      if (Math.abs(residualTy) > 1.5) {
+        // Near top/bottom scroll boundary: softly animate remaining rubber-band into place
+        this.applyTransform({ animate: false, visualTy: -residualTy });
+        window.scrollTo(0, targetScrollY);
+        requestAnimationFrame(() => this.applyTransform({ animate: true, visualTy: 0 }));
+      } else {
+        this.applyTransform({ animate: false, visualTy: 0 });
+        if (Math.abs(pendingTy) > 0.5) {
+          window.scrollTo(0, targetScrollY);
+        }
+      }
     }
 
     scheduleSettle() {
@@ -136,7 +168,7 @@
       this.settleTimer = setTimeout(() => {
         this.syncHostHeight();
         this.onZoomSettled(this.scale);
-      }, 200);
+      }, 180);
     }
 
     setZoom(nextScale, { anchorClientX = null, anchorClientY = null, animate = false } = {}) {
@@ -147,17 +179,18 @@
 
       if (clamped <= 1.01) {
         const hostRectBefore = this.hostEl.getBoundingClientRect();
-        const localY = anchorClientY !== null ? (anchorClientY - hostRectBefore.top) : (window.innerHeight / 2 - hostRectBefore.top);
-        const contentY = localY / prevScale;
-        const scrollDeltaY = contentY - localY;
+        const localY = anchorClientY !== null
+          ? (anchorClientY - hostRectBefore.top)
+          : (window.innerHeight * 0.35 - hostRectBefore.top);
+        const contentY = (localY - this.ty) / prevScale;
+        const nextScrollY = Math.max(0, window.scrollY + (contentY - localY));
 
         this.scale = 1.0;
         this.tx = 0;
+        this.ty = 0;
         this.applyTransform({ animate });
         this.syncHostHeight(1.0);
-        if (Math.abs(scrollDeltaY) > 0.5) {
-          window.scrollBy(0, scrollDeltaY);
-        }
+        window.scrollTo(0, nextScrollY);
         this.onZoomChange(1.0);
         this.scheduleSettle();
         return;
@@ -169,50 +202,52 @@
       const nextTx = clamp(localX - baseLeft - contentX * clamped, minTx, maxTx);
 
       const localY = anchorClientY !== null ? (anchorClientY - hostRect.top) : null;
-      const scrollDeltaY = localY !== null ? (localY / prevScale) * clamped - localY : 0;
+      const nextScrollY = localY !== null
+        ? Math.max(0, window.scrollY + ((localY - this.ty) / prevScale) * clamped - localY)
+        : window.scrollY;
 
       this.scale = clamped;
       this.tx = nextTx;
+      this.ty = 0;
       this.syncHostHeight(clamped);
       this.applyTransform({ animate });
-      if (Math.abs(scrollDeltaY) > 0.5) {
-        window.scrollBy(0, scrollDeltaY);
-      }
+      if (localY !== null) window.scrollTo(0, nextScrollY);
       this.onZoomChange(this.scale);
       this.scheduleSettle();
     }
 
     resetZoom({ silent = false, animate = true } = {}) {
-      if (this.scale <= 1.001 && Math.abs(this.tx) < 0.5) {
+      if (this.scale <= 1.001 && Math.abs(this.tx) < 0.5 && Math.abs(this.ty) < 0.5) {
         this.scale = 1.0;
         this.tx = 0;
+        this.ty = 0;
         this.gesture = null;
         this.updateOverlayUI();
         this.syncHostHeight(1.0);
         return;
       }
       const prevScale = this.scale;
-      let scrollDeltaY = 0;
+      let targetScrollY = window.scrollY;
       if (this.hostEl && !silent) {
         const hostRect = this.hostEl.getBoundingClientRect();
         const localY = Math.max(0, window.innerHeight * 0.35 - hostRect.top);
-        scrollDeltaY = (localY / prevScale) - localY;
+        const contentY = (localY - this.ty) / prevScale;
+        targetScrollY = Math.max(0, window.scrollY + (contentY - localY));
       }
       this.scale = 1.0;
       this.tx = 0;
+      this.ty = 0;
       this.gesture = null;
       this.applyTransform({ animate });
       this.syncHostHeight(1.0);
-      if (!silent && Math.abs(scrollDeltaY) > 0.5) {
-        window.scrollBy(0, scrollDeltaY);
-      }
       if (!silent) {
+        window.scrollTo(0, targetScrollY);
         this.onZoomChange(1.0);
         this.scheduleSettle();
       }
     }
 
-    applyPanDelta(rawTx, deltaY = 0) {
+    applyPanDelta(rawTx, targetScrollY = null) {
       const { minTx, maxTx } = this.getBounds(this.scale);
       let visualTx = rawTx;
 
@@ -228,8 +263,8 @@
       }
 
       this.applyTransform({ animate: false, visualTx });
-      if (Math.abs(deltaY) > 0.2) {
-        window.scrollBy(0, -deltaY);
+      if (targetScrollY !== null) {
+        window.scrollTo(0, Math.max(0, targetScrollY));
       }
     }
 
@@ -254,15 +289,20 @@
           const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1;
           const midX = (t1.clientX + t2.clientX) / 2;
           const midY = (t1.clientY + t2.clientY) / 2;
+          // Snapshot layout coordinates ONCE at pinch start; touchmove stays 100% pure GPU!
           const hostRect = this.hostEl.getBoundingClientRect();
-          const { baseLeft } = this.getBounds(this.scale);
+          const bounds = this.getBounds(this.scale);
           this.gesture = {
             type: "pinch",
             startDist: dist,
             startScale: this.scale,
-            lastMidY: midY,
-            contentX: ((midX - hostRect.left) - baseLeft - this.tx) / this.scale,
-            contentY: (midY - hostRect.top) / this.scale
+            startHostLeft: hostRect.left,
+            startHostTop: hostRect.top,
+            startBaseLeft: bounds.baseLeft,
+            startBaseW: bounds.baseW,
+            startViewW: bounds.viewW,
+            contentX: ((midX - hostRect.left) - bounds.baseLeft - this.tx) / this.scale,
+            contentY: ((midY - hostRect.top) - this.ty) / this.scale
           };
           return;
         }
@@ -275,8 +315,8 @@
             type: "pan",
             startX: t.clientX,
             startY: t.clientY,
-            lastY: t.clientY,
             startTx: this.tx,
+            startScrollY: window.scrollY,
             moved: false
           };
         }
@@ -292,21 +332,32 @@
           const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1;
           const midX = (t1.clientX + t2.clientX) / 2;
           const midY = (t1.clientY + t2.clientY) / 2;
-          const nextScale = clamp(this.gesture.startScale * (dist / this.gesture.startDist), MIN_SCALE, MAX_SCALE);
-          const { minTx, maxTx, baseLeft } = this.getBounds(nextScale);
-          const hostRect = this.hostEl.getBoundingClientRect();
-          const localMidX = midX - hostRect.left;
-          const nextTx = nextScale <= 1.01 ? 0 : clamp(localMidX - baseLeft - this.gesture.contentX * nextScale, minTx, maxTx);
+          const g = this.gesture;
 
-          const targetLocalY = this.gesture.contentY * nextScale;
-          const currentLocalY = midY - hostRect.top;
-          const scrollDeltaY = targetLocalY - currentLocalY;
+          const nextScale = clamp(g.startScale * (dist / g.startDist), MIN_SCALE, MAX_SCALE);
+          const scaledW = g.startBaseW * nextScale;
+          let minTx;
+          let maxTx;
+          if (scaledW > g.startViewW) {
+            maxTx = -g.startBaseLeft;
+            minTx = g.startViewW - scaledW - g.startBaseLeft;
+          } else {
+            const cTx = (g.startViewW - scaledW) / 2 - g.startBaseLeft;
+            minTx = cTx;
+            maxTx = cTx;
+          }
+
+          const localMidX = midX - g.startHostLeft;
+          const localMidY = midY - g.startHostTop;
+          const nextTx = nextScale <= 1.01 ? 0 : clamp(localMidX - g.startBaseLeft - g.contentX * nextScale, minTx, maxTx);
+          const nextTy = localMidY - g.contentY * nextScale;
 
           this.scale = nextScale;
           this.tx = nextTx;
-          this.syncHostHeight(nextScale);
+          this.ty = nextTy;
+
+          // Pure GPU compositor transform only: ZERO layout read, ZERO height write, ZERO scrollBy!
           this.applyTransform({ animate: false });
-          if (Math.abs(scrollDeltaY) > 0.5) window.scrollBy(0, scrollDeltaY);
           this.onZoomChange(this.scale);
           return;
         }
@@ -314,13 +365,11 @@
         if (this.gesture.type === "pan" && fingers.length === 1 && this.scale > 1.01) {
           const t = fingers[0];
           const dx = t.clientX - this.gesture.startX;
-          const dyTotal = t.clientY - this.gesture.startY;
-          if (!this.gesture.moved && Math.hypot(dx, dyTotal) < 5) return;
+          const dy = t.clientY - this.gesture.startY;
+          if (!this.gesture.moved && Math.hypot(dx, dy) < 5) return;
           this.gesture.moved = true;
           e.preventDefault();
-          const deltaY = t.clientY - this.gesture.lastY;
-          this.gesture.lastY = t.clientY;
-          this.applyPanDelta(this.gesture.startTx + dx, deltaY);
+          this.applyPanDelta(this.gesture.startTx + dx, this.gesture.startScrollY - dy);
         }
       }, { passive: false });
 
@@ -334,7 +383,8 @@
           if (this.scale < 1.06) {
             this.resetZoom({ animate: true });
           } else {
-            this.syncHostHeight();
+            // Single atomic ty -> scrollY handoff when fingers lift
+            this.commitVerticalOffset();
             this.scheduleSettle();
           }
           return;

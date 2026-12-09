@@ -1880,18 +1880,10 @@ html, body {
 #viewWorkspace.is-card-zoomed {
   background: var(--surface);
 }
-#viewWorkspace.is-card-zoomed .workspace-main {
-  padding-top: 0;
-}
-#viewWorkspace.is-card-zoomed .q-doc-stack {
-  gap: 0;
-}
 #viewWorkspace.is-card-zoomed .q-card {
   border-radius: 0;
   border-left-color: transparent;
   border-right-color: transparent;
-  border-top-color: transparent;
-  border-bottom: 1.5px solid var(--border);
   box-shadow: none;
 }
 
