@@ -1,11 +1,9 @@
 /**
- * Supabase v4 Sync Engine (7-Table Normalized Architecture + Strict RLS)
- * - Loads subjects, chapters, concept_rows, questions directly from Supabase behind RLS
- * - Bulk queries NEVER fetch strokes JSON (only lightweight metadata + has_strokes/stroke_count)
- * - Lazy-loads strokes & attempt_revisions on demand per question
- * - Safe single-column teacher_note RPC (zero overwrite race with live student strokes)
- * - Per-user localStorage cache + offline pending-sync queue + pagehide flush
- * - Teacher CRUD for student subject access, question/solution editing, and JSON bundle import/export
+ * Offline-First Supabase Auth, Catalog, Attempt Metadata, Lazy Detail & Revision Sync Manager
+ * - Uses high-capacity IndexedDB (window.OfflineStore) for session, catalog, strokes, revisions & queues
+ * - Real-time online/offline detection with automatic queue replay on reconnect
+ * - Guards all online-only operations (login, logout, refresh, teacher notes, admin CRUD)
+ * - Background 2-query warmOfflineCache() downloads all student strokes & revisions for full Airplane Mode study
  */
 (function () {
   const ATTEMPT_META_COLS = [
@@ -32,6 +30,21 @@
     "updated_at"
   ].join(", ");
 
+  function isLikelyNetworkError(err) {
+    if (!err) return false;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
+    const msg = String(err.message || err || "").toLowerCase();
+    return (
+      msg.includes("failed to fetch")
+      || msg.includes("networkerror")
+      || msg.includes("load failed")
+      || msg.includes("network request failed")
+      || msg.includes("offline")
+      || msg.includes("err_internet_disconnected")
+      || msg.includes("abort")
+    );
+  }
+
   class SyncManager {
     constructor() {
       const cfg = window.CHEM_CONFIG || {};
@@ -40,40 +53,113 @@
       this.client = (!this.mockMode && this.configured)
         ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY)
         : null;
+      this.store = window.OfflineStore || null;
 
       this.user = null;
       this.profile = null;
       this.students = [];
       this.viewingStudentId = null;
 
-      // Normalized in-memory catalog (loaded from Supabase after sign-in)
       this.catalog = {
         loaded: false,
         subjects: [],
         chapters: [],
         conceptRows: [],
         questions: [],
+        activeQuestions: [],
         bySubjectId: new Map(),
         byChapterId: new Map(),
         byRowId: new Map(),
         byQuestionId: new Map()
       };
 
-      // Cache of loaded single-question detail (strokes + revisions)
       this.detailCache = new Map();
       this.saveTimers = new Map();
       this.pendingPayloads = new Map();
+      this.pendingCount = 0;
+      this.replaying = false;
+      this.offlineReady = false;
+      this.isOnline = typeof navigator !== "undefined" ? navigator.onLine !== false : true;
+
       this.onStatusChange = () => {};
+      this.onConnectivityChange = () => {};
+      this.onGuardBlocked = () => {};
 
-      this.bindLifecycleEvents();
-    }
-
-    bindLifecycleEvents() {
+      window.addEventListener("online", () => this.handleOnlineEvent());
+      window.addEventListener("offline", () => this.handleOfflineEvent());
       window.addEventListener("pagehide", () => this.flushAllPending());
       document.addEventListener("visibilitychange", () => {
-        if (document.hidden) this.flushAllPending();
+        if (document.visibilityState === "hidden") {
+          this.flushAllPending();
+        } else if (this.checkOnline() && this.pendingCount > 0) {
+          this.replayOfflineQueue();
+        }
       });
-      window.addEventListener("online", () => this.replayOfflineQueue());
+    }
+
+    // ------------------------------------------------------------------------
+    // Connectivity Detection & Online-Only Action Guard
+    // ------------------------------------------------------------------------
+    checkOnline() {
+      if (this.mockMode && window.__QUIZ_MOCK__?.forceOffline) {
+        return false;
+      }
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        return false;
+      }
+      return this.isOnline;
+    }
+
+    requireOnline(actionLabel = "此操作") {
+      if (this.checkOnline()) return true;
+      const msg = `目前處於離線狀態，「${actionLabel}」需要網路連線才能執行`;
+      this.onGuardBlocked(msg);
+      return false;
+    }
+
+    emitConnectivity(extra = {}) {
+      const online = this.checkOnline();
+      this.onConnectivityChange({
+        online,
+        pendingCount: this.pendingCount,
+        replaying: this.replaying,
+        offlineReady: this.offlineReady,
+        ...extra
+      });
+      if (!online) {
+        const suffix = this.pendingCount > 0 ? `・待同步 ${this.pendingCount} 筆` : "（可正常離線作答）";
+        this.onStatusChange("offline", `離線模式${suffix}`);
+      } else if (this.replaying) {
+        this.onStatusChange("saving", `恢復連線・同步中 (${this.pendingCount})...`);
+      } else if (this.pendingCount > 0) {
+        this.onStatusChange("saving", `尚有 ${this.pendingCount} 筆待同步...`);
+      } else if (this.user) {
+        this.onStatusChange("synced", `雲端已同步：${this.profile?.display_name || this.profile?.email || ""}`);
+      }
+    }
+
+    async refreshPendingCount() {
+      if (!this.store || !this.user) {
+        this.pendingCount = 0;
+        this.emitConnectivity();
+        return 0;
+      }
+      this.pendingCount = await this.store.countPending(this.user.id);
+      this.emitConnectivity();
+      return this.pendingCount;
+    }
+
+    handleOfflineEvent() {
+      this.isOnline = false;
+      this.emitConnectivity();
+    }
+
+    async handleOnlineEvent() {
+      this.isOnline = true;
+      this.emitConnectivity();
+      if (this.user) {
+        await this.replayOfflineQueue();
+      }
     }
 
     isTeacher() {
@@ -81,19 +167,20 @@
     }
 
     isViewingStudent() {
-      return this.isTeacher() && this.viewingStudentId && this.viewingStudentId !== this.user?.id;
+      return this.isTeacher() && Boolean(this.viewingStudentId);
     }
 
     getTargetUserId() {
-      return this.viewingStudentId || this.user?.id || null;
+      if (this.isViewingStudent()) return this.viewingStudentId;
+      return this.user ? this.user.id : null;
     }
 
     cacheKey(suffix) {
-      const uid = this.user?.id || "anon";
-      return `quiz_bank_v4_${suffix}_${uid}`;
+      const uid = this.user ? this.user.id : "anon";
+      return `chem_quiz_v4::${uid}::${suffix}`;
     }
 
-    readLocalJson(suffix, fallback) {
+    readLocalJson(suffix, fallback = null) {
       try {
         const raw = localStorage.getItem(this.cacheKey(suffix));
         return raw ? JSON.parse(raw) : fallback;
@@ -108,14 +195,22 @@
       } catch (_) {}
     }
 
+    // ------------------------------------------------------------------------
+    // Boot & Auth (Supports Offline Auto-Resume from Cached Session)
+    // ------------------------------------------------------------------------
     async init() {
+      this.isOnline = typeof navigator !== "undefined" ? navigator.onLine !== false : true;
+
       if (this.mockMode) {
         const mock = window.__QUIZ_MOCK__;
         this.user = mock.user;
         this.profile = mock.profile;
         this.students = mock.students || [];
+        await this.store?.setKV("last_auth_session", { user: this.user, profile: this.profile, savedAt: Date.now() });
         this.hydrateCatalog(mock.bundle);
-        this.onStatusChange("synced", `已連線：${this.profile.display_name}`);
+        await this.store?.setKV("catalog_bundle", mock.bundle);
+        this.offlineReady = true;
+        await this.refreshPendingCount();
         return { mode: "cloud", user: this.user, profile: this.profile };
       }
 
@@ -124,23 +219,72 @@
         return { mode: "unconfigured" };
       }
 
-      const { data: { session } } = await this.client.auth.getSession();
-      if (session && session.user) {
-        await this.hydrateUser(session.user);
-        return { mode: "cloud", user: this.user, profile: this.profile };
+      // If starting completely offline, immediately resume from cached session + IndexedDB catalog!
+      if (!this.checkOnline()) {
+        const restored = await this.tryOfflineBoot();
+        if (restored) return restored;
+        this.emitConnectivity();
+        return { mode: "guest" };
+      }
+
+      try {
+        const { data: { session } } = await this.client.auth.getSession();
+        if (session && session.user) {
+          await this.hydrateUser(session.user);
+          return { mode: "cloud", user: this.user, profile: this.profile };
+        }
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          this.isOnline = false;
+          const restored = await this.tryOfflineBoot();
+          if (restored) return restored;
+        }
       }
 
       this.onStatusChange("guest", "請登入帳號");
       return { mode: "guest" };
     }
 
+    async tryOfflineBoot() {
+      if (!this.store) return null;
+      const saved = await this.store.getKV("last_auth_session");
+      const savedBundle = await this.store.getKV("catalog_bundle");
+      if (!saved?.user || !savedBundle) return null;
+
+      this.user = saved.user;
+      this.profile = saved.profile || {
+        id: saved.user.id,
+        email: saved.user.email || "",
+        display_name: (saved.user.email || "").split("@")[0],
+        role: "student",
+        allowed_subjects: ["elective_chem_1"]
+      };
+      this.hydrateCatalog(savedBundle);
+      this.offlineReady = true;
+      await this.refreshPendingCount();
+      return { mode: "offline", user: this.user, profile: this.profile };
+    }
+
     async hydrateUser(user) {
       this.user = user;
-      const { data: prof } = await this.client
-        .from("profiles")
-        .select("id, email, display_name, role, allowed_subjects, created_at")
-        .eq("id", user.id)
-        .maybeSingle();
+      let prof = null;
+      try {
+        const { data, error } = await this.client
+          .from("profiles")
+          .select("id, email, display_name, role, allowed_subjects, created_at")
+          .eq("id", user.id)
+          .maybeSingle();
+        if (error) throw error;
+        prof = data;
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          this.isOnline = false;
+          const saved = await this.store?.getKV("last_auth_session");
+          if (saved?.user?.id === user.id && saved.profile) {
+            prof = saved.profile;
+          }
+        }
+      }
 
       this.profile = prof || {
         id: user.id,
@@ -153,15 +297,35 @@
         this.profile.allowed_subjects = ["elective_chem_1"];
       }
 
-      if (this.profile.role === "teacher") {
-        await this.fetchStudents();
+      await this.store?.setKV("last_auth_session", {
+        user: { id: user.id, email: user.email || "" },
+        profile: this.profile,
+        savedAt: Date.now()
+      });
+
+      if (this.profile.role === "teacher" && this.checkOnline()) {
+        try {
+          await this.fetchStudents();
+        } catch (_) {}
       }
+
       await this.loadCatalog();
-      this.replayOfflineQueue();
-      this.onStatusChange("synced", `雲端同步中：${this.profile.display_name || this.profile.email}`);
+      await this.refreshPendingCount();
+
+      if (this.checkOnline()) {
+        await this.replayOfflineQueue();
+        // Background warm-up: download all student strokes & revisions into IndexedDB for Airplane Mode!
+        if (!this.isTeacher()) {
+          this.warmOfflineCache().catch(() => {});
+        }
+      }
+      this.emitConnectivity();
     }
 
     async signIn(email, password) {
+      if (!this.requireOnline("登入帳號")) {
+        throw new Error("目前處於離線狀態，請連線網路後再登入帳號");
+      }
       if (this.mockMode) {
         await this.init();
         return this.profile;
@@ -169,58 +333,96 @@
       if (!this.client) throw new Error("尚未設定 Supabase 連線資訊");
       const { data, error } = await this.client.auth.signInWithPassword({ email, password });
       if (error) throw error;
+      this.isOnline = true;
       await this.hydrateUser(data.user);
       return this.profile;
     }
 
     async signOut() {
+      if (!this.checkOnline()) {
+        const msg = this.pendingCount > 0
+          ? `目前處於離線且有 ${this.pendingCount} 筆作答尚未上傳雲端，請恢復連線同步後再登出`
+          : "目前處於離線狀態，需連線網路才能安全登出帳號";
+        this.onGuardBlocked(msg);
+        return false;
+      }
       await this.flushAllPending();
+      await this.replayOfflineQueue();
       if (this.client) {
         await this.client.auth.signOut();
       }
+      await this.store?.delKV("last_auth_session");
       this.user = null;
       this.profile = null;
       this.students = [];
       this.viewingStudentId = null;
       this.detailCache.clear();
       this.catalog.loaded = false;
+      this.pendingCount = 0;
       this.onStatusChange("guest", "已登出");
+      return true;
     }
 
     // ------------------------------------------------------------------------
-    // Catalog (subjects -> chapters -> concept_rows -> questions) from Supabase
+    // Catalog (Supabase + Full IndexedDB Offline Mirror)
     // ------------------------------------------------------------------------
     async loadCatalog(force = false) {
       if (this.mockMode) {
         this.hydrateCatalog(window.__QUIZ_MOCK__.bundle);
+        this.offlineReady = true;
         return this.catalog;
       }
       if (this.catalog.loaded && !force) return this.catalog;
-      if (!this.client) return this.catalog;
 
-      this.onStatusChange("saving", "載入題庫資料中...");
-      const [subRes, chRes, rowRes, qRes] = await Promise.all([
-        this.client.from("subjects").select("*").order("sort_order", { ascending: true }),
-        this.client.from("chapters").select("*").order("sort_order", { ascending: true }),
-        this.client.from("concept_rows").select("*").order("sort_order", { ascending: true }),
-        this.client.from("questions").select("*").order("sort_order", { ascending: true })
-      ]);
-
-      const err = subRes.error || chRes.error || rowRes.error || qRes.error;
-      if (err) {
-        this.onStatusChange("error", "讀取題庫失敗：" + err.message);
-        throw err;
+      if (!this.checkOnline() || !this.client) {
+        const cached = await this.store?.getKV("catalog_bundle");
+        if (cached) {
+          this.hydrateCatalog(cached);
+          this.offlineReady = true;
+          return this.catalog;
+        }
+        if (!this.client) return this.catalog;
+        throw new Error("離線且本機尚無快取題庫，請連線網路後開啟一次完成下載");
       }
 
-      this.hydrateCatalog({
-        subjects: subRes.data || [],
-        chapters: chRes.data || [],
-        concept_rows: rowRes.data || [],
-        questions: qRes.data || []
-      });
+      this.onStatusChange("saving", "載入題庫資料中...");
+      try {
+        const [subRes, chRes, rowRes, qRes] = await Promise.all([
+          this.client.from("subjects").select("*").order("sort_order", { ascending: true }),
+          this.client.from("chapters").select("*").order("sort_order", { ascending: true }),
+          this.client.from("concept_rows").select("*").order("sort_order", { ascending: true }),
+          this.client.from("questions").select("*").order("sort_order", { ascending: true })
+        ]);
 
-      this.onStatusChange("synced", `雲端同步中：${this.profile?.display_name || ""}`);
-      return this.catalog;
+        const err = subRes.error || chRes.error || rowRes.error || qRes.error;
+        if (err) throw err;
+
+        const bundle = {
+          subjects: subRes.data || [],
+          chapters: chRes.data || [],
+          concept_rows: rowRes.data || [],
+          questions: qRes.data || [],
+          cachedAt: Date.now()
+        };
+        this.hydrateCatalog(bundle);
+        await this.store?.setKV("catalog_bundle", bundle);
+        this.offlineReady = true;
+        this.emitConnectivity();
+        return this.catalog;
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          this.isOnline = false;
+          const cached = await this.store?.getKV("catalog_bundle");
+          if (cached) {
+            this.hydrateCatalog(cached);
+            this.offlineReady = true;
+            this.emitConnectivity();
+            return this.catalog;
+          }
+        }
+        this.onStatusChange("error", "讀取題庫失敗：" + (err.message || err));
+        throw err;
+      }
     }
 
     hydrateCatalog(raw) {
@@ -291,8 +493,20 @@
     }
 
     // ------------------------------------------------------------------------
-    // Attempts Metadata (Lightweight — ZERO strokes JSON in bulk queries!)
+    // Attempts Metadata & Offline Background Warm-Up
     // ------------------------------------------------------------------------
+    async mergePendingAttemptsIntoMap(targetUserId, baseMap) {
+      const merged = { ...(baseMap || {}) };
+      if (!this.store || this.isViewingStudent()) return merged;
+      const pending = await this.store.getPendingAttempts(targetUserId);
+      for (const entry of pending) {
+        const p = entry.value;
+        if (!p?.question_id) continue;
+        merged[p.question_id] = { ...(merged[p.question_id] || {}), ...p };
+      }
+      return merged;
+    }
+
     async loadAttemptMetadata(targetUserIdOverride = null) {
       const targetUserId = targetUserIdOverride || this.getTargetUserId();
       if (!targetUserId) return {};
@@ -301,31 +515,106 @@
         const list = (window.__QUIZ_MOCK__.attempts || []).filter((a) => a.user_id === targetUserId);
         const map = {};
         for (const r of list) map[r.question_id] = { ...r };
-        return map;
+        return this.mergePendingAttemptsIntoMap(targetUserId, map);
       }
 
-      const { data, error } = await this.client
-        .from("question_attempts")
-        .select(ATTEMPT_META_COLS)
-        .eq("user_id", targetUserId);
-
-      if (error) {
-        this.onStatusChange("error", "讀取進度失敗：" + error.message);
-        return this.readLocalJson("meta", {});
+      const metaKey = `attempts_meta::${targetUserId}`;
+      if (!this.checkOnline()) {
+        const cached = (await this.store?.getKV(metaKey)) || this.readLocalJson("meta", {});
+        return this.mergePendingAttemptsIntoMap(targetUserId, cached);
       }
 
-      const map = {};
-      for (const row of data || []) {
-        map[row.question_id] = row;
-      }
+      try {
+        const { data, error } = await this.client
+          .from("question_attempts")
+          .select(ATTEMPT_META_COLS)
+          .eq("user_id", targetUserId);
+        if (error) throw error;
 
-      if (!this.isViewingStudent()) {
-        this.writeLocalJson("meta", map);
+        const map = {};
+        for (const row of data || []) {
+          map[row.question_id] = row;
+        }
+        const merged = await this.mergePendingAttemptsIntoMap(targetUserId, map);
+        if (!this.isViewingStudent()) {
+          await this.store?.setKV(metaKey, merged);
+          this.writeLocalJson("meta", merged);
+        }
+        return merged;
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          this.isOnline = false;
+          this.emitConnectivity();
+        }
+        const cached = (await this.store?.getKV(metaKey)) || this.readLocalJson("meta", {});
+        return this.mergePendingAttemptsIntoMap(targetUserId, cached);
       }
-      return map;
     }
 
-    // Lazy-load strokes + attempt_revisions ONLY when opening a specific question
+    // Background 2-query prefetch of ALL student strokes + revisions into IndexedDB for Airplane Mode
+    async warmOfflineCache() {
+      if (this.mockMode || !this.client || !this.user || !this.store || !this.checkOnline() || this.isViewingStudent()) {
+        return false;
+      }
+      const uid = this.user.id;
+      try {
+        const [attRes, revRes] = await Promise.all([
+          this.client
+            .from("question_attempts")
+            .select("question_id, strokes, pad_height")
+            .eq("user_id", uid),
+          this.client
+            .from("attempt_revisions")
+            .select("id, question_id, revision_no, mode, selected_options, is_correct, duration_seconds, opened_concept, opened_hint, strokes, pad_height, created_at")
+            .eq("user_id", uid)
+            .order("revision_no", { ascending: true })
+        ]);
+        if (attRes.error || revRes.error) return false;
+
+        const pendingAtts = await this.store.getPendingAttempts(uid);
+        const pendingQidSet = new Set(pendingAtts.map((e) => e.value?.question_id));
+
+        const revsByQid = new Map();
+        for (const r of revRes.data || []) {
+          if (!revsByQid.has(r.question_id)) revsByQid.set(r.question_id, []);
+          revsByQid.get(r.question_id).push(r);
+        }
+
+        const entries = [];
+        const seen = new Set();
+        for (const a of attRes.data || []) {
+          if (pendingQidSet.has(a.question_id)) continue; // Never overwrite unsynced local strokes!
+          seen.add(a.question_id);
+          entries.push([
+            `${uid}::${a.question_id}`,
+            {
+              strokes: Array.isArray(a.strokes) ? a.strokes : [],
+              pad_height: a.pad_height || 260,
+              revisions: revsByQid.get(a.question_id) || [],
+              updatedAt: Date.now()
+            }
+          ]);
+        }
+        for (const [qId, revs] of revsByQid.entries()) {
+          if (seen.has(qId) || pendingQidSet.has(qId)) continue;
+          entries.push([
+            `${uid}::${qId}`,
+            { strokes: [], pad_height: 260, revisions: revs, updatedAt: Date.now() }
+          ]);
+        }
+
+        if (entries.length > 0) {
+          await this.store.setMany("details", entries);
+        }
+        this.offlineReady = true;
+        this.emitConnectivity();
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    // Load strokes + attempt_revisions (memory cache -> IndexedDB offline -> Supabase online)
     async loadQuestionDetail(questionId, force = false) {
       const targetUserId = this.getTargetUserId();
       if (!targetUserId || !questionId) {
@@ -338,13 +627,14 @@
       }
 
       if (this.mockMode) {
+        const stored = await this.store?.getDetail(targetUserId, questionId);
         const att = (window.__QUIZ_MOCK__.attempts || []).find(
           (a) => a.user_id === targetUserId && a.question_id === questionId
         );
         const revs = (window.__QUIZ_MOCK__.revisions || []).filter(
           (r) => r.user_id === targetUserId && r.question_id === questionId
         );
-        const detail = {
+        const detail = stored || {
           strokes: att?.strokes || [],
           pad_height: att?.pad_height || 260,
           revisions: revs
@@ -353,40 +643,82 @@
         return detail;
       }
 
-      const [attRes, revRes] = await Promise.all([
-        this.client
-          .from("question_attempts")
-          .select("id, strokes, pad_height, teacher_note")
-          .eq("user_id", targetUserId)
-          .eq("question_id", questionId)
-          .maybeSingle(),
-        this.client
-          .from("attempt_revisions")
-          .select("id, revision_no, mode, selected_options, is_correct, duration_seconds, opened_concept, opened_hint, strokes, pad_height, created_at")
-          .eq("user_id", targetUserId)
-          .eq("question_id", questionId)
-          .order("revision_no", { ascending: true })
-      ]);
+      // If offline, read directly from IndexedDB (zero failed network calls!)
+      if (!this.checkOnline()) {
+        const stored = await this.store?.getDetail(targetUserId, questionId);
+        const detail = stored || { strokes: [], pad_height: 260, revisions: [] };
+        this.detailCache.set(cacheKey, detail);
+        return detail;
+      }
 
-      const detail = {
-        attemptId: attRes.data?.id || null,
-        strokes: Array.isArray(attRes.data?.strokes) ? attRes.data.strokes : [],
-        pad_height: attRes.data?.pad_height || 260,
-        revisions: Array.isArray(revRes.data) ? revRes.data : []
-      };
-      this.detailCache.set(cacheKey, detail);
-      return detail;
+      // Check if we have unsynced local work for this question; if so, prefer IndexedDB local state!
+      if (!this.isViewingStudent() && this.store) {
+        const pendingAtt = await this.store.get("pending_attempts", `${targetUserId}::${questionId}`);
+        if (pendingAtt) {
+          const stored = await this.store.getDetail(targetUserId, questionId);
+          const detail = stored || {
+            strokes: Array.isArray(pendingAtt.strokes) ? pendingAtt.strokes : [],
+            pad_height: pendingAtt.pad_height || 260,
+            revisions: []
+          };
+          this.detailCache.set(cacheKey, detail);
+          return detail;
+        }
+      }
+
+      try {
+        const [attRes, revRes] = await Promise.all([
+          this.client
+            .from("question_attempts")
+            .select("id, strokes, pad_height, teacher_note")
+            .eq("user_id", targetUserId)
+            .eq("question_id", questionId)
+            .maybeSingle(),
+          this.client
+            .from("attempt_revisions")
+            .select("id, revision_no, mode, selected_options, is_correct, duration_seconds, opened_concept, opened_hint, strokes, pad_height, created_at")
+            .eq("user_id", targetUserId)
+            .eq("question_id", questionId)
+            .order("revision_no", { ascending: true })
+        ]);
+
+        if (attRes.error || revRes.error) {
+          throw attRes.error || revRes.error;
+        }
+
+        const detail = {
+          attemptId: attRes.data?.id || null,
+          strokes: Array.isArray(attRes.data?.strokes) ? attRes.data.strokes : [],
+          pad_height: attRes.data?.pad_height || 260,
+          revisions: Array.isArray(revRes.data) ? revRes.data : []
+        };
+        this.detailCache.set(cacheKey, detail);
+        if (!this.isViewingStudent()) {
+          await this.store?.setDetail(targetUserId, questionId, detail);
+        }
+        return detail;
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          this.isOnline = false;
+          this.emitConnectivity();
+        }
+        const stored = await this.store?.getDetail(targetUserId, questionId);
+        const detail = stored || { strokes: [], pad_height: 260, revisions: [] };
+        this.detailCache.set(cacheKey, detail);
+        return detail;
+      }
     }
 
     // ------------------------------------------------------------------------
-    // Student Attempt Saving (Debounced + Offline Queue + Pagehide Flush)
+    // Student Attempt Saving (Immediate IndexedDB Persist + Cloud Upsert Queue)
     // ------------------------------------------------------------------------
     scheduleSaveAttempt(question, record, { immediate = false } = {}) {
       if (!question || !this.user || this.isViewingStudent()) return;
       const qId = question.id;
+      const uid = this.user.id;
       const strokes = Array.isArray(record.strokes) ? record.strokes : undefined;
       const payload = {
-        user_id: this.user.id,
+        user_id: uid,
         subject_id: question.subject_id,
         chapter_id: question.chapter_id,
         question_id: qId,
@@ -413,24 +745,35 @@
         payload.stroke_count = Number(record.stroke_count) || 0;
       }
 
-      // Update detail cache immediately
-      const cacheKey = `${this.user.id}::${qId}`;
-      const prevDetail = this.detailCache.get(cacheKey);
-      if (prevDetail && strokes !== undefined) {
+      // Immediately update memory detailCache AND durable IndexedDB detail + meta + pending queue
+      const cacheKey = `${uid}::${qId}`;
+      const prevDetail = this.detailCache.get(cacheKey) || { strokes: [], pad_height: 260, revisions: [] };
+      if (strokes !== undefined) {
         prevDetail.strokes = strokes;
         prevDetail.pad_height = payload.pad_height;
       }
+      this.detailCache.set(cacheKey, prevDetail);
 
       this.pendingPayloads.set(qId, payload);
-      this.saveOfflineQueueEntry(qId, payload);
+      this.persistLocalAttemptSnapshot(uid, qId, payload, prevDetail);
 
       if (this.mockMode) {
+        if (!this.checkOnline()) {
+          this.store?.putPendingAttempt(uid, qId, payload).then(() => this.refreshPendingCount());
+          return;
+        }
         const list = window.__QUIZ_MOCK__.attempts || [];
-        const idx = list.findIndex((a) => a.user_id === payload.user_id && a.question_id === qId);
+        const idx = list.findIndex((a) => a.user_id === uid && a.question_id === qId);
         if (idx >= 0) list[idx] = { ...list[idx], ...payload, updated_at: new Date().toISOString() };
         else list.push({ ...payload, updated_at: new Date().toISOString() });
         this.pendingPayloads.delete(qId);
+        this.store?.delPendingAttempt(uid, qId).then(() => this.refreshPendingCount());
         this.onStatusChange("synced", "已自動儲存");
+        return;
+      }
+
+      if (!this.checkOnline()) {
+        this.store?.putPendingAttempt(uid, qId, payload).then(() => this.refreshPendingCount());
         return;
       }
 
@@ -443,27 +786,52 @@
         const timer = setTimeout(() => {
           this.saveTimers.delete(qId);
           this.commitAttemptPayload(qId);
-        }, 750);
+        }, 700);
         this.saveTimers.set(qId, timer);
       }
     }
 
+    async persistLocalAttemptSnapshot(uid, qId, payload, detail) {
+      if (!this.store) return;
+      try {
+        await this.store.putPendingAttempt(uid, qId, payload);
+        if (detail) {
+          await this.store.setDetail(uid, qId, detail);
+        }
+        const metaKey = `attempts_meta::${uid}`;
+        const meta = (await this.store.getKV(metaKey)) || {};
+        const { strokes, ...metaOnly } = payload;
+        meta[qId] = { ...(meta[qId] || {}), ...metaOnly, updated_at: new Date().toISOString() };
+        await this.store.setKV(metaKey, meta);
+        await this.refreshPendingCount();
+      } catch (_) {}
+    }
+
     async commitAttemptPayload(qId) {
       const payload = this.pendingPayloads.get(qId);
-      if (!payload || !this.client || this.mockMode) return;
+      if (!payload || !this.user) return;
       this.pendingPayloads.delete(qId);
+      const uid = this.user.id;
+
+      if (!this.checkOnline() || !this.client) {
+        await this.store?.putPendingAttempt(uid, qId, payload);
+        await this.refreshPendingCount();
+        return;
+      }
 
       try {
         const { error } = await this.client
           .from("question_attempts")
           .upsert(payload, { onConflict: "user_id,question_id" });
         if (error) throw error;
-        this.removeOfflineQueueEntry(qId);
-        this.onStatusChange("synced", `雲端已同步：${this.profile?.display_name || ""}`);
+        await this.store?.delPendingAttempt(uid, qId);
+        await this.refreshPendingCount();
       } catch (err) {
-        // Keep in offline queue for automatic retry on reconnect
-        this.saveOfflineQueueEntry(qId, payload);
-        this.onStatusChange("error", "離線暫存中，恢復連線將自動同步");
+        if (isLikelyNetworkError(err)) {
+          this.isOnline = false;
+        }
+        await this.store?.putPendingAttempt(uid, qId, payload);
+        await this.refreshPendingCount();
       }
     }
 
@@ -478,49 +846,115 @@
       }
     }
 
-    saveOfflineQueueEntry(qId, payload) {
-      const q = this.readLocalJson("queue", {});
-      q[qId] = payload;
-      this.writeLocalJson("queue", q);
-    }
-
-    removeOfflineQueueEntry(qId) {
-      const q = this.readLocalJson("queue", {});
-      if (q[qId]) {
-        delete q[qId];
-        this.writeLocalJson("queue", q);
-      }
-    }
-
     async replayOfflineQueue() {
-      if (!this.client || !this.user || this.mockMode) return;
-      const q = this.readLocalJson("queue", {});
-      const entries = Object.entries(q);
-      if (entries.length === 0) return;
-
-      for (const [qId, payload] of entries) {
-        if (payload.user_id !== this.user.id) continue;
-        try {
-          const { error } = await this.client
-            .from("question_attempts")
-            .upsert(payload, { onConflict: "user_id,question_id" });
-          if (!error) this.removeOfflineQueueEntry(qId);
-        } catch (_) {}
+      if (!this.user || !this.store || !this.checkOnline() || this.replaying) return 0;
+      const uid = this.user.id;
+      const pendingRevs = await this.store.getPendingRevisions(uid);
+      const pendingAtts = await this.store.getPendingAttempts(uid);
+      if (pendingRevs.length === 0 && pendingAtts.length === 0) {
+        this.pendingCount = 0;
+        this.emitConnectivity();
+        return 0;
       }
+
+      this.replaying = true;
+      this.pendingCount = pendingRevs.length + pendingAtts.length;
+      this.emitConnectivity();
+
+      let synced = 0;
+      try {
+        // 1. Replay archived revisions FIRST so history rows land before live attempt updates
+        for (const entry of pendingRevs) {
+          const { _queued_at, ...revRow } = entry.value || {};
+          if (!revRow.question_id) continue;
+          if (this.mockMode) {
+            window.__QUIZ_MOCK__.revisions = window.__QUIZ_MOCK__.revisions || [];
+            const exists = window.__QUIZ_MOCK__.revisions.some(
+              (r) => r.user_id === revRow.user_id && r.question_id === revRow.question_id && r.revision_no === revRow.revision_no
+            );
+            if (!exists) window.__QUIZ_MOCK__.revisions.push({ id: Date.now(), ...revRow });
+            await this.store.delPendingRevision(entry.key);
+            synced++;
+            continue;
+          }
+          if (!this.client) break;
+          try {
+            const { data: attRow } = await this.client
+              .from("question_attempts")
+              .select("id")
+              .eq("user_id", uid)
+              .eq("question_id", revRow.question_id)
+              .maybeSingle();
+            const { error } = await this.client
+              .from("attempt_revisions")
+              .upsert(
+                { ...revRow, attempt_id: attRow?.id || null },
+                { onConflict: "user_id,question_id,revision_no" }
+              );
+            if (error) throw error;
+            await this.store.delPendingRevision(entry.key);
+            synced++;
+          } catch (err) {
+            if (isLikelyNetworkError(err)) {
+              this.isOnline = false;
+              break;
+            }
+          }
+        }
+
+        // 2. Replay pending attempt payloads
+        if (this.checkOnline()) {
+          for (const entry of pendingAtts) {
+            const { _queued_at, ...payload } = entry.value || {};
+            if (!payload.question_id) continue;
+            if (this.mockMode) {
+              const list = window.__QUIZ_MOCK__.attempts || [];
+              const idx = list.findIndex((a) => a.user_id === uid && a.question_id === payload.question_id);
+              if (idx >= 0) list[idx] = { ...list[idx], ...payload, updated_at: new Date().toISOString() };
+              else list.push({ ...payload, updated_at: new Date().toISOString() });
+              await this.store.delPendingAttempt(uid, payload.question_id);
+              synced++;
+              continue;
+            }
+            if (!this.client) break;
+            try {
+              const { error } = await this.client
+                .from("question_attempts")
+                .upsert(payload, { onConflict: "user_id,question_id" });
+              if (error) throw error;
+              await this.store.delPendingAttempt(uid, payload.question_id);
+              synced++;
+            } catch (err) {
+              if (isLikelyNetworkError(err)) {
+                this.isOnline = false;
+                break;
+              }
+            }
+          }
+        }
+      } finally {
+        this.replaying = false;
+        await this.refreshPendingCount();
+      }
+      return synced;
     }
 
     // ------------------------------------------------------------------------
     // Archive Previous Attempt to attempt_revisions & Start Clean-Canvas Retry
+    // Works 100% OFFLINE (queues revision + fresh attempt in IndexedDB!)
     // ------------------------------------------------------------------------
     async archiveAndStartRetry(question, currentRecord, { mode = "review", durationSeconds = 0 } = {}) {
       if (!question || !this.user || this.isViewingStudent()) return null;
-      await this.flushAllPending();
+      if (this.checkOnline()) {
+        await this.flushAllPending();
+      }
 
+      const uid = this.user.id;
       const qId = question.id;
       const detail = await this.loadQuestionDetail(qId);
       const nextRevNo = (detail.revisions?.length || 0) + 1;
       const revisionRow = {
-        user_id: this.user.id,
+        user_id: uid,
         question_id: qId,
         revision_no: nextRevNo,
         mode,
@@ -534,29 +968,44 @@
         created_at: new Date().toISOString()
       };
 
-      if (this.mockMode) {
-        window.__QUIZ_MOCK__.revisions = window.__QUIZ_MOCK__.revisions || [];
-        window.__QUIZ_MOCK__.revisions.push({ id: Date.now(), ...revisionRow });
-        detail.revisions.push({ id: Date.now(), ...revisionRow });
-      } else {
-        // Ensure parent attempt row exists so attempt_id FK can link cleanly
-        const { data: attRow } = await this.client
-          .from("question_attempts")
-          .select("id")
-          .eq("user_id", this.user.id)
-          .eq("question_id", qId)
-          .maybeSingle();
+      const localInserted = { id: `local_${Date.now()}_${nextRevNo}`, ...revisionRow };
 
-        const { data: inserted, error } = await this.client
-          .from("attempt_revisions")
-          .upsert(
-            { ...revisionRow, attempt_id: attRow?.id || null },
-            { onConflict: "user_id,question_id,revision_no" }
-          )
-          .select()
-          .single();
-        if (error) throw error;
-        detail.revisions = [...(detail.revisions || []), inserted];
+      if (!this.checkOnline()) {
+        // Offline retry: save archived revision in IndexedDB + queue for auto-sync on reconnect!
+        detail.revisions = [...(detail.revisions || []), localInserted];
+        await this.store?.putPendingRevision(uid, qId, nextRevNo, revisionRow);
+      } else if (this.mockMode) {
+        window.__QUIZ_MOCK__.revisions = window.__QUIZ_MOCK__.revisions || [];
+        window.__QUIZ_MOCK__.revisions.push(localInserted);
+        detail.revisions = [...(detail.revisions || []), localInserted];
+      } else {
+        try {
+          const { data: attRow } = await this.client
+            .from("question_attempts")
+            .select("id")
+            .eq("user_id", uid)
+            .eq("question_id", qId)
+            .maybeSingle();
+
+          const { data: inserted, error } = await this.client
+            .from("attempt_revisions")
+            .upsert(
+              { ...revisionRow, attempt_id: attRow?.id || null },
+              { onConflict: "user_id,question_id,revision_no" }
+            )
+            .select()
+            .single();
+          if (error) throw error;
+          detail.revisions = [...(detail.revisions || []), inserted];
+        } catch (err) {
+          if (isLikelyNetworkError(err)) {
+            this.isOnline = false;
+            detail.revisions = [...(detail.revisions || []), localInserted];
+            await this.store?.putPendingRevision(uid, qId, nextRevNo, revisionRow);
+          } else {
+            throw err;
+          }
+        }
       }
 
       // Reset current attempt canvas while preserving bookmark/review/teacher_note/cumulative timing
@@ -577,15 +1026,20 @@
 
       detail.strokes = [];
       detail.pad_height = 260;
+      this.detailCache.set(`${uid}::${qId}`, detail);
+      await this.store?.setDetail(uid, qId, detail);
+
       this.scheduleSaveAttempt(question, nextAttempt, { immediate: true });
+      await this.refreshPendingCount();
       return { attempt: nextAttempt, revisions: detail.revisions };
     }
 
     // ------------------------------------------------------------------------
-    // Teacher Single-Column Note Save (Zero Overwrite Race!)
+    // Online-Only Teacher & Admin Operations (Strictly Guarded When Offline)
     // ------------------------------------------------------------------------
     async saveTeacherNote(studentId, questionId, note) {
       if (!this.isTeacher()) throw new Error("僅管理員可撰寫批註");
+      if (!this.requireOnline("儲存老師批註")) throw new Error("目前處於離線狀態，無法儲存批註");
       const clean = String(note || "");
       if (this.mockMode) {
         const list = window.__QUIZ_MOCK__.attempts || [];
@@ -609,15 +1063,13 @@
       return true;
     }
 
-    // ------------------------------------------------------------------------
-    // Teacher Admin Queries & CRUD
-    // ------------------------------------------------------------------------
     async fetchStudents() {
       if (this.mockMode) {
         this.students = window.__QUIZ_MOCK__.students || [];
         return this.students;
       }
       if (!this.client || !this.isTeacher()) return [];
+      if (!this.requireOnline("載入學員名單")) throw new Error("離線模式無法讀取學員名單");
       const { data, error } = await this.client
         .from("profiles")
         .select("id, email, display_name, role, allowed_subjects, created_at")
@@ -633,6 +1085,7 @@
 
     async fetchAdminOverview() {
       if (!this.isTeacher()) return { students: [], attempts: [] };
+      if (!this.requireOnline("開啟管理儀表板")) throw new Error("離線模式無法載入管理儀表板");
       await this.fetchStudents();
       if (this.mockMode) {
         return {
@@ -650,6 +1103,7 @@
 
     async updateStudentProfile(studentId, patch) {
       if (!this.isTeacher()) throw new Error("僅管理員可修改學員設定");
+      if (!this.requireOnline("修改學員設定")) throw new Error("離線模式無法修改學員設定");
       const cleanPatch = {};
       if (typeof patch.display_name === "string") cleanPatch.display_name = patch.display_name.trim();
       if (Array.isArray(patch.allowed_subjects)) cleanPatch.allowed_subjects = patch.allowed_subjects;
@@ -669,6 +1123,7 @@
 
     async saveQuestion(qPayload) {
       if (!this.isTeacher()) throw new Error("僅管理員可編輯題目");
+      if (!this.requireOnline("儲存題目至資料庫")) throw new Error("離線模式無法編輯雲端題庫");
       const record = {
         id: qPayload.id,
         subject_id: qPayload.subject_id,
@@ -714,6 +1169,7 @@
 
     async setQuestionActive(questionId, isActive) {
       if (!this.isTeacher()) throw new Error("僅管理員可調整題目狀態");
+      if (!this.requireOnline("調整題目上架狀態")) throw new Error("離線模式無法調整題目狀態");
       if (this.mockMode) {
         const q = window.__QUIZ_MOCK__.bundle.questions.find((x) => x.id === questionId);
         if (q) q.is_active = !!isActive;
@@ -731,6 +1187,7 @@
 
     async importSeedBundle(bundle) {
       if (!this.isTeacher()) throw new Error("僅管理員可匯入題庫");
+      if (!this.requireOnline("匯入題庫資料")) throw new Error("離線模式無法匯入題庫");
       if (!bundle || !Array.isArray(bundle.subjects) || !Array.isArray(bundle.questions)) {
         throw new Error("JSON 格式不正確，須包含 subjects / chapters / concept_rows / questions");
       }
@@ -750,7 +1207,6 @@
 
       for (const st of steps) {
         if (!st.rows.length) continue;
-        // Chunk questions in batches of 25 to avoid request size limits
         const chunkSize = 25;
         for (let i = 0; i < st.rows.length; i += chunkSize) {
           const chunk = st.rows.slice(i, i + chunkSize);
@@ -761,7 +1217,6 @@
         }
       }
 
-      // Safely migrate any legacy chem_attempts rows
       let migrated = 0;
       try {
         const { data } = await this.client.rpc("migrate_legacy_attempts");

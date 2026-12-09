@@ -60,6 +60,7 @@
       });
 
       document.getElementById("adminRefreshBtn")?.addEventListener("click", async () => {
+        if (!this.sync.requireOnline("更新儀表板資料")) return;
         await this.refresh();
         this.showToast("儀表板資料已更新");
       });
@@ -72,13 +73,17 @@
       const closeEd = () => document.getElementById("questionEditorModal").classList.remove("open");
       document.getElementById("closeEditorBtn")?.addEventListener("click", closeEd);
       document.getElementById("cancelEditorBtn")?.addEventListener("click", closeEd);
-      document.getElementById("saveEditorBtn")?.addEventListener("click", () => this.saveEditorModal());
+      document.getElementById("saveEditorBtn")?.addEventListener("click", () => {
+        if (!this.sync.requireOnline("儲存題目變更")) return;
+        this.saveEditorModal();
+      });
 
       // Seed JSON file import
       document.getElementById("seedImportFileInput")?.addEventListener("change", async (e) => {
         const file = e.target.files?.[0];
         e.target.value = "";
         if (!file) return;
+        if (!this.sync.requireOnline("匯入題庫 JSON")) return;
         try {
           const text = await file.text();
           const bundle = JSON.parse(text);
@@ -97,10 +102,16 @@
         this.sync.profile?.display_name || this.sync.profile?.email || "管理員";
       this.populateSubjectSelect();
       this.updateNavState();
+      if (!this.sync.requireOnline("開啟管理儀表板")) {
+        document.getElementById("adminMainBody").innerHTML =
+          `<div class="empty-state">目前處於離線狀態，管理儀表板需要網路連線才能載入學員與雲端題庫資料。<br>您仍可點擊左下角「進入題庫作答視角」進行離線練習。</div>`;
+        return;
+      }
       await this.refresh();
     }
 
     async refresh() {
+      if (!this.sync.requireOnline("同步管理儀表板")) return;
       await this.sync.loadCatalog(true);
       this.populateSubjectSelect();
       this.overviewData = await this.sync.fetchAdminOverview();
