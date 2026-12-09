@@ -1812,7 +1812,7 @@
       e.preventDefault();
       const msgEl = document.getElementById("loginMsg");
       const btn = document.getElementById("loginSubmitBtn");
-      if (!sync.checkOnline()) {
+      if (!sync.requireOnline("登入帳號")) {
         msgEl.textContent = "目前處於離線狀態，請連線網路後再登入帳號";
         msgEl.className = "form-msg show err";
         return;

@@ -356,7 +356,14 @@
       }
 
       try {
-        const { data: { session } } = await this.client.auth.getSession();
+        const sessionRes = await Promise.race([
+          this.client.auth.getSession(),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("offline timeout")), 6000))
+        ]);
+        if (sessionRes?.error && isLikelyNetworkError(sessionRes.error)) {
+          throw sessionRes.error;
+        }
+        const session = sessionRes?.data?.session;
         if (session && session.user) {
           await this.hydrateUser(session.user);
           return { mode: "cloud", user: this.user, profile: this.profile };
@@ -467,6 +474,9 @@
     }
 
     async signOut() {
+      if (typeof navigator !== "undefined" && navigator.onLine !== false && !(this.mockMode && window.__QUIZ_MOCK__?.forceOffline)) {
+        this.isOnline = true;
+      }
       if (!this.checkOnline()) {
         const msg = this.pendingCount > 0
           ? `目前處於離線且有 ${this.pendingCount} 筆作答尚未上傳雲端，請恢復連線同步後再登出`
@@ -474,8 +484,13 @@
         this.onGuardBlocked(msg);
         return false;
       }
+      this.cancelRetryTimers();
       await this.flushAllPending();
-      await this.replayOfflineQueue();
+      await this.replayOfflineQueue({ manual: true });
+      if (this.pendingCount > 0) {
+        this.onGuardBlocked(`仍有 ${this.pendingCount} 筆離線作答尚未成功同步，請先確認同步成功或清除異常暫存後再登出`);
+        return false;
+      }
       if (this.client) {
         await this.client.auth.signOut();
       }
@@ -487,6 +502,7 @@
       this.detailCache.clear();
       this.catalog.loaded = false;
       this.pendingCount = 0;
+      this.lastSyncError = null;
       this.onStatusChange("guest", "已登出");
       return true;
     }
@@ -1397,8 +1413,9 @@
       this.pendingExamPayloads.set(cid, payload);
       this.store?.putExamSession(uid, cid, localCopy);
 
+      const onlineNow = this.checkOnline();
       if (this.mockMode) {
-        if (!this.checkOnline()) {
+        if (!onlineNow) {
           this.store?.putPendingExamSession(uid, cid, payload).then(() => this.refreshPendingCount());
           return;
         }
@@ -1413,12 +1430,11 @@
         return;
       }
 
-      if (!this.checkOnline()) {
+      if (!onlineNow) {
         this.store?.putPendingExamSession(uid, cid, payload).then(() => this.refreshPendingCount());
         return;
       }
 
-      this.store?.putPendingExamSession(uid, cid, payload).then(() => this.refreshPendingCount());
       this.onStatusChange("saving", "儲存模擬考紀錄中...");
       if (this.examSaveTimers.has(cid)) clearTimeout(this.examSaveTimers.get(cid));
       if (immediate) {
@@ -1450,16 +1466,24 @@
           .upsert(payload, { onConflict: "user_id,client_session_id" });
         if (error) {
           if (isMissingTableError(error)) {
+            this.lastSyncError = this.formatSyncError(error);
+            await this.store?.putPendingExamSession(uid, cid, payload);
             await this.refreshPendingCount();
             return;
           }
           throw error;
         }
         await this.store?.delPendingExamSession(uid, cid);
+        this.lastSyncError = null;
         await this.refreshPendingCount();
       } catch (err) {
         if (isLikelyNetworkError(err)) {
           this.isOnline = false;
+          if (typeof navigator !== "undefined" && navigator.onLine !== false) {
+            this.scheduleReplayRetry();
+          }
+        } else {
+          this.lastSyncError = this.formatSyncError(err);
         }
         await this.store?.putPendingExamSession(uid, cid, payload);
         await this.refreshPendingCount();
