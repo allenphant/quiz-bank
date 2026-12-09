@@ -5,7 +5,7 @@
  * - Cache-First (with network fill) for immutable CDN assets (KaTeX, Supabase SDK, Google Fonts)
  * - NEVER caches version.json or Supabase API requests (handled by IndexedDB OfflineStore)
  */
-const SW_VERSION = "2026.12.08.11";
+const SW_VERSION = "2026.12.08.12";
 const SHELL_CACHE = `quiz-bank-shell-${SW_VERSION}`;
 const CDN_CACHE = "quiz-bank-cdn-v1";
 
@@ -125,13 +125,19 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Same-origin App Shell: Network-First with Cache Fallback (strips cache-bust ?v= query on lookup)
+  // Same-origin App Shell: Network-First with 4s lie-fi timeout & Cache Fallback
   if (url.origin === self.location.origin) {
     event.respondWith((async () => {
       const shell = await caches.open(SHELL_CACHE);
       const cleanUrl = new URL(url.pathname, self.location.origin).toString();
-      try {
-        const res = await fetch(req);
+      const lookupCached = async () => (
+        (await shell.match(cleanUrl))
+        || (await shell.match(req, { ignoreSearch: true }))
+        || (req.mode === "navigate" ? await shell.match(new URL("./index.html", self.location.href).toString()) : null)
+      );
+
+      const cached = await lookupCached();
+      const netPromise = fetch(req).then((res) => {
         if (res && res.ok) {
           shell.put(cleanUrl, res.clone());
           if (req.mode === "navigate") {
@@ -139,11 +145,22 @@ self.addEventListener("fetch", (event) => {
           }
         }
         return res;
+      });
+
+      if (cached) {
+        try {
+          return await Promise.race([
+            netPromise,
+            new Promise((resolve) => setTimeout(() => resolve(cached), 4000))
+          ]);
+        } catch (_) {
+          return cached;
+        }
+      }
+
+      try {
+        return await netPromise;
       } catch (_) {
-        const hit = await shell.match(cleanUrl)
-          || await shell.match(req, { ignoreSearch: true })
-          || (req.mode === "navigate" ? await shell.match(new URL("./index.html", self.location.href).toString()) : null);
-        if (hit) return hit;
         return new Response("Offline", { status: 503, statusText: "Offline" });
       }
     })());
