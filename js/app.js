@@ -503,16 +503,12 @@
           </div>
           <div class="hub-card-actions">
             <button type="button" class="btn primary enter-ch-btn" data-ch="${F.escapeHtml(ch.id)}">開始練習</button>
-            <button type="button" class="btn ch-overview-btn" data-ch="${F.escapeHtml(ch.id)}">觀念速查</button>
           </div>
         </article>`;
     }).join("");
 
     grid.querySelectorAll(".enter-ch-btn").forEach((btn) => {
       btn.addEventListener("click", () => openChapterWorkspace(btn.dataset.ch, 0, 0));
-    });
-    grid.querySelectorAll(".ch-overview-btn").forEach((btn) => {
-      btn.addEventListener("click", () => openOverviewModal(btn.dataset.ch));
     });
   }
 
@@ -923,11 +919,9 @@
       state.variantIndex = Math.max(0, Math.min(state.variantIndex, row.questions.length - 1));
 
       document.getElementById("wsBackLabel").textContent = state.wsReturnView === "admin" ? "管理後台" : "章節";
-      document.getElementById("openOverviewBtn").classList.remove("hidden");
     } else {
       state.playlistIndex = Math.max(0, Math.min(state.playlistIndex, Math.max(0, state.playlistQuestions.length - 1)));
       document.getElementById("wsBackLabel").textContent = state.wsReturnView === "admin" ? "管理後台" : "篩選清單";
-      document.getElementById("openOverviewBtn").classList.add("hidden");
     }
 
     updateWorkspaceHeaderSub();
@@ -997,13 +991,7 @@
       ? `<div class="${optLayoutCls}">${optsList.map((opt, i) => {
           const letter = (opt.match(/\(([A-E])\)/) || [])[1] || String.fromCharCode(65 + i);
           const sel = (att.selected_options || []).includes(letter);
-          let cls = "opt-btn";
-          if (sel) cls += " selected";
-          if (att.is_revealed) {
-            const isKey = (q.answer_keys || []).includes(letter);
-            if (isKey) cls += " correct";
-            else if (sel && !isKey) cls += " wrong";
-          }
+          const cls = sel ? "opt-btn selected" : "opt-btn";
           return `<button type="button" class="${cls}" data-letter="${letter}">${F.formatRichText(opt)}</button>`;
         }).join("")}</div>`
       : "";
@@ -1132,15 +1120,14 @@
   function buildSolutionPanelHtml(q, att) {
     const sol = q.solution || {};
     const finalAns = sol.final_answer || q.answer_text || "";
-    const isFreeResponse = (q.answer_keys || []).length === 0;
     const resultBadge = att.is_revealed && typeof att.is_correct === "boolean"
       ? (att.is_correct ? `<span class="badge ok">答對</span>` : `<span class="badge err">答錯（已收錄至錯題本）</span>`)
       : "";
 
-    const selfGradeHtml = (isFreeResponse && !sync.isViewingStudent())
-      ? `<div class="self-grade-bar" role="group" aria-label="非選題作答自評">
-           <button type="button" class="self-grade-btn ok ${att.is_correct === true ? "active" : ""}" data-action="self-grade" data-result="ok">我算對了</button>
-           <button type="button" class="self-grade-btn wrong ${att.is_correct === false ? "active" : ""}" data-action="self-grade" data-result="wrong">這題算錯（收進錯題本）</button>
+    const selfGradeHtml = !sync.isViewingStudent()
+      ? `<div class="self-grade-bar" role="group" aria-label="作答自評">
+           <button type="button" class="self-grade-btn ok ${att.is_correct === true ? "active" : ""}" data-action="self-grade" data-result="ok">我答對了</button>
+           <button type="button" class="self-grade-btn wrong ${att.is_correct === false ? "active" : ""}" data-action="self-grade" data-result="wrong">這題答錯（收進錯題本）</button>
          </div>`
       : resultBadge;
 
@@ -1354,49 +1341,34 @@
       });
     });
 
-    // Reveal / Hide Solution + Answer Feedback Animations
+    // Reveal / Hide Solution (No auto-grading on reveal; student self-grades calmly for all question types)
     const toggleSolutionPanel = (forceHide = false) => {
       const panel = slideEl.querySelector("[data-sol-panel]");
       if (!panel) return;
+      const cardIdx = Number(slideEl.dataset.qidx);
+      const scrollBackToCard = () => {
+        if (!Number.isNaN(cardIdx)) scrollToQuestionIndex(cardIdx);
+      };
+
       if (sync.isViewingStudent()) {
         const willHide = forceHide || !panel.classList.contains("hidden");
         panel.classList.toggle("hidden", willHide);
         const revBtn = slideEl.querySelector('[data-action="reveal"]');
         if (revBtn) revBtn.textContent = willHide ? "展開詳解" : "收合詳解";
-        if (forceHide) window.scrollTo({ top: 0, behavior: "smooth" });
+        if (forceHide) scrollBackToCard();
         return;
       }
 
       if (!att.is_revealed && !forceHide) {
         att.is_revealed = true;
-        // Auto-grade MCQ
-        if ((q.answer_keys || []).length > 0) {
-          const picked = (att.selected_options || []).slice().sort().join(",");
-          const keyStr = (q.answer_keys || []).slice().sort().join(",");
-          att.is_correct = picked === keyStr;
-          // Auto-add to mistake book if wrong AND user did not explicitly dismiss/master it
-          if (!att.is_correct && att.review_status !== "dismissed" && att.review_status !== "mastered") {
-            att.bookmarked = true;
-            att.review_status = "needs_review";
-          }
-        } else {
-          att.is_correct = null;
-        }
         timeTracker.setPhase("review");
         sync.scheduleSaveAttempt(q, att, { immediate: true });
         panel.innerHTML = buildSolutionPanelHtml(q, att);
         panel.classList.remove("hidden", "anim-reveal");
         void panel.offsetWidth;
         panel.classList.add("anim-reveal");
-        applyOptionVisuals(slideEl, q, att.selected_options || [], true);
-        triggerAnswerFeedback(slideEl, att.is_correct, isInMistakeBook(att));
         const revBtn = slideEl.querySelector('[data-action="reveal"]');
         if (revBtn) revBtn.textContent = "收合詳解";
-        const starBtn = slideEl.querySelector('[data-action="star"]');
-        if (starBtn && isInMistakeBook(att)) {
-          starBtn.classList.add("active");
-          starBtn.innerHTML = `${STAR_FILLED}<span>已在錯題本</span>`;
-        }
       } else {
         const willHide = forceHide || !panel.classList.contains("hidden");
         panel.classList.toggle("hidden", willHide);
@@ -1407,9 +1379,7 @@
         }
         const revBtn = slideEl.querySelector('[data-action="reveal"]');
         if (revBtn) revBtn.textContent = willHide ? "展開詳解" : "收合詳解";
-        if (forceHide) {
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        }
+        if (forceHide) scrollBackToCard();
       }
     };
 
@@ -1591,14 +1561,12 @@
     }
   }
 
-  function applyOptionVisuals(slideEl, q, selectedList, showGrading) {
+  function applyOptionVisuals(slideEl, q, selectedList) {
     const selSet = new Set(selectedList || []);
-    const keySet = new Set(q.answer_keys || []);
     slideEl.querySelectorAll(".opt-btn").forEach((btn) => {
       const l = btn.dataset.letter;
       btn.classList.toggle("selected", selSet.has(l));
-      btn.classList.toggle("correct", !!showGrading && keySet.has(l));
-      btn.classList.toggle("wrong", !!showGrading && selSet.has(l) && !keySet.has(l));
+      btn.classList.remove("correct", "wrong");
     });
   }
 
@@ -1664,22 +1632,8 @@
   }
 
   // --------------------------------------------------------------------------
-  // Modals: Chapter Overview & Slide-Over Directory Drawer
+  // Slide-Over Directory Drawer
   // --------------------------------------------------------------------------
-  function openOverviewModal(chapterId) {
-    const ch = sync.catalog.byChapterId.get(chapterId || state.currentChapterId);
-    if (!ch) return;
-    document.getElementById("overviewTitle").textContent = `${ch.code} ${ch.title}・核心觀念速查`;
-    const items = ch.overview || [];
-    document.getElementById("overviewBody").innerHTML = items.length
-      ? items.map((it) => `
-          <div class="sol-block">
-            <div class="sol-block-title">${F.formatRichText(it.title)}</div>
-            <div style="font-size:14px; line-height:1.7;">${F.formatRichText(it.body)}</div>
-          </div>`).join("")
-      : `<div class="empty-state">本章尚無觀念速查卡片</div>`;
-    document.getElementById("overviewModal").classList.add("open");
-  }
 
   function openDirectoryDrawer() {
     const body = document.getElementById("drawerBody");
@@ -1950,9 +1904,7 @@
       state.inkControllers.forEach((c) => c.setFingerDrawMode(state.tool.fingerDraw));
     });
 
-    // Overview & Directory drawer modals
-    document.getElementById("openOverviewBtn").addEventListener("click", () => openOverviewModal());
-    document.getElementById("closeOverviewBtn").addEventListener("click", () => document.getElementById("overviewModal").classList.remove("open"));
+    // Directory drawer modal
     document.getElementById("openDrawerBtn").addEventListener("click", () => openDirectoryDrawer());
     document.getElementById("closeDrawerBtn").addEventListener("click", () => document.getElementById("conceptDrawer").classList.remove("open"));
     document.getElementById("conceptDrawer").addEventListener("click", (e) => {
