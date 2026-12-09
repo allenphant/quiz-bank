@@ -885,8 +885,11 @@
       ? `<ol>${sol.thinking_strategy.map((s) => `<li>${F.formatRichText(s)}</li>`).join("")}</ol>`
       : `<div style="color:var(--fg-muted);">先整理題幹已知條件與所求目標再列式。</div>`;
 
-    const optionsHtml = (q.options || []).length > 0
-      ? `<div class="q-options">${q.options.map((opt, i) => {
+    const optsList = q.options || [];
+    const maxOptLen = optsList.reduce((m, o) => Math.max(m, F.stripHtml(o).length), 0);
+    const optLayoutCls = maxOptLen <= 16 ? "q-options compact" : "q-options stacked";
+    const optionsHtml = optsList.length > 0
+      ? `<div class="${optLayoutCls}">${optsList.map((opt, i) => {
           const letter = (opt.match(/\(([A-E])\)/) || [])[1] || String.fromCharCode(65 + i);
           const sel = (att.selected_options || []).includes(letter);
           let cls = "opt-btn";
@@ -997,12 +1000,12 @@
             ${(!sync.isViewingStudent() && isInMistakeBook(att))
               ? `<button type="button" class="btn ok sm" data-action="mastered">標記已攻克</button>` : ""}
             <button type="button" class="btn primary" data-action="reveal">
-              ${att.is_revealed ? "收合詳解" : "核對詳解"}
+              ${att.is_revealed ? "展開詳解" : "核對詳解"}
             </button>
           </div>
         </div>
 
-        <div class="sol-panel ${att.is_revealed ? "" : "hidden"}" data-sol-panel>
+        <div class="sol-panel hidden" data-sol-panel>
           ${buildSolutionPanelHtml(q, att)}
         </div>
 
@@ -1207,7 +1210,11 @@
       const panel = slideEl.querySelector("[data-sol-panel]");
       if (!panel) return;
       if (sync.isViewingStudent()) {
-        panel.classList.toggle("hidden", forceHide ? true : undefined);
+        const willHide = forceHide || !panel.classList.contains("hidden");
+        panel.classList.toggle("hidden", willHide);
+        const revBtn = slideEl.querySelector('[data-action="reveal"]');
+        if (revBtn) revBtn.textContent = willHide ? "展開詳解" : "收合詳解";
+        if (forceHide) window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
 
