@@ -2062,6 +2062,31 @@ html, body {
   border-bottom-color: var(--info-border);
   color: var(--info);
 }
+.offline-banner.sync-error {
+  background: var(--err-bg);
+  border-bottom-color: var(--err-border);
+  color: var(--err);
+  flex-wrap: wrap;
+}
+.offline-banner-btn {
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.offline-banner-btn:hover {
+  opacity: 0.8;
+}
+.offline-banner-btn.ghost {
+  border-color: transparent;
+  text-decoration: underline;
+  font-weight: 600;
+}
 .offline-banner-dot {
   width: 7px;
   height: 7px;

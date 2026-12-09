@@ -236,24 +236,37 @@
     });
   }
 
-  function updateOfflineUI({ online, pendingCount = 0, replaying = false } = {}) {
+  function updateOfflineUI({ online, pendingCount = 0, replaying = false, lastSyncError = null } = {}) {
     document.body.classList.toggle("app-is-offline", !online);
     const banner = document.getElementById("offlineBanner");
     const bannerText = document.getElementById("offlineBannerText");
+    const retryBtn = document.getElementById("offlineRetryBtn");
+    const clearBtn = document.getElementById("offlineClearBtn");
     if (!banner || !bannerText) return;
 
+    banner.classList.remove("syncing", "sync-error");
+    retryBtn?.classList.add("hidden");
+    clearBtn?.classList.add("hidden");
+
     if (!online) {
-      banner.classList.remove("hidden", "syncing");
+      banner.classList.remove("hidden");
       bannerText.textContent = pendingCount > 0
         ? `離線模式・已於本機暫存 ${pendingCount} 筆作答紀錄，恢復網路連線將自動同步`
         : "離線模式・可正常手寫作答與看詳解，筆跡會自動存於本機";
-    } else if (replaying || pendingCount > 0) {
+    } else if (replaying) {
       banner.classList.remove("hidden");
       banner.classList.add("syncing");
       bannerText.textContent = `已恢復連線・正在自動同步 ${pendingCount} 筆離線作答至雲端...`;
+    } else if (pendingCount > 0) {
+      banner.classList.remove("hidden");
+      banner.classList.add("sync-error");
+      bannerText.textContent = lastSyncError
+        ? `尚有 ${pendingCount} 筆未同步（${lastSyncError}）`
+        : `尚有 ${pendingCount} 筆離線紀錄等待同步`;
+      retryBtn?.classList.remove("hidden");
+      if (lastSyncError) clearBtn?.classList.remove("hidden");
     } else {
       banner.classList.add("hidden");
-      banner.classList.remove("syncing");
     }
   }
 
@@ -2285,6 +2298,16 @@
           setTopLoading(false);
         }
       }
+    });
+
+    document.getElementById("offlineRetryBtn")?.addEventListener("click", async () => {
+      await sync?.flushAllPending();
+      await sync?.replayOfflineQueue({ manual: true });
+    });
+    document.getElementById("offlineClearBtn")?.addEventListener("click", async () => {
+      if (!confirm("確定要略過目前卡住的異常待同步暫存嗎？（已寫入本機的作答紀錄仍會保留顯示）")) return;
+      await sync?.clearAllPendingQueue();
+      showToast("已清除異常待同步佇列");
     });
 
     bindEvents();

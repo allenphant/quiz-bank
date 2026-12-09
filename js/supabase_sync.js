@@ -93,10 +93,15 @@
       this.detailCache = new Map();
       this.saveTimers = new Map();
       this.pendingPayloads = new Map();
+      this.attemptSeq = new Map();
       this.examSaveTimers = new Map();
       this.pendingExamPayloads = new Map();
       this.pendingCount = 0;
       this.replaying = false;
+      this.lastSyncError = null;
+      this.retryTimer = null;
+      this.retryCount = 0;
+      this.onlineSettleTimer = null;
       this.offlineReady = false;
       this.isOnline = typeof navigator !== "undefined" ? navigator.onLine !== false : true;
 
@@ -110,8 +115,11 @@
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "hidden") {
           this.flushAllPending();
-        } else if (this.checkOnline() && this.pendingCount > 0) {
-          this.replayOfflineQueue();
+        } else if (typeof navigator === "undefined" || navigator.onLine !== false) {
+          this.isOnline = true;
+          if (this.pendingCount > 0 && !this.replaying) {
+            this.replayOfflineQueue({ manual: false });
+          }
         }
       });
     }
@@ -130,10 +138,27 @@
     }
 
     requireOnline(actionLabel = "此操作") {
+      if (typeof navigator !== "undefined" && navigator.onLine !== false && !(this.mockMode && window.__QUIZ_MOCK__?.forceOffline)) {
+        this.isOnline = true;
+      }
       if (this.checkOnline()) return true;
       const msg = `目前處於離線狀態，「${actionLabel}」需要網路連線才能執行`;
       this.onGuardBlocked(msg);
       return false;
+    }
+
+    formatSyncError(err) {
+      if (!err) return "未知錯誤";
+      const code = String(err.code || "");
+      const status = Number(err.status || 0);
+      const msg = String(err.message || err || "");
+      if (isLikelyNetworkError(err)) return "網路尚未穩定，稍後將重試";
+      if (status === 401 || msg.toLowerCase().includes("jwt") || msg.toLowerCase().includes("session")) {
+        return "登入憑證已過期，請重新登入後同步";
+      }
+      if (code === "42501") return "權限驗證未通過 (42501)";
+      if (isMissingTableError(err)) return "模擬考資料表尚未建立";
+      return code ? `${code}: ${msg.slice(0, 60)}` : msg.slice(0, 70);
     }
 
     emitConnectivity(extra = {}) {
@@ -142,6 +167,7 @@
         online,
         pendingCount: this.pendingCount,
         replaying: this.replaying,
+        lastSyncError: this.lastSyncError,
         offlineReady: this.offlineReady,
         ...extra
       });
@@ -149,9 +175,11 @@
         const suffix = this.pendingCount > 0 ? `・待同步 ${this.pendingCount} 筆` : "（可正常離線作答）";
         this.onStatusChange("offline", `離線模式${suffix}`);
       } else if (this.replaying) {
-        this.onStatusChange("saving", `恢復連線・同步中 (${this.pendingCount})...`);
+        this.onStatusChange("saving", `同步中 (${this.pendingCount})...`);
+      } else if (this.pendingCount > 0 && this.lastSyncError) {
+        this.onStatusChange("error", `同步受阻 (${this.pendingCount})`);
       } else if (this.pendingCount > 0) {
-        this.onStatusChange("saving", `尚有 ${this.pendingCount} 筆待同步...`);
+        this.onStatusChange("saving", `待同步 ${this.pendingCount} 筆`);
       } else if (this.user) {
         this.onStatusChange("synced", `雲端已同步：${this.profile?.display_name || this.profile?.email || ""}`);
       }
@@ -160,25 +188,106 @@
     async refreshPendingCount() {
       if (!this.store || !this.user) {
         this.pendingCount = 0;
+        this.lastSyncError = null;
         this.emitConnectivity();
         return 0;
       }
       this.pendingCount = await this.store.countPending(this.user.id);
+      if (this.pendingCount === 0) {
+        this.lastSyncError = null;
+        this.retryCount = 0;
+      }
       this.emitConnectivity();
       return this.pendingCount;
     }
 
+    cancelRetryTimers() {
+      if (this.retryTimer) {
+        clearTimeout(this.retryTimer);
+        this.retryTimer = null;
+      }
+      if (this.onlineSettleTimer) {
+        clearTimeout(this.onlineSettleTimer);
+        this.onlineSettleTimer = null;
+      }
+    }
+
     handleOfflineEvent() {
+      this.cancelRetryTimers();
       this.isOnline = false;
+      this.lastSyncError = null;
+      this.retryCount = 0;
       this.emitConnectivity();
     }
 
-    async handleOnlineEvent() {
+    handleOnlineEvent() {
+      this.cancelRetryTimers();
       this.isOnline = true;
+      this.lastSyncError = null;
+      this.retryCount = 0;
       this.emitConnectivity();
-      if (this.user) {
-        await this.replayOfflineQueue();
+      if (!this.user) return;
+      // Wait briefly on iPadOS / mobile browsers so Wi-Fi DNS & TLS stabilize before replaying
+      const delayMs = this.mockMode ? 30 : 800;
+      this.onlineSettleTimer = setTimeout(() => {
+        this.onlineSettleTimer = null;
+        if (this.checkOnline() && this.user) {
+          this.replayOfflineQueue({ manual: false });
+        }
+      }, delayMs);
+    }
+
+    scheduleReplayRetry() {
+      if (this.retryTimer || this.retryCount >= 3) return;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      const delays = [2000, 5000, 10000];
+      const wait = delays[Math.min(this.retryCount, delays.length - 1)];
+      this.retryCount += 1;
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = null;
+        if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+        this.isOnline = true;
+        this.replayOfflineQueue({ manual: false });
+      }, wait);
+    }
+
+    async ensureFreshSession() {
+      if (this.mockMode || !this.client) return true;
+      try {
+        const { data, error } = await this.client.auth.getSession();
+        if (error) throw error;
+        const sess = data?.session;
+        if (!sess) {
+          const { data: refData, error: refErr } = await this.client.auth.refreshSession();
+          if (refErr || !refData?.session) return false;
+          return true;
+        }
+        const expMs = (sess.expires_at || 0) * 1000;
+        if (expMs > 0 && expMs - Date.now() < 60000) {
+          await this.client.auth.refreshSession();
+        }
+        return true;
+      } catch (err) {
+        if (isLikelyNetworkError(err)) throw err;
+        return false;
       }
+    }
+
+    async clearAllPendingQueue() {
+      if (!this.store || !this.user) return;
+      this.cancelRetryTimers();
+      const uid = this.user.id;
+      const [atts, revs, exams] = await Promise.all([
+        this.store.getPendingAttempts(uid),
+        this.store.getPendingRevisions(uid),
+        this.store.getPendingExamSessions(uid)
+      ]);
+      for (const e of atts) await this.store.delPendingAttempt(uid, e.value?.question_id || e.key.split("::")[1]);
+      for (const e of revs) await this.store.delPendingRevision(e.key);
+      for (const e of exams) await this.store.delPendingExamSession(uid, e.value?.client_session_id || e.key.split("::")[1]);
+      this.lastSyncError = null;
+      this.retryCount = 0;
+      await this.refreshPendingCount();
     }
 
     isTeacher() {
@@ -805,7 +914,7 @@
         payload.stroke_count = Number(record.stroke_count) || 0;
       }
 
-      // Immediately update memory detailCache AND durable IndexedDB detail + meta + pending queue
+      // Immediately update memory detailCache AND durable IndexedDB detail + meta
       const cacheKey = `${uid}::${qId}`;
       const prevDetail = this.detailCache.get(cacheKey) || { strokes: [], pad_height: 260, revisions: [] };
       if (strokes !== undefined) {
@@ -814,11 +923,18 @@
       }
       this.detailCache.set(cacheKey, prevDetail);
 
-      this.pendingPayloads.set(qId, payload);
-      this.persistLocalAttemptSnapshot(uid, qId, payload, prevDetail);
+      const seq = (this.attemptSeq.get(qId) || 0) + 1;
+      this.attemptSeq.set(qId, seq);
+      this.pendingPayloads.set(qId, { payload, seq });
+
+      const onlineNow = this.checkOnline();
+      this.persistLocalAttemptSnapshot(uid, qId, payload, prevDetail, {
+        queuePending: !onlineNow,
+        seq
+      });
 
       if (this.mockMode) {
-        if (!this.checkOnline()) {
+        if (!onlineNow) {
           this.store?.putPendingAttempt(uid, qId, payload).then(() => this.refreshPendingCount());
           return;
         }
@@ -832,8 +948,7 @@
         return;
       }
 
-      if (!this.checkOnline()) {
-        this.store?.putPendingAttempt(uid, qId, payload).then(() => this.refreshPendingCount());
+      if (!onlineNow) {
         return;
       }
 
@@ -851,10 +966,36 @@
       }
     }
 
-    async persistLocalAttemptSnapshot(uid, qId, payload, detail) {
+    cleanAttemptForUpsert(raw) {
+      const out = {
+        user_id: raw.user_id,
+        subject_id: raw.subject_id,
+        chapter_id: raw.chapter_id,
+        question_id: raw.question_id,
+        selected_options: Array.isArray(raw.selected_options) ? raw.selected_options : [],
+        self_checks: Array.isArray(raw.self_checks) ? raw.self_checks : [false, false, false, false],
+        is_revealed: !!raw.is_revealed,
+        is_correct: raw.is_correct ?? null,
+        bookmarked: !!raw.bookmarked,
+        review_status: raw.review_status || "none",
+        attempt_count: Math.max(1, Number(raw.attempt_count) || 1),
+        solve_seconds: Math.max(0, Math.round(Number(raw.solve_seconds) || 0)),
+        review_seconds: Math.max(0, Math.round(Number(raw.review_seconds) || 0)),
+        opened_concept: !!raw.opened_concept,
+        opened_hint: !!raw.opened_hint,
+        has_strokes: !!raw.has_strokes,
+        stroke_count: Number(raw.stroke_count) || 0,
+        pad_height: Number(raw.pad_height) || 260
+      };
+      if (Array.isArray(raw.strokes)) {
+        out.strokes = raw.strokes;
+      }
+      return out;
+    }
+
+    async persistLocalAttemptSnapshot(uid, qId, payload, detail, { queuePending = false, seq = 0 } = {}) {
       if (!this.store) return;
       try {
-        await this.store.putPendingAttempt(uid, qId, payload);
         if (detail) {
           await this.store.setDetail(uid, qId, detail);
         }
@@ -863,13 +1004,17 @@
         const { strokes, ...metaOnly } = payload;
         meta[qId] = { ...(meta[qId] || {}), ...metaOnly, updated_at: new Date().toISOString() };
         await this.store.setKV(metaKey, meta);
-        await this.refreshPendingCount();
+        if (queuePending && (!seq || this.attemptSeq.get(qId) === seq)) {
+          await this.store.putPendingAttempt(uid, qId, payload);
+          await this.refreshPendingCount();
+        }
       } catch (_) {}
     }
 
     async commitAttemptPayload(qId) {
-      const payload = this.pendingPayloads.get(qId);
-      if (!payload || !this.user) return;
+      const entry = this.pendingPayloads.get(qId);
+      if (!entry || !this.user) return;
+      const { payload, seq } = entry;
       this.pendingPayloads.delete(qId);
       const uid = this.user.id;
 
@@ -880,15 +1025,24 @@
       }
 
       try {
+        const clean = this.cleanAttemptForUpsert(payload);
         const { error } = await this.client
           .from("question_attempts")
-          .upsert(payload, { onConflict: "user_id,question_id" });
+          .upsert(clean, { onConflict: "user_id,question_id" });
         if (error) throw error;
-        await this.store?.delPendingAttempt(uid, qId);
+        if (this.attemptSeq.get(qId) === seq) {
+          await this.store?.delPendingAttempt(uid, qId);
+        }
+        this.lastSyncError = null;
         await this.refreshPendingCount();
       } catch (err) {
         if (isLikelyNetworkError(err)) {
           this.isOnline = false;
+          if (typeof navigator !== "undefined" && navigator.onLine !== false) {
+            this.scheduleReplayRetry();
+          }
+        } else {
+          this.lastSyncError = this.formatSyncError(err);
         }
         await this.store?.putPendingAttempt(uid, qId, payload);
         await this.refreshPendingCount();
@@ -914,68 +1068,120 @@
       }
     }
 
-    async replayOfflineQueue() {
-      if (!this.user || !this.store || !this.checkOnline() || this.replaying) return 0;
+    async replayOfflineQueue({ manual = false } = {}) {
+      if (!this.user || !this.store || this.replaying) return 0;
+      if (manual && typeof navigator !== "undefined" && navigator.onLine !== false && !(this.mockMode && window.__QUIZ_MOCK__?.forceOffline)) {
+        this.isOnline = true;
+        this.retryCount = 0;
+        this.cancelRetryTimers();
+      }
+      if (!this.checkOnline()) return 0;
+
       const uid = this.user.id;
       const pendingRevs = await this.store.getPendingRevisions(uid);
       const pendingAtts = await this.store.getPendingAttempts(uid);
       const pendingExams = await this.store.getPendingExamSessions(uid);
       if (pendingRevs.length === 0 && pendingAtts.length === 0 && pendingExams.length === 0) {
         this.pendingCount = 0;
+        this.lastSyncError = null;
         this.emitConnectivity();
         return 0;
       }
 
       this.replaying = true;
+      this.lastSyncError = null;
       this.pendingCount = pendingRevs.length + pendingAtts.length + pendingExams.length;
       this.emitConnectivity();
 
       let synced = 0;
+      let hitNetworkError = false;
+      let firstHardError = null;
+
       try {
-        // 1. Replay archived revisions FIRST so history rows land before live attempt updates
-        for (const entry of pendingRevs) {
-          const { _queued_at, ...revRow } = entry.value || {};
-          if (!revRow.question_id) continue;
-          if (this.mockMode) {
-            window.__QUIZ_MOCK__.revisions = window.__QUIZ_MOCK__.revisions || [];
-            const exists = window.__QUIZ_MOCK__.revisions.some(
-              (r) => r.user_id === revRow.user_id && r.question_id === revRow.question_id && r.revision_no === revRow.revision_no
-            );
-            if (!exists) window.__QUIZ_MOCK__.revisions.push({ id: Date.now(), ...revRow });
-            await this.store.delPendingRevision(entry.key);
-            synced++;
-            continue;
-          }
-          if (!this.client) break;
+        // Ensure Supabase JWT is still valid after an extended offline period
+        if (!this.mockMode && this.client) {
           try {
-            const { data: attRow } = await this.client
-              .from("question_attempts")
-              .select("id")
-              .eq("user_id", uid)
-              .eq("question_id", revRow.question_id)
-              .maybeSingle();
-            const { error } = await this.client
-              .from("attempt_revisions")
-              .upsert(
-                { ...revRow, attempt_id: attRow?.id || null },
-                { onConflict: "user_id,question_id,revision_no" }
-              );
-            if (error) throw error;
-            await this.store.delPendingRevision(entry.key);
-            synced++;
+            const hasSession = await this.ensureFreshSession();
+            if (!hasSession) {
+              firstHardError = new Error("登入憑證已過期，請重新登入後再同步");
+            }
           } catch (err) {
             if (isLikelyNetworkError(err)) {
-              this.isOnline = false;
-              break;
+              hitNetworkError = true;
+            } else {
+              firstHardError = err;
+            }
+          }
+        }
+
+        // 1. Replay archived revisions FIRST (INSERT ON CONFLICT DO NOTHING so INSERT-only RLS never fails!)
+        if (!hitNetworkError && !firstHardError) {
+          for (const entry of pendingRevs) {
+            const raw = entry.value || {};
+            if (!raw.question_id) {
+              await this.store.delPendingRevision(entry.key);
+              continue;
+            }
+            const revRow = {
+              user_id: uid,
+              question_id: raw.question_id,
+              revision_no: Number(raw.revision_no) || 1,
+              mode: raw.mode === "practice" ? "practice" : "review",
+              selected_options: Array.isArray(raw.selected_options) ? raw.selected_options : [],
+              is_correct: raw.is_correct ?? null,
+              duration_seconds: Math.max(0, Math.round(Number(raw.duration_seconds) || 0)),
+              opened_concept: !!raw.opened_concept,
+              opened_hint: !!raw.opened_hint,
+              strokes: Array.isArray(raw.strokes) ? raw.strokes : [],
+              pad_height: Number(raw.pad_height) || 260,
+              created_at: raw.created_at || new Date().toISOString()
+            };
+            if (this.mockMode) {
+              window.__QUIZ_MOCK__.revisions = window.__QUIZ_MOCK__.revisions || [];
+              const exists = window.__QUIZ_MOCK__.revisions.some(
+                (r) => r.user_id === revRow.user_id && r.question_id === revRow.question_id && r.revision_no === revRow.revision_no
+              );
+              if (!exists) window.__QUIZ_MOCK__.revisions.push({ id: Date.now(), ...revRow });
+              await this.store.delPendingRevision(entry.key);
+              synced++;
+              continue;
+            }
+            if (!this.client) break;
+            try {
+              const { data: attRow } = await this.client
+                .from("question_attempts")
+                .select("id")
+                .eq("user_id", uid)
+                .eq("question_id", revRow.question_id)
+                .maybeSingle();
+              const { error } = await this.client
+                .from("attempt_revisions")
+                .upsert(
+                  { ...revRow, attempt_id: attRow?.id || null },
+                  { onConflict: "user_id,question_id,revision_no", ignoreDuplicates: true }
+                );
+              if (error && String(error.code) !== "23505") throw error;
+              await this.store.delPendingRevision(entry.key);
+              synced++;
+            } catch (err) {
+              if (isLikelyNetworkError(err)) {
+                hitNetworkError = true;
+                break;
+              }
+              if (!firstHardError) firstHardError = err;
             }
           }
         }
 
         // 2. Replay pending attempt payloads
-        if (this.checkOnline()) {
+        if (!hitNetworkError && !firstHardError && this.checkOnline()) {
           for (const entry of pendingAtts) {
-            const { _queued_at, ...payload } = entry.value || {};
-            if (!payload.question_id) continue;
+            const raw = entry.value || {};
+            if (!raw.question_id) {
+              await this.store.del("pending_attempts", entry.key);
+              continue;
+            }
+            const payload = this.cleanAttemptForUpsert({ ...raw, user_id: uid });
             if (this.mockMode) {
               const list = window.__QUIZ_MOCK__.attempts || [];
               const idx = list.findIndex((a) => a.user_id === uid && a.question_id === payload.question_id);
@@ -995,18 +1201,22 @@
               synced++;
             } catch (err) {
               if (isLikelyNetworkError(err)) {
-                this.isOnline = false;
+                hitNetworkError = true;
                 break;
               }
+              if (!firstHardError) firstHardError = err;
             }
           }
         }
 
         // 3. Replay pending mock exam sessions
-        if (this.checkOnline()) {
+        if (!hitNetworkError && !firstHardError && this.checkOnline()) {
           for (const entry of pendingExams) {
-            const { _queued_at, id: _ignoreId, ...examRow } = entry.value || {};
-            if (!examRow.client_session_id || !examRow.exam_id) continue;
+            const { _queued_at, id: _ignoreId, updated_at: _ignoreUpd, ...examRow } = entry.value || {};
+            if (!examRow.client_session_id || !examRow.exam_id) {
+              await this.store.del("pending_exam_sessions", entry.key);
+              continue;
+            }
             if (this.mockMode) {
               window.__QUIZ_MOCK__.examSessions = window.__QUIZ_MOCK__.examSessions || [];
               const list = window.__QUIZ_MOCK__.examSessions;
@@ -1024,23 +1234,34 @@
             try {
               const { error } = await this.client
                 .from("mock_exam_sessions")
-                .upsert(examRow, { onConflict: "user_id,client_session_id" });
+                .upsert({ ...examRow, user_id: uid }, { onConflict: "user_id,client_session_id" });
               if (error) throw error;
               await this.store.delPendingExamSession(uid, examRow.client_session_id);
               synced++;
             } catch (err) {
               if (isLikelyNetworkError(err)) {
-                this.isOnline = false;
+                hitNetworkError = true;
                 break;
               }
-              if (isMissingTableError(err)) {
-                break;
-              }
+              if (!firstHardError) firstHardError = err;
             }
           }
         }
       } finally {
         this.replaying = false;
+        if (hitNetworkError) {
+          this.lastSyncError = "網路連線尚未穩定，稍後將自動重試";
+          if (typeof navigator !== "undefined" && navigator.onLine === false) {
+            this.isOnline = false;
+          } else {
+            this.scheduleReplayRetry();
+          }
+        } else if (firstHardError) {
+          this.lastSyncError = this.formatSyncError(firstHardError);
+        } else {
+          this.lastSyncError = null;
+          this.retryCount = 0;
+        }
         await this.refreshPendingCount();
       }
       return synced;
@@ -1258,7 +1479,8 @@
       const uid = this.user.id;
       const qId = question.id;
       const detail = await this.loadQuestionDetail(qId);
-      const nextRevNo = (detail.revisions?.length || 0) + 1;
+      const maxExistingRev = (detail.revisions || []).reduce((m, r) => Math.max(m, Number(r.revision_no) || 0), 0);
+      const nextRevNo = maxExistingRev + 1;
       const revisionRow = {
         user_id: uid,
         question_id: qId,
@@ -1297,12 +1519,12 @@
             .from("attempt_revisions")
             .upsert(
               { ...revisionRow, attempt_id: attRow?.id || null },
-              { onConflict: "user_id,question_id,revision_no" }
+              { onConflict: "user_id,question_id,revision_no", ignoreDuplicates: true }
             )
             .select()
-            .single();
-          if (error) throw error;
-          detail.revisions = [...(detail.revisions || []), inserted];
+            .maybeSingle();
+          if (error && String(error.code) !== "23505") throw error;
+          detail.revisions = [...(detail.revisions || []), inserted || localInserted];
         } catch (err) {
           if (isLikelyNetworkError(err)) {
             this.isOnline = false;
