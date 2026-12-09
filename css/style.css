@@ -89,10 +89,6 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 
-body {
-  padding-top: env(safe-area-inset-top, 0px);
-}
-
 .hidden { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
 
@@ -209,24 +205,34 @@ body {
 /* ----------------------------------------------------------------------------
    Topbar (Solid surface, iPad PWA safe-area friendly, zero backdrop-blur overlap)
    ---------------------------------------------------------------------------- */
-/* Opaque iPadOS PWA status-bar shield: prevents scrolled content from bleeding behind system status bar */
-.pwa-status-shield {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: env(safe-area-inset-top, 0px);
-  background: var(--surface);
-  z-index: 55;
-  pointer-events: none;
+/* iOS/iPadOS 26+ standalone PWA top-edge blur suppression:
+   WebKit disables its 40pt progressive scroll-edge blur when a full-width fixed element
+   with non-zero height (>= 11px) and a background sits at y=4px. Clipping the background
+   to empty text keeps it completely invisible while signalling WebKit to skip the blur. */
+.pwa-status-shield { display: none; }
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone), (display-mode: fullscreen) {
+    .pwa-status-shield {
+      display: block;
+      position: fixed;
+      inset: 0 0 auto;
+      z-index: 60;
+      height: max(env(safe-area-inset-top, 0px), 12px);
+      background: var(--surface);
+      -webkit-background-clip: text;
+      background-clip: text;
+      pointer-events: none;
+    }
+  }
 }
 
 .topbar {
   position: sticky;
-  top: env(safe-area-inset-top, 0px);
+  top: 0;
   z-index: 40;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+  padding-top: env(safe-area-inset-top, 0px);
 }
 .topbar-inner {
   max-width: 1180px;
@@ -1163,14 +1169,14 @@ body {
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  padding: 14px 12px;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 12px 14px;
   transition: width 0.18s;
   position: sticky;
-  top: env(safe-area-inset-top, 0px);
-  height: calc(100vh - env(safe-area-inset-top, 0px));
+  top: 0;
+  height: 100vh;
   overflow-y: auto;
 }
-.admin-sidebar.collapsed { width: 68px; padding: 14px 8px; }
+.admin-sidebar.collapsed { width: 68px; padding: calc(14px + env(safe-area-inset-top, 0px)) 8px 14px; }
 .admin-sidebar.collapsed .sb-hide { display: none; }
 .sb-brand {
   display: flex;
@@ -1222,13 +1228,13 @@ body {
   min-height: var(--topbar-h);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  padding: 10px 20px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 20px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   position: sticky;
-  top: env(safe-area-inset-top, 0px);
+  top: 0;
   z-index: 30;
 }
 .admin-content { padding: 20px; max-width: 1260px; width: 100%; margin: 0 auto; }
