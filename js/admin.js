@@ -208,8 +208,8 @@
         const key = `${ch?.code || ""} ${row?.cat_short || "其他"}`.trim();
         const st = catStats.get(key);
         if (!st) continue;
-        if (a.is_revealed || a.has_strokes || (a.selected_options || []).length > 0) st.done += 1;
-        if (a.is_revealed && typeof a.is_correct === "boolean") {
+        if (typeof a.is_correct === "boolean" || a.review_status === "mastered") st.done += 1;
+        if (typeof a.is_correct === "boolean") {
           st.graded += 1;
           if (a.is_correct) st.correct += 1;
         }
@@ -417,7 +417,7 @@
               <tbody>
                 ${list.map((stu) => {
                   const atts = byUser.get(stu.id) || [];
-                  const done = atts.filter((a) => a.is_revealed || a.has_strokes || (a.selected_options || []).length > 0).length;
+                  const done = atts.filter((a) => typeof a.is_correct === "boolean" || a.review_status === "mastered").length;
                   const pct = Math.round((done / totalQ) * 100);
                   const solveSec = atts.reduce((s, a) => s + (a.solve_seconds || 0), 0);
                   const revSec = atts.reduce((s, a) => s + (a.review_seconds || 0), 0);
