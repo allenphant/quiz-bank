@@ -763,8 +763,13 @@
     state.activeInk = null;
   }
 
+  function isSwipeablePlaylist() {
+    return state.wsMode === "playlist" && state.playlistQuestions.length <= 12;
+  }
+
   function getCurrentSlides() {
     if (state.wsMode === "playlist") {
+      if (isSwipeablePlaylist()) return state.playlistQuestions;
       const q = state.playlistQuestions[state.playlistIndex];
       return q ? [q] : [];
     }
@@ -773,16 +778,115 @@
     return row ? row.questions : [];
   }
 
+  function getActiveSlideIndex() {
+    if (state.wsMode === "playlist") {
+      return isSwipeablePlaylist() ? state.playlistIndex : 0;
+    }
+    return state.variantIndex;
+  }
+
   function getActiveQuestion() {
     const slides = getCurrentSlides();
-    if (state.wsMode === "playlist") return slides[0] || null;
-    return slides[state.variantIndex] || slides[0] || null;
+    return slides[getActiveSlideIndex()] || slides[0] || null;
+  }
+
+  function updateWorkspaceHeaderSub() {
+    if (state.wsMode === "chapter") {
+      const ch = sync.catalog.byChapterId.get(state.currentChapterId);
+      const row = ch?.rows?.[state.rowIndex];
+      if (!ch || !row) return;
+      document.getElementById("wsTitle").textContent = `${ch.code}・${ch.title}`;
+      document.getElementById("wsSub").textContent = `${state.rowIndex + 1} / ${ch.rows.length}・${row.title}`;
+    } else {
+      const q = state.playlistQuestions[state.playlistIndex];
+      const ch = q ? sync.catalog.byChapterId.get(q.chapter_id) : null;
+      document.getElementById("wsTitle").textContent = `自訂練習清單`;
+      document.getElementById("wsSub").textContent = `${ch?.code || ""}・${q?.label || ""}（${state.playlistIndex + 1} / ${state.playlistQuestions.length}）`;
+    }
+  }
+
+  function renderWorkspacePageDots() {
+    const dotsWrap = document.getElementById("wsPageDots");
+    if (!dotsWrap) return;
+
+    const list = state.wsMode === "chapter"
+      ? getCurrentSlides()
+      : state.playlistQuestions;
+    const total = list.length;
+    const activeIdx = state.wsMode === "chapter" ? state.variantIndex : state.playlistIndex;
+
+    if (total <= 1) {
+      dotsWrap.innerHTML = "";
+      return;
+    }
+
+    if (total <= 12) {
+      const dotsHtml = list.map((q, idx) => {
+        const active = idx === activeIdx;
+        const tip = `${idx + 1} / ${total}・${q.variant_label || q.label || ""}`;
+        return `<button type="button" class="page-dot ${active ? "active" : ""}" data-pidx="${idx}" role="tab" aria-selected="${active}" aria-label="${F.escapeHtml(tip)}" title="${F.escapeHtml(tip)}"></button>`;
+      }).join("");
+      dotsWrap.innerHTML = `<div class="page-dots-pill">${dotsHtml}</div>`;
+      dotsWrap.querySelectorAll("[data-pidx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const targetIdx = Number(btn.dataset.pidx);
+          if (state.wsMode === "chapter" || isSwipeablePlaylist()) {
+            scrollToVariant(targetIdx);
+          } else {
+            state.playlistIndex = targetIdx;
+            state.activeRevisionIndex = null;
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            renderWorkspace();
+          }
+        });
+      });
+    } else {
+      // Large playlist (> 12 questions): compact sliding 7-dot window + step arrows
+      const winSize = 7;
+      let start = Math.max(0, activeIdx - Math.floor(winSize / 2));
+      if (start + winSize > total) start = Math.max(0, total - winSize);
+      const end = Math.min(total, start + winSize);
+      const dotsHtml = [];
+      for (let i = start; i < end; i++) {
+        const active = i === activeIdx;
+        dotsHtml.push(`<button type="button" class="page-dot ${active ? "active" : ""}" data-pidx="${i}" role="tab" aria-selected="${active}" aria-label="第 ${i + 1} 題"></button>`);
+      }
+      dotsWrap.innerHTML = `
+        <div class="page-dots-pill">
+          <button type="button" class="page-dots-arrow" data-step="-1" ${activeIdx === 0 ? "disabled" : ""} aria-label="上一題">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m15 18-6-6 6-6"></path></svg>
+          </button>
+          ${dotsHtml.join("")}
+          <span class="page-dots-count">${activeIdx + 1}/${total}</span>
+          <button type="button" class="page-dots-arrow" data-step="1" ${activeIdx >= total - 1 ? "disabled" : ""} aria-label="下一題">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m9 18 6-6-6-6"></path></svg>
+          </button>
+        </div>`;
+      dotsWrap.querySelectorAll("[data-pidx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.playlistIndex = Number(btn.dataset.pidx);
+          state.activeRevisionIndex = null;
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          renderWorkspace();
+        });
+      });
+      dotsWrap.querySelectorAll("[data-step]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const next = state.playlistIndex + Number(btn.dataset.step);
+          if (next >= 0 && next < total) {
+            state.playlistIndex = next;
+            state.activeRevisionIndex = null;
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            renderWorkspace();
+          }
+        });
+      });
+    }
   }
 
   async function renderWorkspace() {
     destroyInkControllers();
     const carousel = document.getElementById("variantCarousel");
-    const pillsEl = document.getElementById("variantPills");
 
     if (state.wsMode === "chapter") {
       const ch = sync.catalog.byChapterId.get(state.currentChapterId);
@@ -792,64 +896,15 @@
       state.variantIndex = Math.max(0, Math.min(state.variantIndex, row.questions.length - 1));
 
       document.getElementById("wsBackLabel").textContent = state.wsReturnView === "admin" ? "管理後台" : "章節";
-      document.getElementById("wsTitle").textContent = `${ch.code}・${ch.title}`;
-      document.getElementById("wsSub").textContent = `核心觀念 ${state.rowIndex + 1} / ${ch.rows.length}`;
       document.getElementById("openOverviewBtn").classList.remove("hidden");
-      document.getElementById("rowCatPill").textContent = row.cat_short || `題型 ${row.cat_id}`;
-      document.getElementById("rowTitleText").textContent = row.title;
-
-      pillsEl.innerHTML = row.questions.map((q, idx) => {
-        const att = state.attempts[q.id];
-        const cls = [
-          "variant-pill",
-          idx === state.variantIndex ? "active" : "",
-          att?.is_revealed && att?.is_correct === false ? "wrong" : isAttemptDone(att) ? "done" : ""
-        ].join(" ");
-        return `<button type="button" class="${cls}" data-vidx="${idx}">${F.escapeHtml(q.variant_label || `題 ${idx + 1}`)}</button>`;
-      }).join("");
-
-      pillsEl.querySelectorAll("[data-vidx]").forEach((btn) => {
-        btn.addEventListener("click", () => scrollToVariant(Number(btn.dataset.vidx)));
-      });
-
-      document.getElementById("swipeHintText").textContent = row.questions.length > 1 ? "左撥翻看類題" : "本列 1 題";
-      document.getElementById("prevVariantBtn").disabled = state.variantIndex === 0;
-      document.getElementById("nextVariantBtn").disabled = state.variantIndex >= row.questions.length - 1;
-
-      const prevRow = ch.rows[state.rowIndex - 1];
-      const nextRow = ch.rows[state.rowIndex + 1];
-      document.getElementById("prevRowKicker").textContent = "上一組核心觀念";
-      document.getElementById("nextRowKicker").textContent = "下一組核心觀念";
-      document.getElementById("prevRowLabel").textContent = prevRow ? prevRow.title : "已是第一組";
-      document.getElementById("nextRowLabel").textContent = nextRow ? nextRow.title : "已是最後一組";
-      document.getElementById("prevRowBtn").disabled = !prevRow;
-      document.getElementById("nextRowBtn").disabled = !nextRow;
     } else {
-      const q = state.playlistQuestions[state.playlistIndex];
-      const ch = q ? sync.catalog.byChapterId.get(q.chapter_id) : null;
-      const row = q ? sync.catalog.byRowId.get(q.row_id) : null;
+      state.playlistIndex = Math.max(0, Math.min(state.playlistIndex, Math.max(0, state.playlistQuestions.length - 1)));
       document.getElementById("wsBackLabel").textContent = state.wsReturnView === "admin" ? "管理後台" : "篩選清單";
-      document.getElementById("wsTitle").textContent = `自訂練習清單`;
-      document.getElementById("wsSub").textContent = `第 ${state.playlistIndex + 1} / ${state.playlistQuestions.length} 題`;
       document.getElementById("openOverviewBtn").classList.add("hidden");
-      document.getElementById("rowCatPill").textContent = `${ch?.code || ""}・${row?.cat_short || ""}`;
-      document.getElementById("rowTitleText").textContent = q?.label || "";
-
-      pillsEl.innerHTML = `<span class="badge">${state.playlistIndex + 1} / ${state.playlistQuestions.length}</span>` +
-        (q?.tags || []).map((t) => `<span class="badge">${F.escapeHtml(t)}</span>`).join("");
-      document.getElementById("swipeHintText").textContent = "清單連續作答";
-      document.getElementById("prevVariantBtn").disabled = state.playlistIndex === 0;
-      document.getElementById("nextVariantBtn").disabled = state.playlistIndex >= state.playlistQuestions.length - 1;
-
-      const prevQ = state.playlistQuestions[state.playlistIndex - 1];
-      const nextQ = state.playlistQuestions[state.playlistIndex + 1];
-      document.getElementById("prevRowKicker").textContent = "上一題";
-      document.getElementById("nextRowKicker").textContent = "下一題";
-      document.getElementById("prevRowLabel").textContent = prevQ ? prevQ.label : "已是第一題";
-      document.getElementById("nextRowLabel").textContent = nextQ ? nextQ.label : "已是最後一題";
-      document.getElementById("prevRowBtn").disabled = !prevQ;
-      document.getElementById("nextRowBtn").disabled = !nextQ;
     }
+
+    updateWorkspaceHeaderSub();
+    renderWorkspacePageDots();
 
     const slides = getCurrentSlides();
     carousel.innerHTML = slides.map((q) => `<div class="variant-slide" data-qid="${F.escapeHtml(q.id)}">${buildQuestionCardHtml(q)}</div>`).join("");
@@ -860,9 +915,11 @@
       if (slideEl) bindQuestionCard(slideEl, q);
     }
 
-    if (state.wsMode === "chapter" && state.variantIndex > 0) {
+    const activeIdx = getActiveSlideIndex();
+    if (activeIdx > 0 && slides.length > 1) {
       requestAnimationFrame(() => {
-        carousel.scrollTo({ left: state.variantIndex * carousel.clientWidth, behavior: "auto" });
+        programmaticScrollUntil = Date.now() + 250;
+        carousel.scrollTo({ left: getCarouselSlideLeft(carousel, activeIdx), behavior: "auto" });
       });
     }
 
@@ -1390,42 +1447,42 @@
     });
   }
 
+  let programmaticScrollUntil = 0;
+
+  function getCarouselSlideLeft(carousel, idx) {
+    const slideEl = carousel?.children?.[idx];
+    return slideEl ? slideEl.offsetLeft : idx * (carousel?.clientWidth || 0);
+  }
+
   function scrollToVariant(idx) {
     const carousel = document.getElementById("variantCarousel");
     const slides = getCurrentSlides();
     const clamped = Math.max(0, Math.min(idx, slides.length - 1));
-    state.variantIndex = clamped;
+    if (state.wsMode === "chapter") state.variantIndex = clamped;
+    else state.playlistIndex = clamped;
     state.activeRevisionIndex = null;
-    carousel.scrollTo({ left: clamped * carousel.clientWidth, behavior: "smooth" });
-    updateVariantStripSelection();
+    programmaticScrollUntil = Date.now() + 500;
+    carousel.scrollTo({ left: getCarouselSlideLeft(carousel, clamped), behavior: "smooth" });
+    updatePageDotsSelection();
     window.scrollTo({ top: 0, behavior: "smooth" });
     activateCurrentSlide();
   }
 
-  function updateVariantStripSelection() {
-    document.querySelectorAll("#variantPills .variant-pill").forEach((p, idx) => {
-      p.classList.toggle("active", idx === state.variantIndex);
+  function updatePageDotsSelection() {
+    const activeIdx = state.wsMode === "chapter" ? state.variantIndex : state.playlistIndex;
+    document.querySelectorAll("#wsPageDots .page-dot").forEach((dot) => {
+      const isAct = Number(dot.dataset.pidx) === activeIdx;
+      dot.classList.toggle("active", isAct);
+      dot.setAttribute("aria-selected", String(isAct));
     });
-    const slides = getCurrentSlides();
-    document.getElementById("prevVariantBtn").disabled = state.variantIndex === 0;
-    document.getElementById("nextVariantBtn").disabled = state.variantIndex >= slides.length - 1;
+    updateWorkspaceHeaderSub();
   }
 
   // --------------------------------------------------------------------------
-  // Whole-Workspace Zoom Controls (80% - 200%) + Native 120fps Pinch-to-Zoom
+  // Native 120fps Pinch-to-Zoom Canvas Sync
   // --------------------------------------------------------------------------
   function applyZoomToStage(stageEl, sizerEl, ink) {
     if (ink) ink.syncCanvasSize();
-  }
-
-  function setZoom(nextZoom) {
-    state.zoom = Math.max(0.8, Math.min(2.0, Math.round(nextZoom * 20) / 20));
-    document.getElementById("zoomResetBtn").textContent = `${Math.round(state.zoom * 100)}%`;
-    const wsMain = document.querySelector("#viewWorkspace .workspace-main");
-    if (wsMain) {
-      wsMain.style.zoom = state.zoom === 1 ? "" : String(state.zoom);
-    }
-    state.inkControllers.forEach((ink) => ink.syncCanvasSize());
   }
 
   // --------------------------------------------------------------------------
@@ -1594,63 +1651,36 @@
       }
     });
 
-    document.getElementById("prevVariantBtn").addEventListener("click", () => {
-      if (state.wsMode === "chapter") scrollToVariant(state.variantIndex - 1);
-      else if (state.playlistIndex > 0) { state.playlistIndex--; state.activeRevisionIndex = null; renderWorkspace(); }
-    });
-    document.getElementById("nextVariantBtn").addEventListener("click", () => {
-      if (state.wsMode === "chapter") scrollToVariant(state.variantIndex + 1);
-      else if (state.playlistIndex < state.playlistQuestions.length - 1) { state.playlistIndex++; state.activeRevisionIndex = null; renderWorkspace(); }
-    });
-
-    document.getElementById("prevRowBtn").addEventListener("click", () => {
-      if (state.wsMode === "chapter" && state.rowIndex > 0) {
-        state.rowIndex--; state.variantIndex = 0; state.activeRevisionIndex = null;
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        renderWorkspace();
-      } else if (state.wsMode === "playlist" && state.playlistIndex > 0) {
-        state.playlistIndex--; state.activeRevisionIndex = null;
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        renderWorkspace();
-      }
-    });
-    document.getElementById("nextRowBtn").addEventListener("click", () => {
-      if (state.wsMode === "chapter") {
-        const ch = sync.catalog.byChapterId.get(state.currentChapterId);
-        if (ch && state.rowIndex < ch.rows.length - 1) {
-          state.rowIndex++; state.variantIndex = 0; state.activeRevisionIndex = null;
-          window.scrollTo({ top: 0, behavior: "smooth" });
-          renderWorkspace();
-        }
-      } else if (state.wsMode === "playlist" && state.playlistIndex < state.playlistQuestions.length - 1) {
-        state.playlistIndex++; state.activeRevisionIndex = null;
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        renderWorkspace();
-      }
-    });
-
-    // Native horizontal swipe snap detection
+    // Native horizontal swipe snap detection (chapter mode & swipeable playlist)
     const carousel = document.getElementById("variantCarousel");
     carousel.addEventListener("scroll", () => {
-      if (state.wsMode !== "chapter" || !carousel.clientWidth) return;
+      if (!carousel.clientWidth) return;
+      if (state.wsMode === "playlist" && !isSwipeablePlaylist()) return;
+      if (Date.now() < programmaticScrollUntil) return;
       if (carouselScrollTimer) clearTimeout(carouselScrollTimer);
       carouselScrollTimer = setTimeout(() => {
-        const nextIdx = Math.round(carousel.scrollLeft / carousel.clientWidth);
-        if (nextIdx !== state.variantIndex) {
-          state.variantIndex = nextIdx;
+        if (Date.now() < programmaticScrollUntil) return;
+        const slideEls = [...carousel.children];
+        if (!slideEls.length) return;
+        let nextIdx = 0;
+        let bestDist = Infinity;
+        slideEls.forEach((el, idx) => {
+          const dist = Math.abs(el.offsetLeft - carousel.scrollLeft);
+          if (dist < bestDist) { bestDist = dist; nextIdx = idx; }
+        });
+        const currIdx = state.wsMode === "chapter" ? state.variantIndex : state.playlistIndex;
+        if (nextIdx !== currIdx) {
+          if (state.wsMode === "chapter") state.variantIndex = nextIdx;
+          else state.playlistIndex = nextIdx;
           state.activeRevisionIndex = null;
-          updateVariantStripSelection();
+          updatePageDotsSelection();
           window.scrollTo({ top: 0, behavior: "smooth" });
           activateCurrentSlide();
         }
-      }, 90);
+      }, 110);
     }, { passive: true });
 
-    // Whole-workspace zoom buttons + debounced ink sharpening after native iPadOS pinch-to-zoom
-    document.getElementById("zoomOutBtn").addEventListener("click", () => setZoom(state.zoom - 0.15));
-    document.getElementById("zoomInBtn").addEventListener("click", () => setZoom(state.zoom + 0.15));
-    document.getElementById("zoomResetBtn").addEventListener("click", () => setZoom(1));
-
+    // Debounced ink sharpening after native iPadOS pinch-to-zoom
     if (window.visualViewport) {
       let vpTimer = null;
       window.visualViewport.addEventListener("resize", () => {
@@ -1664,7 +1694,7 @@
     // Practice clock pill pause/resume
     document.getElementById("wsClockPill").addEventListener("click", () => practiceClock.togglePause());
 
-    // Pencil Dock
+    // Top Sticky Pencil Dock
     document.querySelectorAll("#pencilDock [data-tool]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.tool.mode = btn.dataset.tool;
@@ -1712,6 +1742,119 @@
       document.getElementById("appToast").classList.remove("show");
       toastUndoAction = null;
     });
+
+    // Plan B: Manual Refresh Button + Background Version & Catalog Auto-Sync
+    let lastUpdateCheckAt = 0;
+    let updateBannerDismissed = false;
+    let refreshBusy = false;
+
+    const performHardReload = async () => {
+      try {
+        timeTracker?.flush();
+        await sync?.flushAllPending();
+      } catch (_) {}
+      const url = new URL(window.location.href);
+      url.searchParams.set("r", String(Date.now()));
+      window.location.replace(url.toString());
+    };
+
+    const fetchRemoteVersion = async () => {
+      if (window.__QUIZ_MOCK__) {
+        return window.__QUIZ_MOCK__.remoteVersion || null;
+      }
+      try {
+        const res = await fetch(`./version.json?_=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) return null;
+        const data = await res.json();
+        return data?.version || null;
+      } catch (_) {
+        return null;
+      }
+    };
+
+    const hasNewFrontendVersion = async () => {
+      const localVer = window.CHEM_CONFIG?.APP_VERSION || "";
+      const remoteVer = await fetchRemoteVersion();
+      return Boolean(remoteVer && localVer && remoteVer !== localVer);
+    };
+
+    const showUpdateBanner = () => {
+      if (updateBannerDismissed) return;
+      document.getElementById("updateBanner")?.classList.add("show");
+    };
+
+    const refreshActiveViewData = async () => {
+      if (!sync?.user) return;
+      await sync.loadCatalog(true);
+      sync.detailCache.clear();
+      state.attempts = await sync.loadAttemptMetadata();
+      const activeId = document.querySelector(".view-screen.active")?.id;
+      if (activeId === "viewSubjects") renderSubjectHub();
+      else if (activeId === "viewChapters") renderChapterHub();
+      else if (activeId === "viewFilter") renderFilterExplorer();
+      else if (activeId === "viewWorkspace") await renderWorkspace();
+    };
+
+    const handleManualRefresh = async (btn) => {
+      if (refreshBusy) return;
+      refreshBusy = true;
+      btn?.classList.add("spinning");
+      setTopLoading(true);
+      try {
+        timeTracker?.flush();
+        await sync?.flushAllPending();
+        if (await hasNewFrontendVersion()) {
+          showToast("偵測到新版本，正在重新載入...");
+          await performHardReload();
+          return;
+        }
+        await refreshActiveViewData();
+        showToast("已同步最新題庫與紀錄");
+      } catch (err) {
+        console.warn("Refresh failed:", err);
+        showToast("重新整理失敗，請檢查網路連線");
+      } finally {
+        btn?.classList.remove("spinning");
+        setTopLoading(false);
+        refreshBusy = false;
+      }
+    };
+
+    const checkForUpdatesAndSync = async () => {
+      const now = Date.now();
+      if (now - lastUpdateCheckAt < 20000) return;
+      lastUpdateCheckAt = now;
+      if (await hasNewFrontendVersion()) {
+        showUpdateBanner();
+        return;
+      }
+      // Silently refresh catalog when returning to hub views so newly added questions appear automatically
+      const activeId = document.querySelector(".view-screen.active")?.id;
+      if (sync?.user && !window.__QUIZ_MOCK__ && (activeId === "viewSubjects" || activeId === "viewChapters" || activeId === "viewFilter")) {
+        try {
+          await refreshActiveViewData();
+        } catch (_) {}
+      }
+    };
+
+    document.querySelectorAll(".app-refresh-btn").forEach((btn) => {
+      btn.addEventListener("click", () => handleManualRefresh(btn));
+    });
+    document.getElementById("updateBannerReloadBtn")?.addEventListener("click", () => performHardReload());
+    document.getElementById("updateBannerCloseBtn")?.addEventListener("click", () => {
+      updateBannerDismissed = true;
+      document.getElementById("updateBanner")?.classList.remove("show");
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) checkForUpdatesAndSync();
+    });
+    window.addEventListener("focus", () => {
+      if (!document.hidden) checkForUpdatesAndSync();
+    });
+
+    // Expose hook for automated UI verification of Plan B update banner
+    window.__CHECK_APP_UPDATES__ = checkForUpdatesAndSync;
   }
 
   async function routeAfterAuth() {
