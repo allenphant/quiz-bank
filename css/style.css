@@ -907,8 +907,11 @@ html, body {
 .q-options {
   margin-top: 14px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: 1fr;
   gap: 8px;
+}
+.q-options.compact {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 }
 .opt-btn {
   display: flex;

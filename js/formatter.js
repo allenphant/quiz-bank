@@ -38,13 +38,17 @@
   function formatRichText(raw) {
     if (!raw) return "";
     let out = sanitizeHtml(String(raw));
+    // Collapse whitespace/newlines inside <table> markup so browsers never foster-parent <br> above tables
+    out = out.replace(/<table[\s\S]*?<\/table>/gi, (tbl) => tbl.replace(/>\s+</g, "><"));
     // Friendly stacked fraction syntax: [[ numerator / denominator ]]
     out = out.replace(/\[\[\s*([^[\]/]+?)\s*\/\s*([^[\]]+?)\s*\]\]/g, (_, num, den) => {
       return `<span class="frac"><span class="num">${num.trim()}</span><span class="den">${den.trim()}</span></span>`;
     });
     // Friendly bold syntax: **text**
     out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-    // Preserve explicit line breaks if plain text
+    // Strip newlines immediately before/after block or table tags or <br>, then convert remaining plain newlines
+    out = out.replace(/(<\/?(?:table|thead|tbody|tr|th|td|div|ul|ol|li|p|br)[^>]*>)\s*\r?\n\s*/gi, "$1");
+    out = out.replace(/\s*\r?\n\s*(<\/?(?:table|thead|tbody|tr|th|td|div|ul|ol|li|p)[^>]*>)/gi, "$1");
     out = out.replace(/\r?\n/g, "<br>");
     return out;
   }
