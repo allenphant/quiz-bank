@@ -2027,6 +2027,61 @@ html, body {
   color: #ffffff;
 }
 
+/* ----------------------------------------------------------------------------
+   Offline-First Mode Banner, Sync Pill & Online-Only Guard Cues
+   ---------------------------------------------------------------------------- */
+.status-pill.offline .status-dot {
+  background: var(--warn);
+}
+.status-pill.offline {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.offline-banner {
+  position: sticky;
+  top: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: var(--warn-bg);
+  border-bottom: 1px solid var(--warn-border);
+  color: var(--warn);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+}
+.offline-banner.syncing {
+  background: var(--info-bg);
+  border-bottom-color: var(--info-border);
+  color: var(--info);
+}
+.offline-banner-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 auto;
+}
+.offline-banner.syncing .offline-banner-dot {
+  animation: pulseDot 1s ease-in-out infinite;
+}
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.8); }
+}
+
+body.app-is-offline .app-refresh-btn,
+body.app-is-offline .logout-btn,
+body.app-is-offline .admin-entry-btn,
+body.app-is-offline [data-action="save-note"] {
+  opacity: 0.52;
+}
+
 
 
 

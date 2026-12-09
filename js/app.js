@@ -220,12 +220,35 @@
 
   function updateSyncBadges(status, text) {
     document.querySelectorAll(".sync-pill").forEach((p) => {
-      p.classList.remove("synced", "saving", "error");
-      if (status === "synced" || status === "saving" || status === "error") p.classList.add(status);
+      p.classList.remove("synced", "saving", "error", "offline");
+      if (status === "synced" || status === "saving" || status === "error" || status === "offline") {
+        p.classList.add(status);
+      }
     });
     document.querySelectorAll(".sync-text").forEach((el) => {
       el.textContent = text;
     });
+  }
+
+  function updateOfflineUI({ online, pendingCount = 0, replaying = false } = {}) {
+    document.body.classList.toggle("app-is-offline", !online);
+    const banner = document.getElementById("offlineBanner");
+    const bannerText = document.getElementById("offlineBannerText");
+    if (!banner || !bannerText) return;
+
+    if (!online) {
+      banner.classList.remove("hidden", "syncing");
+      bannerText.textContent = pendingCount > 0
+        ? `離線模式・已於本機暫存 ${pendingCount} 筆作答紀錄，恢復網路連線將自動同步`
+        : "離線模式・可正常手寫作答與看詳解，筆跡會自動存於本機";
+    } else if (replaying || pendingCount > 0) {
+      banner.classList.remove("hidden");
+      banner.classList.add("syncing");
+      bannerText.textContent = `已恢復連線・正在自動同步 ${pendingCount} 筆離線作答至雲端...`;
+    } else {
+      banner.classList.add("hidden");
+      banner.classList.remove("syncing");
+    }
   }
 
   function updateTeacherBanners() {
@@ -1473,6 +1496,7 @@
 
     // Teacher Single-Column Note Save
     slideEl.querySelector('[data-action="save-note"]')?.addEventListener("click", async () => {
+      if (!sync.requireOnline("儲存老師批註")) return;
       const ta = slideEl.querySelector("[data-note-input]");
       if (!ta) return;
       setTopLoading(true);
@@ -1731,6 +1755,11 @@
       e.preventDefault();
       const msgEl = document.getElementById("loginMsg");
       const btn = document.getElementById("loginSubmitBtn");
+      if (!sync.checkOnline()) {
+        msgEl.textContent = "目前處於離線狀態，請連線網路後再登入帳號";
+        msgEl.className = "form-msg show err";
+        return;
+      }
       let rawEmail = document.getElementById("loginEmail").value.trim();
       const pw = document.getElementById("loginPassword").value;
       if (rawEmail && !rawEmail.includes("@")) {
@@ -1752,18 +1781,20 @@
       }
     });
 
-    // Logout buttons
+    // Logout buttons (blocked when offline so unsynced local work is never lost)
     document.querySelectorAll(".logout-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
-        await sync.signOut();
+        const ok = await sync.signOut();
+        if (!ok) return;
         state.attempts = {};
         showView("login");
       });
     });
 
-    // Admin entry / return buttons
+    // Admin entry / return buttons (online-only)
     document.querySelectorAll(".admin-entry-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
+        if (!sync.requireOnline("開啟管理儀表板")) return;
         sync.viewingStudentId = null;
         showView("admin");
         await admin.open();
@@ -1771,6 +1802,7 @@
     });
     ["subReturnAdminBtn", "chReturnAdminBtn", "wsReturnAdminBtn"].forEach((id) => {
       document.getElementById(id)?.addEventListener("click", async () => {
+        if (!sync.requireOnline("返回管理儀表板")) return;
         sync.viewingStudentId = null;
         showView("admin");
         await admin.open();
@@ -1810,6 +1842,7 @@
     // Workspace back & navigation
     document.getElementById("wsBackBtn").addEventListener("click", async () => {
       if (state.wsReturnView === "admin") {
+        if (!sync.requireOnline("返回管理儀表板")) return;
         sync.viewingStudentId = null;
         showView("admin");
         await admin.open("review");
@@ -2014,12 +2047,14 @@
 
     const handleManualRefresh = async (btn) => {
       if (refreshBusy) return;
+      if (!sync.requireOnline("重新整理並同步最新題庫")) return;
       refreshBusy = true;
       btn?.classList.add("spinning");
       setTopLoading(true);
       try {
         timeTracker?.flush();
         await sync?.flushAllPending();
+        await sync?.replayOfflineQueue();
         if (await hasNewFrontendVersion()) {
           showToast("偵測到新版本，正在重新載入...");
           await performHardReload();
@@ -2038,6 +2073,7 @@
     };
 
     const checkForUpdatesAndSync = async () => {
+      if (!sync?.checkOnline()) return;
       const now = Date.now();
       if (now - lastUpdateCheckAt < 20000) return;
       lastUpdateCheckAt = now;
@@ -2057,7 +2093,10 @@
     document.querySelectorAll(".app-refresh-btn").forEach((btn) => {
       btn.addEventListener("click", () => handleManualRefresh(btn));
     });
-    document.getElementById("updateBannerReloadBtn")?.addEventListener("click", () => performHardReload());
+    document.getElementById("updateBannerReloadBtn")?.addEventListener("click", () => {
+      if (!sync.requireOnline("下載最新版本")) return;
+      performHardReload();
+    });
     document.getElementById("updateBannerCloseBtn")?.addEventListener("click", () => {
       updateBannerDismissed = true;
       document.getElementById("updateBanner")?.classList.remove("show");
@@ -2074,26 +2113,41 @@
     window.__CHECK_APP_UPDATES__ = checkForUpdatesAndSync;
   }
 
-  async function routeAfterAuth() {
+  async function routeAfterAuth(isOfflineBoot = false) {
     setTopLoading(true);
     try {
       updateTeacherBanners();
-      if (sync.isTeacher()) {
+      if (sync.isTeacher() && !isOfflineBoot && sync.checkOnline()) {
         showView("admin");
         await admin.open("overview");
       } else {
         await openSubjectHub();
+        if (isOfflineBoot) {
+          showToast("已啟用離線模式，可正常作答並在連網後自動同步");
+        }
       }
     } finally {
       setTopLoading(false);
     }
   }
 
+  function registerOfflineServiceWorker() {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    if (window.location.protocol !== "https:" && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
+      return;
+    }
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+
   async function boot() {
     initTheme();
-    setAppLoader(true, "正在連線雲端題庫...");
+    registerOfflineServiceWorker();
+    setAppLoader(true, navigator.onLine === false ? "正在載入本機離線題庫..." : "正在連線雲端題庫...");
     sync = new window.SyncManager();
+    window.__SYNC__ = sync;
     sync.onStatusChange = (status, text) => updateSyncBadges(status, text);
+    sync.onGuardBlocked = (msg) => showToast(msg);
+    sync.onConnectivityChange = (info) => updateOfflineUI(info);
 
     timeTracker = new window.ActiveTimeTracker({
       isDisabled: () => sync.isViewingStudent() || isQuestionRevisionPreview(getActiveQuestion()?.id),
@@ -2125,6 +2179,7 @@
         try { await openSubjectHub(); } finally { setTopLoading(false); }
       },
       onJumpToStudentQuestion: async (studentId, questionId) => {
+        if (!sync.requireOnline("檢視學員作答")) return;
         setTopLoading(true);
         try {
           sync.viewingStudentId = studentId;
@@ -2153,9 +2208,10 @@
 
     try {
       const initRes = await sync.init();
-      if (initRes.mode === "cloud") {
-        setAppLoader(true, "載入科目與學習進度...");
-        await routeAfterAuth();
+      sync.emitConnectivity();
+      if (initRes.mode === "cloud" || initRes.mode === "offline") {
+        setAppLoader(true, initRes.mode === "offline" ? "載入本機題庫與作答進度..." : "載入科目與學習進度...");
+        await routeAfterAuth(initRes.mode === "offline");
       } else {
         showView("login");
       }
