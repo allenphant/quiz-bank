@@ -53,7 +53,104 @@
   let practiceClock = null;
   let toastTimer = null;
   let toastUndoAction = null;
+  let feedbackTimer = null;
   let carouselScrollTimer = null;
+  let activeSlideObserver = null;
+  let loadingCount = 0;
+
+  // --------------------------------------------------------------------------
+  // Loading Indicators (Boot Overlay + Top Indeterminate Bar)
+  // --------------------------------------------------------------------------
+  function setAppLoader(visible, text) {
+    const el = document.getElementById("appLoader");
+    const txt = document.getElementById("appLoaderText");
+    if (txt && text) txt.textContent = text;
+    if (el) el.classList.toggle("active", !!visible);
+  }
+
+  function setTopLoading(active) {
+    loadingCount = Math.max(0, loadingCount + (active ? 1 : -1));
+    document.getElementById("topLoadingBar")?.classList.toggle("active", loadingCount > 0);
+  }
+
+  // --------------------------------------------------------------------------
+  // Answer Feedback Animation (Correct Spring-Pop / Wrong Soft Shake)
+  // --------------------------------------------------------------------------
+  function triggerAnswerFeedback(slideEl, isCorrect, inMistakeBook) {
+    if (typeof isCorrect !== "boolean") return;
+
+    // Trigger crisp button micro-animations
+    slideEl.querySelectorAll(".opt-btn").forEach((btn) => {
+      btn.classList.remove("anim-correct", "anim-wrong");
+      void btn.offsetWidth;
+      if (btn.classList.contains("correct")) btn.classList.add("anim-correct");
+      else if (btn.classList.contains("wrong")) btn.classList.add("anim-wrong");
+    });
+
+    const pop = document.getElementById("answerFeedbackPop");
+    if (!pop) return;
+    if (feedbackTimer) clearTimeout(feedbackTimer);
+
+    if (isCorrect) {
+      const dots = [
+        [-22, -18], [0, -24], [22, -18], [26, 0],
+        [20, 18], [0, 22], [-20, 18], [-26, 0]
+      ].map(([dx, dy]) => `<span class="fb-burst-dot" style="--dx:${dx}px; --dy:${dy}px;"></span>`).join("");
+
+      const msg = inMistakeBook ? "答對了！可點擊下方「標記已攻克」" : "答對了！觀念完全掌握";
+      pop.innerHTML = `
+        <div class="fb-pill ok">
+          ${dots}
+          <span class="fb-icon">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <polyline class="fb-stroke" points="20 6 9 17 4 12"></polyline>
+            </svg>
+          </span>
+          <span>${msg}</span>
+        </div>`;
+    } else {
+      pop.innerHTML = `
+        <div class="fb-pill wrong">
+          <span class="fb-icon">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <line class="fb-stroke" x1="18" y1="6" x2="6" y2="18"></line>
+              <line class="fb-stroke" x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </span>
+          <span>已自動收錄錯題本・先對照下方推導</span>
+        </div>`;
+    }
+
+    pop.classList.remove("show");
+    void pop.offsetWidth;
+    pop.classList.add("show");
+    feedbackTimer = setTimeout(() => {
+      pop.classList.remove("show");
+    }, 2400);
+  }
+
+  // Keep .variant-carousel height synced strictly to the ACTIVE slide so a neighbor's
+  // long expanded solution never leaves a giant blank void under a shorter sibling card.
+  function syncCarouselHeight(slideEl) {
+    const carousel = document.getElementById("variantCarousel");
+    if (!carousel) return;
+    if (activeSlideObserver) {
+      activeSlideObserver.disconnect();
+      activeSlideObserver = null;
+    }
+    const card = slideEl?.querySelector(".q-card");
+    if (!card) {
+      carousel.style.height = "";
+      return;
+    }
+    const apply = () => {
+      const h = Math.ceil(card.offsetHeight);
+      if (h > 0) carousel.style.height = `${h + 4}px`;
+    };
+    apply();
+    activeSlideObserver = new ResizeObserver(apply);
+    activeSlideObserver.observe(card);
+  }
 
   // --------------------------------------------------------------------------
   // Theme (Style B Light / Dark Mode)
@@ -66,7 +163,7 @@
       btn.innerHTML = t === "dark" ? SUN_SVG : MOON_SVG;
     });
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", t === "dark" ? "#09090b" : "#18181b");
+    if (meta) meta.setAttribute("content", t === "dark" ? "#09090b" : "#ffffff");
     // Redraw visible ink canvases so dark ink adapts cleanly on dark mode
     state.inkControllers.forEach((ctrl) => ctrl.redrawAll());
   }
@@ -984,6 +1081,9 @@
       ${diagHtml}
       ${trapsHtml}
       ${takeawayHtml}
+      <div class="sol-footer-collapse">
+        <button type="button" class="btn sm" data-action="collapse-sol">收合詳解並回到題目</button>
+      </div>
     `;
   }
 
@@ -1102,15 +1202,16 @@
       });
     });
 
-    // Reveal / Hide Solution
-    slideEl.querySelector('[data-action="reveal"]')?.addEventListener("click", () => {
+    // Reveal / Hide Solution + Answer Feedback Animations
+    const toggleSolutionPanel = (forceHide = false) => {
       const panel = slideEl.querySelector("[data-sol-panel]");
+      if (!panel) return;
       if (sync.isViewingStudent()) {
-        panel.classList.toggle("hidden");
+        panel.classList.toggle("hidden", forceHide ? true : undefined);
         return;
       }
 
-      if (!att.is_revealed) {
+      if (!att.is_revealed && !forceHide) {
         att.is_revealed = true;
         // Auto-grade MCQ
         if ((q.answer_keys || []).length > 0) {
@@ -1128,8 +1229,11 @@
         timeTracker.setPhase("review");
         sync.scheduleSaveAttempt(q, att, { immediate: true });
         panel.innerHTML = buildSolutionPanelHtml(q, att);
-        panel.classList.remove("hidden");
+        panel.classList.remove("hidden", "anim-reveal");
+        void panel.offsetWidth;
+        panel.classList.add("anim-reveal");
         applyOptionVisuals(slideEl, q, att.selected_options || [], true);
+        triggerAnswerFeedback(slideEl, att.is_correct, isInMistakeBook(att));
         const revBtn = slideEl.querySelector('[data-action="reveal"]');
         if (revBtn) revBtn.textContent = "收合詳解";
         const starBtn = slideEl.querySelector('[data-action="star"]');
@@ -1138,15 +1242,31 @@
           starBtn.innerHTML = `${STAR_FILLED}<span>已在錯題本</span>`;
         }
       } else {
-        const willHide = !panel.classList.contains("hidden");
+        const willHide = forceHide || !panel.classList.contains("hidden");
         panel.classList.toggle("hidden", willHide);
+        if (!willHide) {
+          panel.classList.remove("anim-reveal");
+          void panel.offsetWidth;
+          panel.classList.add("anim-reveal");
+        }
         const revBtn = slideEl.querySelector('[data-action="reveal"]');
         if (revBtn) revBtn.textContent = willHide ? "展開詳解" : "收合詳解";
+        if (forceHide) {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      }
+    };
+
+    slideEl.querySelector('[data-action="reveal"]')?.addEventListener("click", () => toggleSolutionPanel(false));
+    slideEl.querySelector("[data-sol-panel]")?.addEventListener("click", (e) => {
+      if (e.target.closest('[data-action="collapse-sol"]')) {
+        toggleSolutionPanel(true);
       }
     });
 
     // Clean-Canvas Retry (archives previous strokes + options to attempt_revisions)
     slideEl.querySelector('[data-action="new-retry"]')?.addEventListener("click", async () => {
+      setTopLoading(true);
       try {
         timeTracker.flush();
         const res = await sync.archiveAndStartRetry(q, att, {
@@ -1161,6 +1281,8 @@
         }
       } catch (err) {
         showToast("封存重練失敗：" + err.message);
+      } finally {
+        setTopLoading(false);
       }
     });
 
@@ -1168,12 +1290,15 @@
     slideEl.querySelector('[data-action="save-note"]')?.addEventListener("click", async () => {
       const ta = slideEl.querySelector("[data-note-input]");
       if (!ta) return;
+      setTopLoading(true);
       try {
         await sync.saveTeacherNote(sync.viewingStudentId, q.id, ta.value);
         att.teacher_note = ta.value;
         showToast("已儲存老師批註（不影響學員筆跡）");
       } catch (err) {
         showToast("批註儲存失敗：" + err.message);
+      } finally {
+        setTopLoading(false);
       }
     });
   }
@@ -1184,8 +1309,20 @@
     const ink = state.inkControllers.get(q.id);
     state.activeInk = ink || null;
 
-    // Lazy-load strokes & revision history for this question
-    const detail = await sync.loadQuestionDetail(q.id);
+    const slideEl = document.querySelector(`.variant-slide[data-qid="${CSS.escape(q.id)}"]`);
+    if (slideEl) syncCarouselHeight(slideEl);
+
+    const padEl = slideEl?.querySelector(".q-pad");
+    if (padEl) padEl.classList.add("loading-ink");
+    setTopLoading(true);
+    let detail = { strokes: [], pad_height: 260, revisions: [] };
+    try {
+      detail = await sync.loadQuestionDetail(q.id);
+    } finally {
+      if (padEl) padEl.classList.remove("loading-ink");
+      setTopLoading(false);
+    }
+
     const att = getAttempt(q);
     att.strokes = detail.strokes;
     att.pad_height = detail.pad_height || att.pad_height || 260;
@@ -1195,7 +1332,6 @@
     }
 
     // Populate revision history timeline pills
-    const slideEl = document.querySelector(`.variant-slide[data-qid="${CSS.escape(q.id)}"]`);
     if (slideEl) {
       const pillsWrap = slideEl.querySelector("[data-rev-pills]");
       if (pillsWrap) {
@@ -1227,6 +1363,7 @@
           });
         });
       }
+      syncCarouselHeight(slideEl);
     }
 
     // Start silent active time tracking (disabled automatically if teacher is inspecting a student)
@@ -1254,6 +1391,7 @@
     state.activeRevisionIndex = null;
     carousel.scrollTo({ left: clamped * carousel.clientWidth, behavior: "smooth" });
     updateVariantStripSelection();
+    window.scrollTo({ top: 0, behavior: "smooth" });
     activateCurrentSlide();
   }
 
@@ -1460,19 +1598,27 @@
 
     document.getElementById("prevRowBtn").addEventListener("click", () => {
       if (state.wsMode === "chapter" && state.rowIndex > 0) {
-        state.rowIndex--; state.variantIndex = 0; state.activeRevisionIndex = null; renderWorkspace();
+        state.rowIndex--; state.variantIndex = 0; state.activeRevisionIndex = null;
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        renderWorkspace();
       } else if (state.wsMode === "playlist" && state.playlistIndex > 0) {
-        state.playlistIndex--; state.activeRevisionIndex = null; renderWorkspace();
+        state.playlistIndex--; state.activeRevisionIndex = null;
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        renderWorkspace();
       }
     });
     document.getElementById("nextRowBtn").addEventListener("click", () => {
       if (state.wsMode === "chapter") {
         const ch = sync.catalog.byChapterId.get(state.currentChapterId);
         if (ch && state.rowIndex < ch.rows.length - 1) {
-          state.rowIndex++; state.variantIndex = 0; state.activeRevisionIndex = null; renderWorkspace();
+          state.rowIndex++; state.variantIndex = 0; state.activeRevisionIndex = null;
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          renderWorkspace();
         }
       } else if (state.wsMode === "playlist" && state.playlistIndex < state.playlistQuestions.length - 1) {
-        state.playlistIndex++; state.activeRevisionIndex = null; renderWorkspace();
+        state.playlistIndex++; state.activeRevisionIndex = null;
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        renderWorkspace();
       }
     });
 
@@ -1487,6 +1633,7 @@
           state.variantIndex = nextIdx;
           state.activeRevisionIndex = null;
           updateVariantStripSelection();
+          window.scrollTo({ top: 0, behavior: "smooth" });
           activateCurrentSlide();
         }
       }, 90);
@@ -1561,17 +1708,23 @@
   }
 
   async function routeAfterAuth() {
-    updateTeacherBanners();
-    if (sync.isTeacher()) {
-      showView("admin");
-      await admin.open("overview");
-    } else {
-      await openSubjectHub();
+    setTopLoading(true);
+    try {
+      updateTeacherBanners();
+      if (sync.isTeacher()) {
+        showView("admin");
+        await admin.open("overview");
+      } else {
+        await openSubjectHub();
+      }
+    } finally {
+      setTopLoading(false);
     }
   }
 
   async function boot() {
     initTheme();
+    setAppLoader(true, "正在連線雲端題庫...");
     sync = new window.SyncManager();
     sync.onStatusChange = (status, text) => updateSyncBadges(status, text);
 
@@ -1601,35 +1754,46 @@
       showToast,
       onSwitchToPractice: async () => {
         sync.viewingStudentId = null;
-        await openSubjectHub();
+        setTopLoading(true);
+        try { await openSubjectHub(); } finally { setTopLoading(false); }
       },
       onJumpToStudentQuestion: async (studentId, questionId) => {
-        sync.viewingStudentId = studentId;
-        sync.detailCache.clear();
-        state.attempts = await sync.loadAttemptMetadata(studentId);
-        if (questionId) {
-          const q = sync.catalog.byQuestionId.get(questionId);
-          if (q) {
-            state.currentSubjectId = q.subject_id;
-            const ch = sync.catalog.byChapterId.get(q.chapter_id);
-            const rIdx = ch ? ch.rows.findIndex((r) => r.id === q.row_id) : 0;
-            const row = ch?.rows?.[Math.max(0, rIdx)];
-            const vIdx = row ? row.questions.findIndex((x) => x.id === q.id) : 0;
-            await openChapterWorkspace(q.chapter_id, Math.max(0, rIdx), Math.max(0, vIdx), "admin");
-            return;
+        setTopLoading(true);
+        try {
+          sync.viewingStudentId = studentId;
+          sync.detailCache.clear();
+          state.attempts = await sync.loadAttemptMetadata(studentId);
+          if (questionId) {
+            const q = sync.catalog.byQuestionId.get(questionId);
+            if (q) {
+              state.currentSubjectId = q.subject_id;
+              const ch = sync.catalog.byChapterId.get(q.chapter_id);
+              const rIdx = ch ? ch.rows.findIndex((r) => r.id === q.row_id) : 0;
+              const row = ch?.rows?.[Math.max(0, rIdx)];
+              const vIdx = row ? row.questions.findIndex((x) => x.id === q.id) : 0;
+              await openChapterWorkspace(q.chapter_id, Math.max(0, rIdx), Math.max(0, vIdx), "admin");
+              return;
+            }
           }
+          await openSubjectHub();
+        } finally {
+          setTopLoading(false);
         }
-        await openSubjectHub();
       }
     });
 
     bindEvents();
 
-    const initRes = await sync.init();
-    if (initRes.mode === "cloud") {
-      await routeAfterAuth();
-    } else {
-      showView("login");
+    try {
+      const initRes = await sync.init();
+      if (initRes.mode === "cloud") {
+        setAppLoader(true, "載入科目與學習進度...");
+        await routeAfterAuth();
+      } else {
+        showView("login");
+      }
+    } finally {
+      setAppLoader(false);
     }
   }
 

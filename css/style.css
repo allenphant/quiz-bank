@@ -667,11 +667,14 @@ html, body {
 
 .variant-carousel {
   display: flex;
+  align-items: flex-start;
   overflow-x: auto;
+  overflow-y: hidden;
   scroll-snap-type: x mandatory;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   gap: 16px;
+  transition: height 0.22s ease;
 }
 .variant-carousel::-webkit-scrollbar { display: none; }
 .variant-carousel.zoom-locked { overflow-x: hidden; }
@@ -1474,3 +1477,207 @@ html, body {
   .filter-group { flex-direction: column; gap: 6px; }
   .filter-group-label { width: auto; padding-top: 0; }
 }
+
+/* ----------------------------------------------------------------------------
+   Loading Animations (Top Indeterminate Bar + Full-Screen Boot Loader)
+   ---------------------------------------------------------------------------- */
+.top-loading-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  z-index: 95;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s;
+}
+.top-loading-bar.active { opacity: 1; }
+.top-loading-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 42%;
+  background: var(--primary);
+  border-radius: 999px;
+  animation: topBarSlide 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes topBarSlide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(270%); }
+}
+
+.app-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.26s ease;
+}
+.app-loader.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+.loader-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+.loader-ring-wrap {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg);
+}
+.loader-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2.5px solid var(--border);
+  border-top-color: var(--primary);
+  animation: spinRing 0.85s linear infinite;
+}
+.loader-title { font-size: 15.5px; font-weight: 700; letter-spacing: -0.01em; }
+.loader-sub { font-size: 13px; color: var(--fg-muted); }
+@keyframes spinRing {
+  to { transform: rotate(360deg); }
+}
+
+/* Inline Canvas Loading Pulse */
+.q-pad.loading-ink::after {
+  content: "載入手寫筆跡中...";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--fg-muted);
+  background: var(--surface);
+  opacity: 0.72;
+  animation: pulseFade 1.2s ease-in-out infinite;
+}
+@keyframes pulseFade {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.85; }
+}
+
+/* ----------------------------------------------------------------------------
+   Answer Feedback Animations (Correct Spring-Pop / Wrong Soft Shake / Solution Reveal)
+   ---------------------------------------------------------------------------- */
+.opt-btn.anim-correct {
+  animation: optCorrectPop 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.opt-btn.anim-wrong {
+  animation: optWrongShake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+@keyframes optCorrectPop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.028); box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.22); }
+  100% { transform: scale(1); }
+}
+@keyframes optWrongShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  45% { transform: translateX(5px); }
+  70% { transform: translateX(-3px); }
+  88% { transform: translateX(2px); }
+}
+
+.sol-panel.anim-reveal {
+  animation: solSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes solSlideIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.sol-footer-collapse {
+  margin-top: 14px;
+  display: flex;
+  justify-content: center;
+}
+
+.answer-feedback-pop {
+  position: fixed;
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-14px) scale(0.95);
+  z-index: 85;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.answer-feedback-pop.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(1);
+}
+.fb-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.fb-pill.ok {
+  border-color: var(--ok-border);
+  color: var(--ok);
+  background: var(--ok-bg);
+}
+.fb-pill.wrong {
+  border-color: var(--warn-border);
+  color: var(--warn);
+  background: var(--warn-bg);
+}
+.fb-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.fb-pill.ok .fb-icon { background: var(--ok); color: #ffffff; }
+.fb-pill.wrong .fb-icon { background: var(--warn); color: #ffffff; }
+.fb-stroke {
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: drawStroke 0.38s 0.08s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes drawStroke {
+  to { stroke-dashoffset: 0; }
+}
+.fb-burst-dot {
+  position: absolute;
+  left: 26px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  animation: burstOut 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes burstOut {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.3); }
+}
+
