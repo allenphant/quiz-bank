@@ -1760,4 +1760,188 @@ html, body {
   .pencil-bar-wrap { top: 0; position: static; }
 }
 
+/* ----------------------------------------------------------------------------
+   Eraser Mode Segmented Toggle & Live Circular Radius Cursor
+   ---------------------------------------------------------------------------- */
+.eraser-mode-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+.eraser-mode-seg .seg-btn {
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.eraser-mode-seg .seg-btn.active {
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: var(--shadow-sm);
+}
+
+.eraser-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(24, 24, 27, 0.78);
+  background: rgba(24, 24, 27, 0.08);
+  pointer-events: none;
+  z-index: 25;
+  opacity: 0;
+  transition: opacity 0.08s ease;
+  will-change: transform;
+}
+.eraser-cursor.partial {
+  border-style: solid;
+  border-color: rgba(220, 38, 38, 0.8);
+  background: rgba(220, 38, 38, 0.09);
+}
+.eraser-cursor.visible {
+  opacity: 1;
+}
+[data-theme="dark"] .eraser-cursor {
+  border-color: rgba(250, 250, 250, 0.82);
+  background: rgba(250, 250, 250, 0.12);
+}
+[data-theme="dark"] .eraser-cursor.partial {
+  border-color: rgba(248, 113, 113, 0.9);
+  background: rgba(248, 113, 113, 0.16);
+}
+
+/* ----------------------------------------------------------------------------
+   GoodNotes Lasso Floating Action Menu
+   ---------------------------------------------------------------------------- */
+.lasso-menu {
+  position: absolute;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  white-space: nowrap;
+}
+.lasso-menu-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+}
+.lasso-act-btn {
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.lasso-act-btn:hover { background: var(--surface-hover); }
+.lasso-act-btn.danger { color: var(--err); }
+.lasso-act-btn.danger:hover { background: var(--err-bg); }
+.lasso-color-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.lasso-color-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 1px var(--border-strong);
+  cursor: pointer;
+  padding: 0;
+}
+.lasso-color-dot:hover { transform: scale(1.14); }
+
+/* ----------------------------------------------------------------------------
+   Card-Only GPU Zoom Host, Reset Pill & Plan B Edge-Resistance Flip Hint
+   ---------------------------------------------------------------------------- */
+.q-card-zoom-host {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+}
+.q-card-zoom-host > .q-card {
+  will-change: transform;
+}
+
+.zoom-reset-pill {
+  position: fixed;
+  top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px) + 64px);
+  right: 18px;
+  z-index: 42;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+}
+.zoom-reset-pill:hover {
+  background: var(--primary);
+  color: var(--primary-fg);
+  border-color: var(--primary);
+}
+.zoom-reset-sep { opacity: 0.5; }
+
+.edge-flip-hint {
+  position: fixed;
+  top: 50%;
+  z-index: 50;
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-50%) scale(0.92);
+  transition: opacity 0.14s ease, transform 0.16s ease, background-color 0.14s ease, color 0.14s ease;
+}
+.edge-flip-hint.right { right: 16px; left: auto; }
+.edge-flip-hint.left { left: 16px; right: auto; }
+.edge-flip-hint.show {
+  opacity: 1;
+  transform: translateY(-50%) scale(1);
+}
+.edge-flip-hint.ready {
+  background: var(--primary);
+  color: var(--primary-fg);
+  border-color: var(--primary);
+  transform: translateY(-50%) scale(1.05);
+}
+
+
 

@@ -42,7 +42,7 @@
     activeRevisionIndex: null, // null = current live attempt, number = index into revisions[]
 
     zoom: 1,
-    tool: { mode: "pen", color: "#18181b", width: 2.4, fingerDraw: false },
+    tool: { mode: "pen", eraserMode: "stroke", color: "#18181b", width: 2.4, fingerDraw: false },
     inkControllers: new Map(),
     activeInk: null
   };
@@ -51,6 +51,7 @@
   let admin = null;
   let timeTracker = null;
   let practiceClock = null;
+  let cardZoomPan = null;
   let toastTimer = null;
   let toastUndoAction = null;
   let feedbackTimer = null;
@@ -129,8 +130,7 @@
     }, 2400);
   }
 
-  // Keep .variant-carousel height synced strictly to the ACTIVE slide so a neighbor's
-  // long expanded solution never leaves a giant blank void under a shorter sibling card.
+  // Keep .variant-carousel height synced strictly to the ACTIVE slide (accounting for card zoom)
   function syncCarouselHeight(slideEl) {
     const carousel = document.getElementById("variantCarousel");
     if (!carousel) return;
@@ -144,8 +144,10 @@
       return;
     }
     const apply = () => {
-      const h = Math.ceil(card.offsetHeight);
+      const sc = cardZoomPan ? cardZoomPan.getScale() : 1;
+      const h = Math.ceil(card.offsetHeight * sc);
       if (h > 0) carousel.style.height = `${h + 4}px`;
+      if (cardZoomPan) cardZoomPan.syncHostHeight();
     };
     apply();
     activeSlideObserver = new ResizeObserver(apply);
@@ -206,6 +208,7 @@
     if (state.view === "workspace" && viewName !== "workspace") {
       timeTracker.stop();
       practiceClock.stop();
+      cardZoomPan?.resetZoom({ silent: true, animate: false });
       document.getElementById("wsClockPill").classList.add("hidden");
     }
     state.view = viewName;
@@ -907,7 +910,7 @@
     renderWorkspacePageDots();
 
     const slides = getCurrentSlides();
-    carousel.innerHTML = slides.map((q) => `<div class="variant-slide" data-qid="${F.escapeHtml(q.id)}">${buildQuestionCardHtml(q)}</div>`).join("");
+    carousel.innerHTML = slides.map((q) => `<div class="variant-slide" data-qid="${F.escapeHtml(q.id)}"><div class="q-card-zoom-host">${buildQuestionCardHtml(q)}</div></div>`).join("");
 
     // Bind interactive card controls + mount ink controllers + lazy-load strokes & revisions
     for (const q of slides) {
@@ -1161,11 +1164,14 @@
       canvasEl,
       padEl,
       getToolState: () => state.tool,
-      getScale: () => state.zoom,
+      getScale: () => (cardZoomPan ? cardZoomPan.getScale() : 1),
       isReadOnly: () => sync.isViewingStudent() || state.activeRevisionIndex !== null,
       onActivate: (ctrl) => {
         state.activeInk = ctrl;
         timeTracker.markInteraction();
+      },
+      onClipboardChange: (hasClip) => {
+        document.getElementById("dockPaste")?.classList.toggle("hidden", !hasClip);
       },
       onChange: (ctrl) => {
         timeTracker.markInteraction();
@@ -1370,10 +1376,17 @@
   async function activateCurrentSlide() {
     const q = getActiveQuestion();
     if (!q) return;
+    state.inkControllers.forEach((ctrl, id) => {
+      if (id !== q.id) {
+        ctrl.clearSelection?.(true);
+        ctrl.hideEraserCursor?.();
+      }
+    });
     const ink = state.inkControllers.get(q.id);
     state.activeInk = ink || null;
 
     const slideEl = document.querySelector(`.variant-slide[data-qid="${CSS.escape(q.id)}"]`);
+    if (cardZoomPan) cardZoomPan.attachToSlide(slideEl);
     if (slideEl) syncCarouselHeight(slideEl);
 
     const padEl = slideEl?.querySelector(".q-pad");
@@ -1680,43 +1693,106 @@
       }, 110);
     }, { passive: true });
 
-    // Debounced ink sharpening after native iPadOS pinch-to-zoom
-    if (window.visualViewport) {
-      let vpTimer = null;
-      window.visualViewport.addEventListener("resize", () => {
-        if (vpTimer) clearTimeout(vpTimer);
-        vpTimer = setTimeout(() => {
-          state.inkControllers.forEach((ink) => ink.syncCanvasSize());
-        }, 280);
-      });
-    }
+    // Card-Only GPU Zoom & Pan Engine + Plan B Edge-Resistance Page Flip
+    cardZoomPan = new window.CardZoomPanController({
+      carouselEl: carousel,
+      resetPillEl: document.getElementById("zoomResetPill"),
+      resetTextEl: document.getElementById("zoomResetText"),
+      edgeHintEl: document.getElementById("edgeFlipHint"),
+      isFingerDrawOn: () => state.tool.fingerDraw,
+      isLassoDragging: () => Boolean(state.activeInk && state.activeInk.isLassoInteractionActive()),
+      canFlip: (dir) => {
+        const list = state.wsMode === "chapter" ? getCurrentSlides() : state.playlistQuestions;
+        const curr = state.wsMode === "chapter" ? state.variantIndex : state.playlistIndex;
+        const target = curr + dir;
+        return target >= 0 && target < list.length;
+      },
+      onFlip: (dir) => {
+        const list = state.wsMode === "chapter" ? getCurrentSlides() : state.playlistQuestions;
+        const curr = state.wsMode === "chapter" ? state.variantIndex : state.playlistIndex;
+        const target = curr + dir;
+        if (target < 0 || target >= list.length) return;
+        if (state.wsMode === "chapter" || isSwipeablePlaylist()) {
+          scrollToVariant(target);
+        } else {
+          state.playlistIndex = target;
+          state.activeRevisionIndex = null;
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          renderWorkspace();
+        }
+      },
+      onZoomChange: () => {
+        const q = getActiveQuestion();
+        const slideEl = q ? document.querySelector(`.variant-slide[data-qid="${CSS.escape(q.id)}"]`) : null;
+        if (slideEl) syncCarouselHeight(slideEl);
+      },
+      onZoomSettled: () => {
+        const q = getActiveQuestion();
+        const slideEl = q ? document.querySelector(`.variant-slide[data-qid="${CSS.escape(q.id)}"]`) : null;
+        if (slideEl) syncCarouselHeight(slideEl);
+        state.inkControllers.forEach((ink) => ink.syncCanvasSize());
+      }
+    });
+    window.__CARD_ZOOM__ = cardZoomPan;
 
     // Practice clock pill pause/resume
     document.getElementById("wsClockPill").addEventListener("click", () => practiceClock.togglePause());
 
-    // Top Sticky Pencil Dock
+    // Top Sticky Pencil Dock (Pen / Highlighter / Dual Eraser / GoodNotes Lasso)
+    const setActiveToolMode = (mode) => {
+      state.tool.mode = mode;
+      document.querySelectorAll("#pencilDock [data-tool]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tool === mode);
+      });
+      document.getElementById("eraserModeSeg")?.classList.toggle("hidden", mode !== "eraser");
+      if (mode !== "lasso") {
+        state.inkControllers.forEach((c) => c.clearSelection?.(true));
+      }
+      if (mode !== "eraser") {
+        state.inkControllers.forEach((c) => c.hideEraserCursor?.());
+      }
+    };
+
     document.querySelectorAll("#pencilDock [data-tool]").forEach((btn) => {
+      btn.addEventListener("click", () => setActiveToolMode(btn.dataset.tool));
+    });
+
+    document.querySelectorAll("#eraserModeSeg [data-eraser-mode]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.tool.mode = btn.dataset.tool;
-        document.querySelectorAll("#pencilDock [data-tool]").forEach((b) => b.classList.toggle("active", b === btn));
+        state.tool.eraserMode = btn.dataset.eraserMode;
+        document.querySelectorAll("#eraserModeSeg [data-eraser-mode]").forEach((b) => {
+          b.classList.toggle("active", b === btn);
+        });
       });
     });
+
     document.querySelectorAll("#pencilDock [data-color]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.tool.color = btn.dataset.color;
-        if (state.tool.mode === "eraser") {
-          state.tool.mode = "pen";
-          document.querySelectorAll("#pencilDock [data-tool]").forEach((b) => b.classList.toggle("active", b.dataset.tool === "pen"));
+        if (state.tool.mode === "lasso" && state.activeInk?.selectedIndices?.length > 0) {
+          state.activeInk.recolorSelected(state.tool.color);
+        } else if (state.tool.mode === "eraser" || state.tool.mode === "lasso") {
+          setActiveToolMode("pen");
         }
         document.querySelectorAll("#pencilDock [data-color]").forEach((b) => b.classList.toggle("active", b === btn));
       });
     });
+
     document.querySelectorAll("#pencilDock [data-width]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.tool.width = Number(btn.dataset.width);
         document.querySelectorAll("#pencilDock [data-width]").forEach((b) => b.classList.toggle("active", b === btn));
       });
     });
+
+    document.getElementById("dockPaste")?.addEventListener("click", () => {
+      if (!state.activeInk) return;
+      setActiveToolMode("lasso");
+      if (state.activeInk.pasteFromClipboard()) {
+        showToast("已貼上套索筆跡，可直接拖曳移動");
+      }
+    });
+
     document.getElementById("dockUndo").addEventListener("click", () => state.activeInk?.undo());
     document.getElementById("dockExpand").addEventListener("click", () => state.activeInk?.expandPad());
     document.getElementById("dockClear").addEventListener("click", () => state.activeInk?.clearInk());
