@@ -39,7 +39,7 @@
     variantIndex: 0,
     playlistQuestions: [],
     playlistIndex: 0,
-    activeRevisionIndex: null, // null = current live attempt, number = index into revisions[]
+    activeRevisionByQid: new Map(), // qid -> revision index | null (null = live attempt)
 
     zoom: 1,
     tool: { mode: "pen", eraserMode: "stroke", color: "#18181b", width: 2.4, fingerDraw: false },
@@ -55,8 +55,8 @@
   let toastTimer = null;
   let toastUndoAction = null;
   let feedbackTimer = null;
-  let carouselScrollTimer = null;
-  let activeSlideObserver = null;
+  let docLazyObserver = null;
+  let hydratedQids = new Set();
   let loadingCount = 0;
 
   // --------------------------------------------------------------------------
@@ -130,28 +130,20 @@
     }, 2400);
   }
 
-  // Keep .variant-carousel height synced strictly to the ACTIVE slide (accounting for card zoom)
-  function syncCarouselHeight(slideEl) {
-    const carousel = document.getElementById("variantCarousel");
-    if (!carousel) return;
-    if (activeSlideObserver) {
-      activeSlideObserver.disconnect();
-      activeSlideObserver = null;
-    }
-    const card = slideEl?.querySelector(".q-card");
-    if (!card) {
-      carousel.style.height = "";
-      return;
-    }
-    const apply = () => {
-      const sc = cardZoomPan ? cardZoomPan.getScale() : 1;
-      const h = Math.ceil(card.offsetHeight * sc);
-      if (h > 0) carousel.style.height = `${h + 4}px`;
-      if (cardZoomPan) cardZoomPan.syncHostHeight();
-    };
-    apply();
-    activeSlideObserver = new ResizeObserver(apply);
-    activeSlideObserver.observe(card);
+  function isQuestionRevisionPreview(qid) {
+    return qid ? state.activeRevisionByQid.has(qid) : false;
+  }
+
+  function hasAttemptWork(att) {
+    if (!att) return false;
+    return Boolean(
+      att.has_strokes
+      || (att.stroke_count || 0) > 0
+      || (Array.isArray(att.strokes) && att.strokes.length > 0)
+      || (Array.isArray(att.selected_options) && att.selected_options.length > 0)
+      || att.is_revealed
+      || typeof att.is_correct === "boolean"
+    );
   }
 
   // --------------------------------------------------------------------------
@@ -668,9 +660,12 @@
     });
 
     const matches = getFilteredQuestions();
+    const isMistakeMode = f.statuses.has("needs_review");
     document.getElementById("filterMatchCount").textContent = `符合條件：${matches.length} 題`;
     const startBtn = document.getElementById("startFilteredPracticeBtn");
-    startBtn.textContent = `開始連續練習這 ${matches.length} 題`;
+    startBtn.textContent = isMistakeMode
+      ? `開始全新錯題重練（${matches.length} 題）`
+      : `開始連續練習這 ${matches.length} 題`;
     startBtn.disabled = matches.length === 0;
 
     const listEl = document.getElementById("filterResultsList");
@@ -704,7 +699,7 @@
               ${starred ? STAR_FILLED : STAR_OUTLINE}
               <span>${starred ? "錯題本" : "收藏"}</span>
             </button>
-            <button type="button" class="btn sm primary" data-open-idx="${idx}">作答</button>
+            <button type="button" class="btn sm primary" data-open-idx="${idx}">${isMistakeMode ? "重練" : "作答"}</button>
           </div>
         </div>`;
     }).join("");
@@ -725,56 +720,103 @@
     });
   }
 
-  function launchFilteredPlaylist(questions, startIndex = 0) {
+  async function prepareFreshMistakeSession(questions) {
+    if (sync.isViewingStudent() || !questions.length) return 0;
+    const toArchive = questions.filter((q) => hasAttemptWork(state.attempts[q.id]));
+    if (!toArchive.length) return 0;
+
+    setAppLoader(true, `正在封存前次筆跡，開啟全新錯題頁（${toArchive.length} 題）...`);
+    let archivedCount = 0;
+    try {
+      timeTracker.flush();
+      const batchSize = 4;
+      for (let i = 0; i < toArchive.length; i += batchSize) {
+        const chunk = toArchive.slice(i, i + batchSize);
+        const results = await Promise.all(
+          chunk.map(async (q) => {
+            const att = getAttempt(q);
+            try {
+              const res = await sync.archiveAndStartRetry(q, att, {
+                mode: "review",
+                durationSeconds: att.solve_seconds || 0
+              });
+              if (res?.attempt) {
+                state.attempts[q.id] = res.attempt;
+                return true;
+              }
+            } catch (err) {
+              console.warn("Auto-archive mistake question failed:", q.id, err);
+            }
+            return false;
+          })
+        );
+        archivedCount += results.filter(Boolean).length;
+      }
+    } finally {
+      setAppLoader(false);
+    }
+    return archivedCount;
+  }
+
+  async function launchFilteredPlaylist(questions, startIndex = 0) {
     if (!questions.length) return;
+    const isMistakeMode = state.filter.statuses.has("needs_review");
+    let archivedCount = 0;
+    if (isMistakeMode && !sync.isViewingStudent()) {
+      archivedCount = await prepareFreshMistakeSession(questions);
+    }
     const timerOn = document.getElementById("optTimerEnable").checked;
     const timerMode = document.getElementById("optTimerMode").value;
     const timerMin = Number(document.getElementById("optTimerMinutes").value) || 15;
     practiceClock.configure({ enabled: timerOn, mode: timerMode, limitMinutes: timerMin });
-    openPlaylistWorkspace(questions, startIndex, "filter");
+    await openPlaylistWorkspace(questions, startIndex, "filter", { isMistakeMode });
+    if (archivedCount > 0) {
+      showToast(`已自動封存 ${archivedCount} 題前次筆跡，開啟全新空白錯題頁`);
+    }
   }
 
   // --------------------------------------------------------------------------
-  // Layer 4: Workspace (Chapter 2D Matrix OR Filtered Playlist)
+  // Layer 4: Workspace (Vertical Document Stack: Chapter Row OR Filtered Playlist)
   // --------------------------------------------------------------------------
   async function openChapterWorkspace(chapterId, rowIdx = 0, variantIdx = 0, returnView = "chapters") {
     state.wsMode = "chapter";
     state.wsReturnView = returnView;
+    state.wsIsMistakeMode = false;
     state.currentChapterId = chapterId;
     state.rowIndex = rowIdx;
     state.variantIndex = variantIdx;
-    state.activeRevisionIndex = null;
+    state.activeRevisionByQid.clear();
     updateTeacherBanners();
     showView("workspace");
     await renderWorkspace();
   }
 
-  async function openPlaylistWorkspace(questions, startIdx = 0, returnView = "filter") {
+  async function openPlaylistWorkspace(questions, startIdx = 0, returnView = "filter", { isMistakeMode = false } = {}) {
     state.wsMode = "playlist";
     state.wsReturnView = returnView;
+    state.wsIsMistakeMode = Boolean(isMistakeMode);
     state.playlistQuestions = questions;
     state.playlistIndex = Math.max(0, Math.min(startIdx, questions.length - 1));
-    state.activeRevisionIndex = null;
+    state.activeRevisionByQid.clear();
     updateTeacherBanners();
     showView("workspace");
     await renderWorkspace();
   }
 
   function destroyInkControllers() {
+    if (docLazyObserver) {
+      docLazyObserver.disconnect();
+      docLazyObserver = null;
+    }
+    hydratedQids.clear();
     state.inkControllers.forEach((c) => c.destroy());
     state.inkControllers.clear();
     state.activeInk = null;
   }
 
-  function isSwipeablePlaylist() {
-    return state.wsMode === "playlist" && state.playlistQuestions.length <= 12;
-  }
-
   function getCurrentSlides() {
     if (state.wsMode === "playlist") {
-      if (isSwipeablePlaylist()) return state.playlistQuestions;
-      const q = state.playlistQuestions[state.playlistIndex];
-      return q ? [q] : [];
+      return state.playlistQuestions;
     }
     const ch = sync.catalog.byChapterId.get(state.currentChapterId);
     const row = ch?.rows?.[state.rowIndex];
@@ -782,10 +824,7 @@
   }
 
   function getActiveSlideIndex() {
-    if (state.wsMode === "playlist") {
-      return isSwipeablePlaylist() ? state.playlistIndex : 0;
-    }
-    return state.variantIndex;
+    return state.wsMode === "playlist" ? state.playlistIndex : state.variantIndex;
   }
 
   function getActiveQuestion() {
@@ -804,7 +843,7 @@
       const idx = overrideIdx !== null ? overrideIdx : state.playlistIndex;
       const q = state.playlistQuestions[idx];
       const ch = q ? sync.catalog.byChapterId.get(q.chapter_id) : null;
-      document.getElementById("wsTitle").textContent = `自訂練習清單`;
+      document.getElementById("wsTitle").textContent = state.wsIsMistakeMode ? "錯題本重練" : "自訂練習清單";
       document.getElementById("wsSub").textContent = `${ch?.code || ""}・${q?.label || ""}（${idx + 1} / ${state.playlistQuestions.length}）`;
     }
   }
@@ -813,11 +852,9 @@
     const dotsWrap = document.getElementById("wsPageDots");
     if (!dotsWrap) return;
 
-    const list = state.wsMode === "chapter"
-      ? getCurrentSlides()
-      : state.playlistQuestions;
+    const list = getCurrentSlides();
     const total = list.length;
-    const activeIdx = state.wsMode === "chapter" ? state.variantIndex : state.playlistIndex;
+    const activeIdx = getActiveSlideIndex();
 
     if (total <= 1) {
       dotsWrap.innerHTML = "";
@@ -833,19 +870,11 @@
       dotsWrap.innerHTML = `<div class="page-dots-pill">${dotsHtml}</div>`;
       dotsWrap.querySelectorAll("[data-pidx]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          const targetIdx = Number(btn.dataset.pidx);
-          if (state.wsMode === "chapter" || isSwipeablePlaylist()) {
-            scrollToVariant(targetIdx);
-          } else {
-            state.playlistIndex = targetIdx;
-            state.activeRevisionIndex = null;
-            window.scrollTo({ top: 0, behavior: "smooth" });
-            renderWorkspace();
-          }
+          scrollToQuestionIndex(Number(btn.dataset.pidx));
         });
       });
     } else {
-      // Large playlist (> 12 questions): compact sliding 7-dot window + step arrows
+      // Large playlist (> 12 questions): compact sliding 7-dot window + quick step arrows
       const winSize = 7;
       let start = Math.max(0, activeIdx - Math.floor(winSize / 2));
       if (start + winSize > total) start = Math.max(0, total - winSize);
@@ -867,22 +896,12 @@
           </button>
         </div>`;
       dotsWrap.querySelectorAll("[data-pidx]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.playlistIndex = Number(btn.dataset.pidx);
-          state.activeRevisionIndex = null;
-          window.scrollTo({ top: 0, behavior: "smooth" });
-          renderWorkspace();
-        });
+        btn.addEventListener("click", () => scrollToQuestionIndex(Number(btn.dataset.pidx)));
       });
       dotsWrap.querySelectorAll("[data-step]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          const next = state.playlistIndex + Number(btn.dataset.step);
-          if (next >= 0 && next < total) {
-            state.playlistIndex = next;
-            state.activeRevisionIndex = null;
-            window.scrollTo({ top: 0, behavior: "smooth" });
-            renderWorkspace();
-          }
+          const next = getActiveSlideIndex() + Number(btn.dataset.step);
+          if (next >= 0 && next < total) scrollToQuestionIndex(next);
         });
       });
     }
@@ -890,7 +909,11 @@
 
   async function renderWorkspace() {
     destroyInkControllers();
-    const carousel = document.getElementById("variantCarousel");
+    state.activeRevisionByQid.clear();
+    if (cardZoomPan) cardZoomPan.resetZoom({ silent: true, animate: false });
+
+    const docStack = document.getElementById("questionDocStack");
+    if (!docStack) return;
 
     if (state.wsMode === "chapter") {
       const ch = sync.catalog.byChapterId.get(state.currentChapterId);
@@ -911,23 +934,44 @@
     renderWorkspacePageDots();
 
     const slides = getCurrentSlides();
-    carousel.innerHTML = slides.map((q) => `<div class="variant-slide" data-qid="${F.escapeHtml(q.id)}"><div class="q-card-zoom-host">${buildQuestionCardHtml(q)}</div></div>`).join("");
+    docStack.innerHTML = slides
+      .map((q, idx) => `<div class="q-doc-item" data-qid="${F.escapeHtml(q.id)}" data-qidx="${idx}">${buildQuestionCardHtml(q)}</div>`)
+      .join("");
 
-    // Bind interactive card controls + mount ink controllers + lazy-load strokes & revisions
+    // Bind interactive card controls + mount ink controllers for every question in the vertical document
     for (const q of slides) {
-      const slideEl = carousel.querySelector(`.variant-slide[data-qid="${CSS.escape(q.id)}"]`);
-      if (slideEl) bindQuestionCard(slideEl, q);
+      const itemEl = docStack.querySelector(`.q-doc-item[data-qid="${CSS.escape(q.id)}"]`);
+      if (itemEl) bindQuestionCard(itemEl, q);
+    }
+
+    // Set up lazy ink hydration for long playlists beyond initial viewport
+    if (typeof IntersectionObserver !== "undefined" && slides.length > 6) {
+      docLazyObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          const qid = entry.target.dataset.qid;
+          const q = sync.catalog.byQuestionId.get(qid);
+          if (q && !hydratedQids.has(qid)) {
+            hydrateQuestionCard(q, entry.target);
+          }
+        });
+      }, { rootMargin: "900px 0px" });
+      docStack.querySelectorAll(".q-doc-item").forEach((el) => docLazyObserver.observe(el));
     }
 
     const activeIdx = getActiveSlideIndex();
-    if (activeIdx > 0 && slides.length > 1) {
-      requestAnimationFrame(() => {
-        programmaticScrollUntil = Date.now() + 250;
-        carousel.scrollTo({ left: getCarouselSlideLeft(carousel, activeIdx), behavior: "auto" });
-      });
-    }
+    const initialStart = Math.max(0, activeIdx - 1);
+    const initialEnd = Math.min(slides.length, Math.max(6, activeIdx + 5));
+    const initialBatch = slides.slice(initialStart, initialEnd);
 
-    await activateCurrentSlide();
+    await hydrateQuestionsBatch(initialBatch);
+    focusActiveQuestion(activeIdx);
+
+    if (activeIdx > 0 && slides.length > 1) {
+      requestAnimationFrame(() => scrollToQuestionIndex(activeIdx, { instant: true }));
+    } else {
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
   }
 
   function buildQuestionCardHtml(q) {
@@ -1203,9 +1247,11 @@
       padEl,
       getToolState: () => state.tool,
       getScale: () => (cardZoomPan ? cardZoomPan.getScale() : 1),
-      isReadOnly: () => sync.isViewingStudent() || state.activeRevisionIndex !== null,
+      isReadOnly: () => sync.isViewingStudent() || isQuestionRevisionPreview(q.id),
       onActivate: (ctrl) => {
         state.activeInk = ctrl;
+        const idx = Number(slideEl.dataset.qidx);
+        if (!Number.isNaN(idx)) focusActiveQuestion(idx, { syncInk: false });
         timeTracker.markInteraction();
       },
       onClipboardChange: (hasClip) => {
@@ -1274,7 +1320,9 @@
     // Option selection
     slideEl.querySelectorAll(".opt-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        if (sync.isViewingStudent() || state.activeRevisionIndex !== null) return;
+        if (sync.isViewingStudent() || isQuestionRevisionPreview(q.id)) return;
+        const idx = Number(slideEl.dataset.qidx);
+        if (!Number.isNaN(idx)) focusActiveQuestion(idx);
         timeTracker.markInteraction();
         const letter = btn.dataset.letter;
         const curr = new Set(att.selected_options || []);
@@ -1405,7 +1453,12 @@
         });
         if (res) {
           state.attempts[q.id] = res.attempt;
-          state.activeRevisionIndex = null;
+          state.activeRevisionByQid.delete(q.id);
+          const idx = Number(slideEl.dataset.qidx);
+          if (!Number.isNaN(idx)) {
+            if (state.wsMode === "chapter") state.variantIndex = idx;
+            else state.playlistIndex = idx;
+          }
           showToast(`已封存前次筆跡，開始第 ${res.attempt.attempt_count} 次空白重練`);
           await renderWorkspace();
         }
@@ -1433,58 +1486,25 @@
     });
   }
 
-  let activateSlideSeq = 0;
+  let hydrateRenderSeq = 0;
 
-  function prefetchNeighborSlides(centerIdx) {
-    const slides = getCurrentSlides();
-    if (!slides.length || !sync?.loadQuestionDetail) return;
-    [centerIdx + 1, centerIdx - 1].forEach((idx) => {
-      const q = slides[idx];
-      if (!q) return;
-      const targetUserId = sync.getTargetUserId?.();
-      const cacheKey = targetUserId ? `${targetUserId}::${q.id}` : null;
-      if (cacheKey && sync.detailCache?.has(cacheKey)) return;
-      // Silent background prefetch so swiping to adjacent questions is instant
-      sync.loadQuestionDetail(q.id).catch(() => {});
-    });
-  }
-
-  async function activateCurrentSlide() {
-    const q = getActiveQuestion();
-    if (!q) return;
-    const seq = ++activateSlideSeq;
-    const activeIdx = getActiveSlideIndex();
-
-    state.inkControllers.forEach((ctrl, id) => {
-      if (id !== q.id) {
-        ctrl.clearSelection?.(true);
-        ctrl.hideEraserCursor?.();
-      }
-    });
+  async function hydrateQuestionCard(q, itemEl) {
+    if (!q || !itemEl || hydratedQids.has(q.id)) return;
+    hydratedQids.add(q.id);
+    const seq = hydrateRenderSeq;
     const ink = state.inkControllers.get(q.id);
-    state.activeInk = ink || null;
-
-    const slideEl = document.querySelector(`.variant-slide[data-qid="${CSS.escape(q.id)}"]`);
-    if (cardZoomPan) cardZoomPan.attachToSlide(slideEl);
-    if (slideEl) syncCarouselHeight(slideEl);
-
     const targetUserId = sync.getTargetUserId?.();
     const isCached = Boolean(targetUserId && sync.detailCache?.has(`${targetUserId}::${q.id}`));
-    const padEl = slideEl?.querySelector(".q-pad");
-    if (!isCached) {
-      if (padEl) padEl.classList.add("loading-ink");
-      setTopLoading(true);
-    }
+    const padEl = itemEl.querySelector(".q-pad");
+    if (!isCached && padEl) padEl.classList.add("loading-ink");
+
     let detail = { strokes: [], pad_height: 260, revisions: [] };
     try {
       detail = await sync.loadQuestionDetail(q.id);
     } finally {
-      if (!isCached) {
-        if (padEl) padEl.classList.remove("loading-ink");
-        setTopLoading(false);
-      }
+      if (padEl) padEl.classList.remove("loading-ink");
     }
-    if (seq !== activateSlideSeq) return;
+    if (seq !== hydrateRenderSeq) return;
 
     const att = getAttempt(q);
     att.strokes = detail.strokes;
@@ -1494,48 +1514,81 @@
       ink.loadState({ strokes: detail.strokes, pad_height: att.pad_height }, { previewMode: false });
     }
 
-    // Populate revision history timeline pills
-    if (slideEl) {
-      const pillsWrap = slideEl.querySelector("[data-rev-pills]");
-      if (pillsWrap) {
-        const revs = detail.revisions || [];
-        const currLabel = `目前作答（第 ${att.attempt_count || (revs.length + 1)} 次）`;
-        pillsWrap.innerHTML = `<button type="button" class="rev-pill active" data-rev="current">${currLabel}</button>` +
-          revs.map((r, idx) => {
-            const md = F.formatMonthDay(r.created_at);
-            const tag = r.is_correct === true ? "對" : r.is_correct === false ? "錯" : "";
-            return `<button type="button" class="rev-pill" data-rev="${idx}">第 ${r.revision_no} 次${md ? ` (${md})` : ""}${tag ? `・${tag}` : ""}</button>`;
-          }).join("");
+    // Populate revision history timeline pills for this question card
+    const pillsWrap = itemEl.querySelector("[data-rev-pills]");
+    if (pillsWrap) {
+      const revs = detail.revisions || [];
+      const currLabel = `目前作答（第 ${att.attempt_count || (revs.length + 1)} 次）`;
+      pillsWrap.innerHTML = `<button type="button" class="rev-pill active" data-rev="current">${currLabel}</button>` +
+        revs.map((r, idx) => {
+          const md = F.formatMonthDay(r.created_at);
+          const tag = r.is_correct === true ? "對" : r.is_correct === false ? "錯" : "";
+          return `<button type="button" class="rev-pill" data-rev="${idx}">第 ${r.revision_no} 次${md ? ` (${md})` : ""}${tag ? `・${tag}` : ""}</button>`;
+        }).join("");
 
-        pillsWrap.querySelectorAll(".rev-pill").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            pillsWrap.querySelectorAll(".rev-pill").forEach((b) => b.classList.remove("active"));
-            btn.classList.add("active");
-            if (btn.dataset.rev === "current") {
-              state.activeRevisionIndex = null;
-              ink?.loadState({ strokes: att.strokes, pad_height: att.pad_height }, { previewMode: false });
-              applyOptionVisuals(slideEl, q, att.selected_options || [], att.is_revealed);
-            } else {
-              const rIdx = Number(btn.dataset.rev);
-              const rev = revs[rIdx];
-              if (!rev) return;
-              state.activeRevisionIndex = rIdx;
-              ink?.loadState({ strokes: rev.strokes || [], pad_height: rev.pad_height || 260 }, { previewMode: true });
-              applyOptionVisuals(slideEl, q, rev.selected_options || [], true);
-            }
-          });
+      pillsWrap.querySelectorAll(".rev-pill").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          pillsWrap.querySelectorAll(".rev-pill").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          if (btn.dataset.rev === "current") {
+            state.activeRevisionByQid.delete(q.id);
+            ink?.loadState({ strokes: att.strokes, pad_height: att.pad_height }, { previewMode: false });
+            applyOptionVisuals(itemEl, q, att.selected_options || [], att.is_revealed);
+          } else {
+            const rIdx = Number(btn.dataset.rev);
+            const rev = revs[rIdx];
+            if (!rev) return;
+            state.activeRevisionByQid.set(q.id, rIdx);
+            ink?.loadState({ strokes: rev.strokes || [], pad_height: rev.pad_height || 260 }, { previewMode: true });
+            applyOptionVisuals(itemEl, q, rev.selected_options || [], true);
+          }
         });
-      }
-      syncCarouselHeight(slideEl);
+      });
     }
+  }
 
-    // Start silent active time tracking (disabled automatically if teacher is inspecting a student)
-    if (!sync.isViewingStudent()) {
+  async function hydrateQuestionsBatch(questions) {
+    const seq = ++hydrateRenderSeq;
+    const docStack = document.getElementById("questionDocStack");
+    if (!docStack || !questions.length) return;
+    const uncached = questions.some((q) => {
+      const uid = sync.getTargetUserId?.();
+      return !(uid && sync.detailCache?.has(`${uid}::${q.id}`));
+    });
+    if (uncached) setTopLoading(true);
+    try {
+      await Promise.all(
+        questions.map((q) => {
+          const el = docStack.querySelector(`.q-doc-item[data-qid="${CSS.escape(q.id)}"]`);
+          return el ? hydrateQuestionCard(q, el) : Promise.resolve();
+        })
+      );
+    } finally {
+      if (uncached) setTopLoading(false);
+    }
+    if (seq === hydrateRenderSeq && cardZoomPan) {
+      cardZoomPan.syncHostHeight();
+    }
+  }
+
+  function focusActiveQuestion(idx, { syncInk = true } = {}) {
+    const slides = getCurrentSlides();
+    if (!slides.length) return;
+    const clamped = Math.max(0, Math.min(idx, slides.length - 1));
+    if (state.wsMode === "chapter") state.variantIndex = clamped;
+    else state.playlistIndex = clamped;
+
+    const q = slides[clamped];
+    if (syncInk && q) {
+      const ink = state.inkControllers.get(q.id);
+      if (ink) state.activeInk = ink;
+    }
+    updatePageDotsSelection(clamped);
+
+    if (q && !sync.isViewingStudent()) {
+      const att = getAttempt(q);
       timeTracker.focusQuestion(q.id, att.is_revealed ? "review" : "solve");
     }
-
-    // Warm adjacent slides in background so next/prev swipe loads with zero wait
-    prefetchNeighborSlides(activeIdx);
   }
 
   function applyOptionVisuals(slideEl, q, selectedList, showGrading) {
@@ -1552,29 +1605,37 @@
   let programmaticScrollUntil = 0;
   let visualDotIdx = 0;
 
-  function getCarouselSlideLeft(carousel, idx) {
-    const slideEl = carousel?.children?.[idx];
-    return slideEl ? slideEl.offsetLeft : idx * (carousel?.clientWidth || 0);
+  function getStickyHeaderOffset() {
+    const topbar = document.querySelector("#viewWorkspace .ws-topbar");
+    const pencilBar = document.getElementById("pencilBarWrap");
+    return (topbar?.offsetHeight || 58) + (pencilBar?.offsetHeight || 52) + 12;
   }
 
-  function scrollToVariant(idx) {
-    const carousel = document.getElementById("variantCarousel");
+  function scrollToQuestionIndex(idx, { instant = false } = {}) {
     const slides = getCurrentSlides();
+    if (!slides.length) return;
     const clamped = Math.max(0, Math.min(idx, slides.length - 1));
-    if (state.wsMode === "chapter") state.variantIndex = clamped;
-    else state.playlistIndex = clamped;
-    state.activeRevisionIndex = null;
-    programmaticScrollUntil = Date.now() + 500;
-    carousel.scrollTo({ left: getCarouselSlideLeft(carousel, clamped), behavior: "smooth" });
-    updatePageDotsSelection(clamped);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    activateCurrentSlide();
+    const q = slides[clamped];
+    const docStack = document.getElementById("questionDocStack");
+    const targetEl = q && docStack
+      ? docStack.querySelector(`.q-doc-item[data-qid="${CSS.escape(q.id)}"]`)
+      : null;
+
+    focusActiveQuestion(clamped);
+    if (q && targetEl && !hydratedQids.has(q.id)) {
+      hydrateQuestionCard(q, targetEl);
+    }
+
+    if (targetEl) {
+      programmaticScrollUntil = Date.now() + (instant ? 180 : 600);
+      const rect = targetEl.getBoundingClientRect();
+      const targetY = Math.max(0, window.scrollY + rect.top - getStickyHeaderOffset());
+      window.scrollTo({ top: targetY, behavior: instant ? "auto" : "smooth" });
+    }
   }
 
   function updatePageDotsSelection(overrideIdx = null) {
-    const activeIdx = overrideIdx !== null
-      ? overrideIdx
-      : (state.wsMode === "chapter" ? state.variantIndex : state.playlistIndex);
+    const activeIdx = overrideIdx !== null ? overrideIdx : getActiveSlideIndex();
     visualDotIdx = activeIdx;
     const dots = document.querySelectorAll("#wsPageDots .page-dot");
     let matched = false;
@@ -1586,10 +1647,10 @@
     });
     const countEl = document.querySelector("#wsPageDots .page-dots-count");
     if (countEl) {
-      const total = state.wsMode === "chapter" ? getCurrentSlides().length : state.playlistQuestions.length;
+      const total = getCurrentSlides().length;
       countEl.textContent = `${activeIdx + 1}/${total}`;
     }
-    if (!matched && dots.length > 0 && overrideIdx === null) {
+    if (!matched && dots.length > 0) {
       renderWorkspacePageDots();
     }
     updateWorkspaceHeaderSub(activeIdx);
@@ -1658,9 +1719,7 @@
       body.querySelectorAll("[data-jump-pl]").forEach((btn) => {
         btn.addEventListener("click", () => {
           document.getElementById("conceptDrawer").classList.remove("open");
-          state.playlistIndex = Number(btn.dataset.jumpPl);
-          state.activeRevisionIndex = null;
-          renderWorkspace();
+          scrollToQuestionIndex(Number(btn.dataset.jumpPl));
         });
       });
     }
@@ -1768,136 +1827,56 @@
       }
     });
 
-    // Native horizontal swipe snap detection with instant optimistic page-dot tracking
-    const carousel = document.getElementById("variantCarousel");
-    let scrollRafId = null;
-    let lastScrollLeft = 0;
-    let pendingScrollDx = 0;
+    // Vertical document scroll-spy: tracks which question card is in view and updates topbar dots immediately
+    let docScrollRafId = null;
+    const syncActiveQuestionFromScroll = () => {
+      docScrollRafId = null;
+      const wsView = document.getElementById("viewWorkspace");
+      if (!wsView || !wsView.classList.contains("active")) return;
+      if (Date.now() < programmaticScrollUntil) return;
+      const docStack = document.getElementById("questionDocStack");
+      if (!docStack || !docStack.children.length) return;
 
-    const findNearestSlideIdx = (scrollLeft) => {
-      const slideEls = [...carousel.children];
-      if (!slideEls.length) return 0;
-      let nearest = 0;
+      const anchorY = getStickyHeaderOffset() + Math.min(180, window.innerHeight * 0.22);
+      const items = [...docStack.children];
+      let bestIdx = 0;
       let bestDist = Infinity;
-      slideEls.forEach((el, idx) => {
-        const dist = Math.abs(el.offsetLeft - scrollLeft);
-        if (dist < bestDist) { bestDist = dist; nearest = idx; }
-      });
-      return nearest;
-    };
 
-    const findOptimisticSlideIdx = (scrollLeft, deltaX) => {
-      const slideEls = [...carousel.children];
-      if (!slideEls.length) return 0;
-      const baseIdx = visualDotIdx;
-      const baseEl = slideEls[baseIdx];
-      if (baseEl && Math.abs(deltaX) > 0.5) {
-        const slideW = baseEl.offsetWidth || carousel.clientWidth || 1;
-        const offset = scrollLeft - baseEl.offsetLeft;
-        // Optimistic 28% directional threshold: jump dot immediately on flick!
-        if (deltaX > 0 && offset > slideW * 0.28 && baseIdx + 1 < slideEls.length) {
-          return Math.max(baseIdx + 1, findNearestSlideIdx(scrollLeft));
+      for (let i = 0; i < items.length; i++) {
+        const rect = items[i].getBoundingClientRect();
+        if (rect.top <= anchorY && rect.bottom >= anchorY) {
+          bestIdx = i;
+          bestDist = 0;
+          break;
         }
-        if (deltaX < 0 && offset < -slideW * 0.28 && baseIdx - 1 >= 0) {
-          return Math.min(baseIdx - 1, findNearestSlideIdx(scrollLeft));
+        const dist = Math.abs(rect.top - anchorY);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
         }
       }
-      return findNearestSlideIdx(scrollLeft);
-    };
 
-    const commitCarouselSnap = () => {
-      if (!carousel.clientWidth) return;
-      if (state.wsMode === "playlist" && !isSwipeablePlaylist()) return;
-      if (Date.now() < programmaticScrollUntil) return;
-      const nextIdx = findNearestSlideIdx(carousel.scrollLeft);
-      const currIdx = state.wsMode === "chapter" ? state.variantIndex : state.playlistIndex;
-      if (nextIdx !== currIdx) {
-        if (state.wsMode === "chapter") state.variantIndex = nextIdx;
-        else state.playlistIndex = nextIdx;
-        state.activeRevisionIndex = null;
-        updatePageDotsSelection(nextIdx);
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        activateCurrentSlide();
-      } else if (visualDotIdx !== currIdx) {
-        updatePageDotsSelection(currIdx);
+      if (bestIdx !== visualDotIdx) {
+        focusActiveQuestion(bestIdx);
       }
     };
 
-    carousel.addEventListener("scroll", () => {
-      if (!carousel.clientWidth) return;
-      if (state.wsMode === "playlist" && !isSwipeablePlaylist()) return;
-      const sl = carousel.scrollLeft;
-      const dx = sl - lastScrollLeft;
-      lastScrollLeft = sl;
-      if (Date.now() < programmaticScrollUntil) return;
-
-      pendingScrollDx += dx;
-
-      // Zero-debounce optimistic dot + subtitle update on every scroll frame
-      if (!scrollRafId) {
-        scrollRafId = requestAnimationFrame(() => {
-          scrollRafId = null;
-          const frameDx = pendingScrollDx;
-          pendingScrollDx = 0;
-          if (Date.now() < programmaticScrollUntil) return;
-          const optIdx = findOptimisticSlideIdx(carousel.scrollLeft, frameDx);
-          if (optIdx !== visualDotIdx) {
-            updatePageDotsSelection(optIdx);
-            prefetchNeighborSlides(optIdx);
-          }
-        });
+    window.addEventListener("scroll", () => {
+      if (!docScrollRafId) {
+        docScrollRafId = requestAnimationFrame(syncActiveQuestionFromScroll);
       }
-
-      if (carouselScrollTimer) clearTimeout(carouselScrollTimer);
-      carouselScrollTimer = setTimeout(commitCarouselSnap, 65);
     }, { passive: true });
 
-    carousel.addEventListener("scrollend", () => {
-      if (carouselScrollTimer) {
-        clearTimeout(carouselScrollTimer);
-        carouselScrollTimer = null;
-      }
-      commitCarouselSnap();
-    }, { passive: true });
-
-    // Card-Only GPU Zoom & Pan Engine + Two-Stage Edge-Resistance Page Flip
+    // Vertical Document GPU Zoom & Pan Engine (Full-bleed paper, Topbar & Pencil Bar stay 1.0x)
     cardZoomPan = new window.CardZoomPanController({
       workspaceEl: document.getElementById("viewWorkspace"),
-      carouselEl: carousel,
+      hostEl: document.getElementById("questionDocHost"),
+      contentEl: document.getElementById("questionDocStack"),
       resetPillEl: document.getElementById("zoomResetPill"),
       resetTextEl: document.getElementById("zoomResetText"),
-      edgeHintEl: document.getElementById("edgeFlipHint"),
       isFingerDrawOn: () => state.tool.fingerDraw,
       isLassoDragging: () => Boolean(state.activeInk && state.activeInk.isLassoInteractionActive()),
-      canFlip: (dir) => {
-        const list = state.wsMode === "chapter" ? getCurrentSlides() : state.playlistQuestions;
-        const curr = state.wsMode === "chapter" ? state.variantIndex : state.playlistIndex;
-        const target = curr + dir;
-        return target >= 0 && target < list.length;
-      },
-      onFlip: (dir) => {
-        const list = state.wsMode === "chapter" ? getCurrentSlides() : state.playlistQuestions;
-        const curr = state.wsMode === "chapter" ? state.variantIndex : state.playlistIndex;
-        const target = curr + dir;
-        if (target < 0 || target >= list.length) return;
-        if (state.wsMode === "chapter" || isSwipeablePlaylist()) {
-          scrollToVariant(target);
-        } else {
-          state.playlistIndex = target;
-          state.activeRevisionIndex = null;
-          window.scrollTo({ top: 0, behavior: "smooth" });
-          renderWorkspace();
-        }
-      },
-      onZoomChange: () => {
-        const q = getActiveQuestion();
-        const slideEl = q ? document.querySelector(`.variant-slide[data-qid="${CSS.escape(q.id)}"]`) : null;
-        if (slideEl) syncCarouselHeight(slideEl);
-      },
       onZoomSettled: () => {
-        const q = getActiveQuestion();
-        const slideEl = q ? document.querySelector(`.variant-slide[data-qid="${CSS.escape(q.id)}"]`) : null;
-        if (slideEl) syncCarouselHeight(slideEl);
         state.inkControllers.forEach((ink) => ink.syncCanvasSize());
       }
     });
@@ -2123,7 +2102,7 @@
     sync.onStatusChange = (status, text) => updateSyncBadges(status, text);
 
     timeTracker = new window.ActiveTimeTracker({
-      isDisabled: () => sync.isViewingStudent() || state.activeRevisionIndex !== null,
+      isDisabled: () => sync.isViewingStudent() || isQuestionRevisionPreview(getActiveQuestion()?.id),
       onCommit: ({ questionId, phase, seconds }) => {
         const q = sync.catalog.byQuestionId.get(questionId);
         if (!q || !seconds) return;

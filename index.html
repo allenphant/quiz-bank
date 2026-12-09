@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="./css/style.css?v=20261208.5">
+  <link rel="stylesheet" href="./css/style.css?v=20261208.6">
 </head>
 <body>
   <div class="pwa-status-shield" aria-hidden="true"></div>
@@ -177,7 +177,7 @@
       <div class="hub-header">
         <div>
           <h2 id="chHubHeading">章節大廳</h2>
-          <p>進入章節後手指往左撥即可翻看同款類題，點擊右上角「目錄」隨時切換不同核心觀念。</p>
+          <p>進入章節後可由上往下連續練習同組觀念類題，點擊右上角「目錄」隨時切換不同核心觀念。</p>
         </div>
       </div>
 
@@ -350,11 +350,10 @@
       <span>還原</span>
     </button>
 
-    <!-- Plan B Edge-Resistance Page Flip Hint Pill -->
-    <div class="edge-flip-hint" id="edgeFlipHint" aria-live="polite"></div>
-
     <main class="workspace-main">
-      <div class="variant-carousel" id="variantCarousel"></div>
+      <div class="q-doc-zoom-host" id="questionDocHost">
+        <div class="q-doc-stack" id="questionDocStack"></div>
+      </div>
     </main>
   </section>
 
@@ -492,13 +491,13 @@
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./js/config.js?v=20261208.5"></script>
-  <script src="./js/formatter.js?v=20261208.5"></script>
-  <script src="./js/canvas.js?v=20261208.5"></script>
-  <script src="./js/zoom_pan.js?v=20261208.5"></script>
-  <script src="./js/timer.js?v=20261208.5"></script>
-  <script src="./js/supabase_sync.js?v=20261208.5"></script>
-  <script src="./js/admin.js?v=20261208.5"></script>
-  <script src="./js/app.js?v=20261208.5"></script>
+  <script src="./js/config.js?v=20261208.6"></script>
+  <script src="./js/formatter.js?v=20261208.6"></script>
+  <script src="./js/canvas.js?v=20261208.6"></script>
+  <script src="./js/zoom_pan.js?v=20261208.6"></script>
+  <script src="./js/timer.js?v=20261208.6"></script>
+  <script src="./js/supabase_sync.js?v=20261208.6"></script>
+  <script src="./js/admin.js?v=20261208.6"></script>
+  <script src="./js/app.js?v=20261208.6"></script>
 </body>
 </html>
