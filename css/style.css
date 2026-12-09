@@ -1620,7 +1620,7 @@ html, body {
 
 .answer-feedback-pop {
   position: fixed;
-  top: 74px;
+  top: 124px;
   left: 50%;
   transform: translateX(-50%) translateY(-14px) scale(0.95);
   z-index: 85;
@@ -1942,6 +1942,115 @@ html, body {
   border-color: var(--primary);
   transform: translateY(-50%) scale(1.05);
 }
+
+/* ----------------------------------------------------------------------------
+   KaTeX Expanded LaTeX Math & Upgraded Teaching Solution Blocks
+   ---------------------------------------------------------------------------- */
+.katex {
+  font-size: 1.06em;
+  line-height: 1.5;
+}
+.math-block {
+  margin: 10px 0 12px;
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+.math-block .katex-display {
+  margin: 0;
+}
+.math-block .katex {
+  font-size: 1.14em;
+}
+.sol-step-body {
+  line-height: 1.9;
+}
+.sol-story-block {
+  background: var(--info-bg);
+  border-color: var(--info-border);
+}
+.sol-story-block .sol-block-title {
+  color: var(--info);
+}
+.sol-story-body {
+  font-size: 14.5px;
+  line-height: 1.9;
+  color: var(--fg);
+}
+.sol-formula-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sol-formula-card {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.sol-formula-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fg);
+  margin-bottom: 4px;
+}
+.sol-var-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--fg);
+}
+
+/* Free-Response One-Click Self-Grading Buttons (Plan A) */
+.self-grade-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.self-grade-btn {
+  padding: 7px 13px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.self-grade-btn:active { transform: scale(0.97); }
+.self-grade-btn.ok {
+  border-color: var(--ok-border);
+  color: var(--ok);
+  background: var(--ok-bg);
+}
+.self-grade-btn.ok.active {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: #ffffff;
+}
+.self-grade-btn.wrong {
+  border-color: var(--warn-border);
+  color: var(--warn);
+  background: var(--warn-bg);
+}
+.self-grade-btn.wrong.active {
+  background: var(--warn);
+  border-color: var(--warn);
+  color: #ffffff;
+}
+
 
 
 

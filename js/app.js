@@ -1087,13 +1087,48 @@
   function buildSolutionPanelHtml(q, att) {
     const sol = q.solution || {};
     const finalAns = sol.final_answer || q.answer_text || "";
+    const isFreeResponse = (q.answer_keys || []).length === 0;
     const resultBadge = att.is_revealed && typeof att.is_correct === "boolean"
       ? (att.is_correct ? `<span class="badge ok">答對</span>` : `<span class="badge err">答錯（已收錄至錯題本）</span>`)
       : "";
 
+    const selfGradeHtml = (isFreeResponse && !sync.isViewingStudent())
+      ? `<div class="self-grade-bar" role="group" aria-label="非選題作答自評">
+           <button type="button" class="self-grade-btn ok ${att.is_correct === true ? "active" : ""}" data-action="self-grade" data-result="ok">我算對了</button>
+           <button type="button" class="self-grade-btn wrong ${att.is_correct === false ? "active" : ""}" data-action="self-grade" data-result="wrong">這題算錯（收進錯題本）</button>
+         </div>`
+      : resultBadge;
+
+    const storyHtml = sol.phenomenon_story
+      ? `<div class="sol-block sol-story-block">
+           <div class="sol-block-title">① 題目發生了什麼事？（物理／微觀現象）</div>
+           <div class="sol-story-body">${F.formatRichText(sol.phenomenon_story)}</div>
+         </div>`
+      : "";
+
+    const formulasHtml = (sol.core_formulas || []).length > 0
+      ? `<div class="sol-block sol-formulas-block">
+           <div class="sol-block-title">② 需要用到的核心公式與代數定義</div>
+           <div class="sol-formula-list">
+             ${sol.core_formulas.map((f) => `
+               <div class="sol-formula-card">
+                 ${f.title ? `<div class="sol-formula-name">${F.escapeHtml(f.title)}</div>` : ""}
+                 ${f.latex ? F.renderKatex(f.latex, true) : ""}
+                 ${(f.variables || []).length > 0
+                   ? `<ul class="sol-var-list">${f.variables.map((v) => `<li>${F.formatRichText(v)}</li>`).join("")}</ul>`
+                   : ""}
+               </div>`).join("")}
+           </div>
+         </div>`
+      : "";
+
+    const stepsTitle = (sol.phenomenon_story || (sol.core_formulas || []).length > 0)
+      ? "③ 逐步代入計算與推導"
+      : "完整推導步驟";
+
     const stepsHtml = (sol.steps || []).length > 0
       ? `<div class="sol-block">
-           <div class="sol-block-title">完整推導步驟</div>
+           <div class="sol-block-title">${stepsTitle}</div>
            ${sol.steps.map((st, idx) => `
              <div class="sol-step">
                <div class="sol-step-head">${F.escapeHtml(st.title || `步驟 ${idx + 1}`)}</div>
@@ -1134,12 +1169,14 @@
 
     return `
       <div class="sol-answer-banner">
-        <div>
+        <div style="min-width:0; flex:1;">
           <div class="sol-answer-label">標準答案</div>
           <div class="sol-answer-val">${F.formatRichText(finalAns)}</div>
         </div>
-        ${resultBadge}
+        ${selfGradeHtml}
       </div>
+      ${storyHtml}
+      ${formulasHtml}
       ${stepsHtml}
       ${diagHtml}
       ${trapsHtml}
@@ -1331,6 +1368,28 @@
     slideEl.querySelector("[data-sol-panel]")?.addEventListener("click", (e) => {
       if (e.target.closest('[data-action="collapse-sol"]')) {
         toggleSolutionPanel(true);
+        return;
+      }
+      const gradeBtn = e.target.closest('[data-action="self-grade"]');
+      if (gradeBtn && !sync.isViewingStudent()) {
+        const isOk = gradeBtn.dataset.result === "ok";
+        att.is_revealed = true;
+        att.is_correct = isOk;
+        if (!isOk) {
+          att.bookmarked = true;
+          att.review_status = "needs_review";
+        }
+        sync.scheduleSaveAttempt(q, att, { immediate: true });
+        const panel = slideEl.querySelector("[data-sol-panel]");
+        panel?.querySelectorAll('[data-action="self-grade"]').forEach((b) => {
+          b.classList.toggle("active", b === gradeBtn);
+        });
+        const starBtn = slideEl.querySelector('[data-action="star"]');
+        if (starBtn && isInMistakeBook(att)) {
+          starBtn.classList.add("active");
+          starBtn.innerHTML = `${STAR_FILLED}<span>已在錯題本</span>`;
+        }
+        triggerAnswerFeedback(slideEl, isOk, isInMistakeBook(att));
       }
     });
 

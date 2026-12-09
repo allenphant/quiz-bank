@@ -35,21 +35,80 @@
       .replace(/javascript:/gi, "");
   }
 
+  function renderKatex(expr, displayMode = false) {
+    const clean = String(expr || "").trim();
+    if (!clean) return "";
+    if (window.katex && typeof window.katex.renderToString === "function") {
+      try {
+        const html = window.katex.renderToString(clean, {
+          displayMode,
+          throwOnError: false,
+          strict: false,
+          trust: false
+        });
+        return displayMode ? `<div class="math-block">${html}</div>` : html;
+      } catch (_) {
+        // Fallback below
+      }
+    }
+    return displayMode
+      ? `<div class="math-block"><code>${escapeHtml(clean)}</code></div>`
+      : `<code>${escapeHtml(clean)}</code>`;
+  }
+
+  function legacySubToLatex(str) {
+    return String(str || "")
+      .replace(/<sub>([^<]+)<\/sub>/gi, (_, s) => `_{\\text{${s}}}`)
+      .replace(/<sup>([^<]+)<\/sup>/gi, (_, s) => `^{${s}}`)
+      .replace(/<[^>]+>/g, "")
+      .replace(/×/g, "\\times ")
+      .replace(/·/g, "\\cdot ")
+      .replace(/°C/g, "^\\circ\\text{C}")
+      .replace(/([一-龥]+)/g, "\\text{$1}");
+  }
+
   function formatRichText(raw) {
     if (!raw) return "";
     let out = sanitizeHtml(String(raw));
     // Collapse whitespace/newlines inside <table> markup so browsers never foster-parent <br> above tables
     out = out.replace(/<table[\s\S]*?<\/table>/gi, (tbl) => tbl.replace(/>\s+</g, "><"));
-    // Friendly stacked fraction syntax: [[ numerator / denominator ]]
+
+    // Protect & render LaTeX math BEFORE markdown/newline passes so underscores/stars stay intact
+    const mathSlots = [];
+    const stash = (html) => {
+      const idx = mathSlots.length;
+      mathSlots.push(html);
+      return `@@MATHSLOT_${idx}@@`;
+    };
+
+    // 1. Display math: $$ ... $$
+    out = out.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => stash(renderKatex(expr, true)));
+
+    // 2. Inline math: $ ... $ (non-empty, not escaped \$)
+    out = out.replace(/(?<!\\)\$([^$\n]+?)\$/g, (_, expr) => stash(renderKatex(expr, false)));
+    out = out.replace(/\\\$/g, "$");
+
+    // 3. Legacy friendly stacked fraction syntax: [[ numerator / denominator ]] -> KaTeX dfrac!
     out = out.replace(/\[\[\s*([^[\]/]+?)\s*\/\s*([^[\]]+?)\s*\]\]/g, (_, num, den) => {
+      if (window.katex && typeof window.katex.renderToString === "function") {
+        const latex = `\\dfrac{${legacySubToLatex(num.trim())}}{${legacySubToLatex(den.trim())}}`;
+        return stash(renderKatex(latex, false));
+      }
       return `<span class="frac"><span class="num">${num.trim()}</span><span class="den">${den.trim()}</span></span>`;
     });
-    // Friendly bold syntax: **text**
+
+    // 4. Friendly bold syntax: **text**
     out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-    // Strip newlines immediately before/after block or table tags or <br>, then convert remaining plain newlines
+
+    // 5. Strip newlines immediately before/after block, table, <br>, or display math blocks
     out = out.replace(/(<\/?(?:table|thead|tbody|tr|th|td|div|ul|ol|li|p|br)[^>]*>)\s*\r?\n\s*/gi, "$1");
     out = out.replace(/\s*\r?\n\s*(<\/?(?:table|thead|tbody|tr|th|td|div|ul|ol|li|p)[^>]*>)/gi, "$1");
     out = out.replace(/\r?\n/g, "<br>");
+
+    // 6. Restore rendered KaTeX math slots & clean redundant <br> directly hugging display math blocks
+    out = out.replace(/@@MATHSLOT_(\d+)@@/g, (_, i) => mathSlots[Number(i)] || "");
+    out = out.replace(/(?:<br\s*\/?>\s*)+(<div class="math-block">)/gi, "$1");
+    out = out.replace(/(<\/div>)(?:\s*<br\s*\/?>)+/gi, "$1");
     return out;
   }
 
@@ -113,6 +172,7 @@
   window.ChemFormat = {
     escapeHtml,
     sanitizeHtml,
+    renderKatex,
     formatRichText,
     sanitizeSvg,
     formatSeconds,
