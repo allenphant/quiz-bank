@@ -686,9 +686,10 @@ html, body {
 .clock-pill.overtime { background: var(--err-bg); color: var(--err); border-color: var(--err-border); }
 
 .workspace-main {
-  max-width: 1020px;
+  width: 100%;
+  max-width: 100%;
   margin: 0 auto;
-  padding: 14px 14px 40px;
+  padding: 14px 0 40px;
 }
 
 .variant-carousel {
@@ -699,7 +700,7 @@ html, body {
   scroll-snap-type: x mandatory;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
-  gap: 16px;
+  gap: 0;
   transition: height 0.22s ease;
 }
 .variant-carousel::-webkit-scrollbar { display: none; }
@@ -712,11 +713,14 @@ html, body {
 }
 
 .q-card {
+  width: min(1020px, calc(100% - 28px));
+  margin: 0 auto;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   overflow: hidden;
   box-shadow: var(--shadow-sm);
+  transition: border-color 0.18s ease, border-radius 0.18s ease, box-shadow 0.18s ease;
 }
 
 .q-card-header {
@@ -1879,15 +1883,27 @@ html, body {
   position: relative;
   width: 100%;
   overflow: hidden;
-  border-radius: var(--radius-lg);
 }
 .q-card-zoom-host > .q-card {
   will-change: transform;
 }
 
+/* Full-bleed immersive paper surface when card is zoomed (> 1.0x) */
+#viewWorkspace.is-card-zoomed {
+  background: var(--surface);
+}
+#viewWorkspace.is-card-zoomed .workspace-main {
+  padding-top: 0;
+}
+#viewWorkspace.is-card-zoomed .q-card {
+  border-radius: 0;
+  border-color: transparent;
+  box-shadow: none;
+}
+
 .zoom-reset-pill {
   position: fixed;
-  top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px) + 64px);
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   right: 18px;
   z-index: 42;
   display: inline-flex;
@@ -1916,7 +1932,7 @@ html, body {
   position: fixed;
   top: 50%;
   z-index: 50;
-  padding: 10px 14px;
+  padding: 10px 16px 12px;
   border-radius: 999px;
   background: var(--surface);
   color: var(--fg);
@@ -1926,9 +1942,20 @@ html, body {
   font-weight: 700;
   white-space: nowrap;
   pointer-events: none;
+  overflow: hidden;
   opacity: 0;
   transform: translateY(-50%) scale(0.92);
   transition: opacity 0.14s ease, transform 0.16s ease, background-color 0.14s ease, color 0.14s ease;
+}
+.edge-flip-hint::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: var(--flip-pct, 0%);
+  background: var(--primary);
+  transition: width 0.04s linear;
 }
 .edge-flip-hint.right { right: 16px; left: auto; }
 .edge-flip-hint.left { left: 16px; right: auto; }
@@ -1942,6 +1969,10 @@ html, body {
   border-color: var(--primary);
   transform: translateY(-50%) scale(1.05);
 }
+.edge-flip-hint.ready::after {
+  background: var(--primary-fg);
+  opacity: 0.5;
+}
 
 /* ----------------------------------------------------------------------------
    KaTeX Expanded LaTeX Math & Upgraded Teaching Solution Blocks
@@ -1949,6 +1980,11 @@ html, body {
 .katex {
   font-size: 1.06em;
   line-height: 1.5;
+}
+.sol-step-head .katex,
+.sol-formula-name .katex {
+  font-size: 1.03em;
+  font-weight: 400;
 }
 .math-block {
   margin: 10px 0 12px;

@@ -61,6 +61,8 @@
       .replace(/<sub>([^<]+)<\/sub>/gi, (_, s) => `_{\\text{${s}}}`)
       .replace(/<sup>([^<]+)<\/sup>/gi, (_, s) => `^{${s}}`)
       .replace(/<[^>]+>/g, "")
+      .replace(/%/g, "\\%")
+      .replace(/±/g, "\\pm ")
       .replace(/×/g, "\\times ")
       .replace(/·/g, "\\cdot ")
       .replace(/°C/g, "^\\circ\\text{C}")
@@ -81,12 +83,15 @@
       return `@@MATHSLOT_${idx}@@`;
     };
 
+    // Protect escaped \$ without relying on regex lookbehind (full iPadOS Safari compatibility)
+    out = out.replace(/\\\$/g, "@@ESC_DOLLAR@@");
+
     // 1. Display math: $$ ... $$
     out = out.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => stash(renderKatex(expr, true)));
 
-    // 2. Inline math: $ ... $ (non-empty, not escaped \$)
-    out = out.replace(/(?<!\\)\$([^$\n]+?)\$/g, (_, expr) => stash(renderKatex(expr, false)));
-    out = out.replace(/\\\$/g, "$");
+    // 2. Inline math: $ ... $
+    out = out.replace(/\$([^$\n]+?)\$/g, (_, expr) => stash(renderKatex(expr, false)));
+    out = out.replace(/@@ESC_DOLLAR@@/g, "$");
 
     // 3. Legacy friendly stacked fraction syntax: [[ numerator / denominator ]] -> KaTeX dfrac!
     out = out.replace(/\[\[\s*([^[\]/]+?)\s*\/\s*([^[\]]+?)\s*\]\]/g, (_, num, den) => {
