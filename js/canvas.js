@@ -1,13 +1,25 @@
 /**
- * High-DPI Retina Vector Ink Engine for iPad Apple Pencil + Desktop Mouse (v4)
- * - Strict Apple Pencil vs. Finger separation (finger scrolls & taps; Apple Pencil draws anywhere)
- * - Automatic point-thinning & 1-decimal coordinate compaction (~65% smaller JSON payloads)
- * - Supports Read-Only Historical Revision Preview + Undo (including undoable pad expansion)
+ * High-DPI Retina Vector Ink Engine for iPad Apple Pencil + Desktop Mouse (v5)
+ * - Strict Apple Pencil vs. Finger separation (finger scrolls/pans; Apple Pencil draws anywhere)
+ * - Eraser Circular Radius Indicator (hover + drag, scales with width setting)
+ * - Dual Eraser Modes: "stroke" (whole-stroke erase) & "partial" (exact vector polyline-circle split)
+ * - GoodNotes Lasso Select: freehand loop, drag-to-move, duplicate, cross-question clipboard paste, one-tap recolor, delete
+ * - Full Undo Stack + Automatic point-thinning & 1-decimal coordinate compaction
  */
 (function () {
   const DEFAULT_PAD_HEIGHT = 260;
   const EXPAND_STEP = 160;
   const MAX_PAD_HEIGHT = 1200;
+
+  const LASSO_COLORS = [
+    { hex: "#18181b", label: "墨黑" },
+    { hex: "#2563eb", label: "藍筆" },
+    { hex: "#dc2626", label: "紅筆" },
+    { hex: "#0d9488", label: "綠筆" }
+  ];
+
+  // Shared cross-question clipboard for Lasso Copy/Paste
+  window.__INK_CLIPBOARD__ = window.__INK_CLIPBOARD__ || null;
 
   function round4(n) {
     return Math.round(n * 10000) / 10000;
@@ -15,6 +27,172 @@
 
   function round1(n) {
     return Math.round(n * 10) / 10;
+  }
+
+  function deepCloneStrokes(strokes) {
+    return JSON.parse(JSON.stringify(strokes || []));
+  }
+
+  function getEraserRadiusFromWidth(w) {
+    if (w <= 1.8) return 11;
+    if (w >= 3.5) return 30;
+    return 18;
+  }
+
+  // Distance squared from point (px, py) to line segment (ax, ay)-(bx, by)
+  function pointToSegDistSq(px, py, ax, ay, bx, by) {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 1e-6) {
+      const ex = px - ax;
+      const ey = py - ay;
+      return ex * ex + ey * ey;
+    }
+    let t = ((px - ax) * dx + (py - ay) * dy) / lenSq;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    const cx = ax + t * dx;
+    const cy = ay + t * dy;
+    const ex = px - cx;
+    const ey = py - cy;
+    return ex * ex + ey * ey;
+  }
+
+  // Exact vector polyline clipping against circle (cx, cy, r)
+  function clipStrokeOutsideCircle(stroke, w, cx, cy, r) {
+    const pts = stroke.pts || [];
+    if (pts.length === 0) return { changed: false, pieces: [] };
+    const rSq = r * r;
+
+    // Single dot stroke
+    if (pts.length === 1) {
+      const dx = pts[0].nx * w - cx;
+      const dy = pts[0].y - cy;
+      if (dx * dx + dy * dy <= rSq) {
+        return { changed: true, pieces: [] };
+      }
+      return { changed: false, pieces: [stroke] };
+    }
+
+    let changed = false;
+    const chains = [];
+    let curr = [];
+
+    const pushPt = (x, y) => {
+      const nx = round4(Math.max(0, Math.min(1, x / w)));
+      const ry = round1(y);
+      if (curr.length > 0) {
+        const last = curr[curr.length - 1];
+        if (Math.abs(last.nx - nx) < 1e-5 && Math.abs(last.y - ry) < 0.2) return;
+      }
+      curr.push({ nx, y: ry });
+    };
+
+    const flushChain = () => {
+      if (curr.length >= 2) {
+        chains.push(curr);
+      }
+      curr = [];
+    };
+
+    for (let i = 0; i < pts.length - 1; i++) {
+      const ax = pts[i].nx * w;
+      const ay = pts[i].y;
+      const bx = pts[i + 1].nx * w;
+      const by = pts[i + 1].y;
+
+      const dx = bx - ax;
+      const dy = by - ay;
+      const a = dx * dx + dy * dy;
+      const fx = ax - cx;
+      const fy = ay - cy;
+      const c = fx * fx + fy * fy - rSq;
+
+      if (a < 1e-6) {
+        if (c > 0) {
+          pushPt(ax, ay);
+        } else {
+          changed = true;
+          flushChain();
+        }
+        continue;
+      }
+
+      const b = 2 * (fx * dx + fy * dy);
+      const disc = b * b - 4 * a * c;
+
+      if (disc <= 0) {
+        // Segment never crosses circle boundary
+        if (c > 0) {
+          pushPt(ax, ay);
+          pushPt(bx, by);
+        } else {
+          changed = true;
+          flushChain();
+        }
+        continue;
+      }
+
+      const sqrtD = Math.sqrt(disc);
+      const t1 = (-b - sqrtD) / (2 * a);
+      const t2 = (-b + sqrtD) / (2 * a);
+
+      if (t2 <= 0 || t1 >= 1) {
+        // Entire segment outside circle
+        pushPt(ax, ay);
+        pushPt(bx, by);
+      } else if (t1 <= 0 && t2 >= 1) {
+        // Entire segment inside circle
+        changed = true;
+        flushChain();
+      } else if (t1 > 0 && t2 < 1) {
+        // Segment cuts all the way through the circle -> split into two chains!
+        changed = true;
+        pushPt(ax, ay);
+        pushPt(ax + t1 * dx, ay + t1 * dy);
+        flushChain();
+        pushPt(ax + t2 * dx, ay + t2 * dy);
+        pushPt(bx, by);
+      } else if (t1 > 0 && t1 < 1) {
+        // Enters circle (A outside, B inside)
+        changed = true;
+        pushPt(ax, ay);
+        pushPt(ax + t1 * dx, ay + t1 * dy);
+        flushChain();
+      } else if (t2 > 0 && t2 < 1) {
+        // Exits circle (A inside, B outside)
+        changed = true;
+        flushChain();
+        pushPt(ax + t2 * dx, ay + t2 * dy);
+        pushPt(bx, by);
+      }
+    }
+    flushChain();
+
+    if (!changed) return { changed: false, pieces: [stroke] };
+    const pieces = chains.map((chainPts) => ({
+      tool: stroke.tool,
+      color: stroke.color,
+      width: stroke.width,
+      pts: chainPts
+    }));
+    return { changed: true, pieces };
+  }
+
+  // Standard ray-casting point-in-polygon check
+  function pointInPolygon(px, py, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i].x;
+      const yi = poly[i].y;
+      const xj = poly[j].x;
+      const yj = poly[j].y;
+      const intersect = ((yi > py) !== (yj > py)) &&
+        (px < ((xj - xi) * (py - yi)) / ((yj - yi) || 1e-9) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
   }
 
   // Lightweight distance + collinearity simplification to trim redundant high-frequency Pencil samples
@@ -31,7 +209,6 @@
       if (dx1 * dx1 + dy1 * dy1 < 3.2) continue;
       const dx2 = (next.nx - curr.nx) * w;
       const dy2 = next.y - curr.y;
-      // Keep point if angle changes noticeably or distance is large
       const cross = Math.abs(dx1 * dy2 - dy1 * dx2);
       const len1 = Math.hypot(dx1, dy1);
       const len2 = Math.hypot(dx2, dy2);
@@ -45,7 +222,7 @@
 
   class QuestionInkController {
     constructor(opts) {
-      this.key = opts.key; // question_id
+      this.key = opts.key;
       this.stageEl = opts.stageEl;
       this.sizerEl = opts.sizerEl || null;
       this.canvas = opts.canvasEl;
@@ -55,6 +232,7 @@
       this.getScale = opts.getScale || (() => 1);
       this.onActivate = opts.onActivate;
       this.onChange = opts.onChange;
+      this.onClipboardChange = opts.onClipboardChange || (() => {});
       this.isReadOnly = opts.isReadOnly || (() => false);
 
       this.strokes = [];
@@ -64,14 +242,67 @@
       this.currentStroke = null;
       this.previewMode = false;
 
+      // Lasso selection state
+      this.lassoPath = null; // [{ x, y }] in logical coords while drawing loop
+      this.selectedIndices = []; // sorted indices into this.strokes
+      this.selectionBox = null; // { minX, minY, maxX, maxY } in logical coords
+      this.lassoDrag = null; // { startX, startY, prevStrokes, moved }
+
+      // Create Eraser Circular Radius Indicator + Floating Lasso Action Menu inside stageEl
+      this.eraserCursorEl = document.createElement("div");
+      this.eraserCursorEl.className = "eraser-cursor";
+      this.stageEl.appendChild(this.eraserCursorEl);
+
+      this.lassoMenuEl = document.createElement("div");
+      this.lassoMenuEl.className = "lasso-menu hidden";
+      this.lassoMenuEl.innerHTML = this.buildLassoMenuHtml();
+      this.stageEl.appendChild(this.lassoMenuEl);
+      this.bindLassoMenuEvents();
+
       this.bindEvents();
       this.resizeObserver = new ResizeObserver(() => this.syncCanvasSize());
       this.resizeObserver.observe(this.stageEl);
       this.syncCanvasSize();
     }
 
+    buildLassoMenuHtml() {
+      const colorBtns = LASSO_COLORS.map((c) =>
+        `<button type="button" class="lasso-color-dot" data-lasso-color="${c.hex}" style="background:${c.hex};" title="換成${c.label}" aria-label="換成${c.label}"></button>`
+      ).join("");
+      return `
+        <button type="button" class="lasso-act-btn" data-lasso-action="duplicate" title="複製並貼上一份">複製</button>
+        <span class="lasso-menu-sep"></span>
+        <div class="lasso-color-row">${colorBtns}</div>
+        <span class="lasso-menu-sep"></span>
+        <button type="button" class="lasso-act-btn danger" data-lasso-action="delete" title="刪除選取筆跡">刪除</button>
+      `;
+    }
+
+    bindLassoMenuEvents() {
+      // Prevent stage pointerdown from firing when tapping menu buttons
+      this.lassoMenuEl.addEventListener("pointerdown", (e) => e.stopPropagation());
+      this.lassoMenuEl.addEventListener("touchstart", (e) => e.stopPropagation(), { passive: true });
+
+      this.lassoMenuEl.querySelector('[data-lasso-action="duplicate"]')?.addEventListener("click", () => {
+        this.duplicateSelected();
+      });
+      this.lassoMenuEl.querySelector('[data-lasso-action="delete"]')?.addEventListener("click", () => {
+        this.deleteSelected();
+      });
+      this.lassoMenuEl.querySelectorAll("[data-lasso-color]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          this.recolorSelected(btn.dataset.lassoColor);
+        });
+      });
+    }
+
+    isLassoInteractionActive() {
+      return Boolean(this.lassoDrag || this.lassoPath);
+    }
+
     loadState(data, opts = {}) {
-      this.strokes = Array.isArray(data?.strokes) ? JSON.parse(JSON.stringify(data.strokes)) : [];
+      this.clearSelection(false);
+      this.strokes = Array.isArray(data?.strokes) ? deepCloneStrokes(data.strokes) : [];
       this.padHeight = typeof data?.pad_height === "number" && data.pad_height >= 160
         ? data.pad_height
         : DEFAULT_PAD_HEIGHT;
@@ -97,8 +328,8 @@
       const baseW = this.stageEl.offsetWidth;
       const baseH = this.stageEl.offsetHeight;
       if (!baseW || !baseH) return;
-      const pageScale = Math.max(1, this.getScale() || 1, (window.visualViewport && window.visualViewport.scale) || 1);
-      const renderDpr = Math.min((window.devicePixelRatio || 1) * pageScale, 3.2);
+      const cardScale = Math.max(1, this.getScale() || 1);
+      const renderDpr = Math.min((window.devicePixelRatio || 1) * cardScale, 3.5);
       const w = Math.round(baseW * renderDpr);
       const h = Math.round(baseH * renderDpr);
       if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -108,16 +339,35 @@
       this.logicalWidth = baseW;
       this.logicalHeight = baseH;
       this.dpr = renderDpr;
+      this.recomputeSelectionBox();
       this.redrawAll();
     }
 
     isInteractiveTarget(target) {
-      return !!target.closest("button, a, input, textarea, select, label, summary, details");
+      return !!target.closest("button, a, input, textarea, select, label, summary, details, .lasso-menu");
+    }
+
+    isPointInSelectionBox(lx, ly) {
+      const b = this.selectionBox;
+      if (!b) return false;
+      return lx >= b.minX && lx <= b.maxX && ly >= b.minY && ly <= b.maxY;
     }
 
     shouldCapturePointer(e) {
       if (this.previewMode || this.isReadOnly()) return false;
+      if (e.target.closest(".lasso-menu")) return false;
       const tool = this.getToolState();
+
+      // In lasso mode, if an active selection box exists and user drags INSIDE it with touch/pen/mouse, capture!
+      if (tool.mode === "lasso" && this.selectionBox) {
+        const pt = this.getLocalPoint(e);
+        const lx = pt.nx * (this.logicalWidth || 1);
+        if (this.isPointInSelectionBox(lx, pt.y)) {
+          if (e.pointerType === "mouse" && e.button !== 0) return false;
+          return true;
+        }
+      }
+
       if (e.pointerType === "pen") return true;
       if (e.pointerType === "touch") {
         if (!tool.fingerDraw) return false;
@@ -144,23 +394,96 @@
       };
     }
 
+    showEraserCursor(pt) {
+      const tool = this.getToolState();
+      if (tool.mode !== "eraser" || this.previewMode || this.isReadOnly()) {
+        this.hideEraserCursor();
+        return;
+      }
+      const r = getEraserRadiusFromWidth(tool.width);
+      const w = this.logicalWidth || this.stageEl.offsetWidth || 1;
+      const lx = pt.nx * w;
+      const ly = pt.y;
+      const diam = r * 2;
+      this.eraserCursorEl.style.width = `${diam}px`;
+      this.eraserCursorEl.style.height = `${diam}px`;
+      this.eraserCursorEl.style.transform = `translate3d(${(lx - r).toFixed(1)}px, ${(ly - r).toFixed(1)}px, 0)`;
+      this.eraserCursorEl.classList.toggle("partial", tool.eraserMode === "partial");
+      this.eraserCursorEl.classList.add("visible");
+    }
+
+    hideEraserCursor() {
+      this.eraserCursorEl.classList.remove("visible");
+    }
+
     bindEvents() {
       this.stageEl.addEventListener("pointerdown", (e) => {
+        const tool = this.getToolState();
+
+        // Tapping outside lasso selection with a finger (even when fingerDraw is off) clears selection cleanly
+        if (tool.mode === "lasso" && this.selectionBox && !e.target.closest(".lasso-menu")) {
+          const checkPt = this.getLocalPoint(e);
+          const checkX = checkPt.nx * (this.logicalWidth || 1);
+          if (!this.isPointInSelectionBox(checkX, checkPt.y)) {
+            this.clearSelection(true);
+          }
+        }
+
         if (!this.shouldCapturePointer(e)) return;
         e.preventDefault();
         this.onActivate(this);
         this.activePointerId = e.pointerId;
         try { this.stageEl.setPointerCapture(e.pointerId); } catch (_) {}
 
-        const tool = this.getToolState();
         const pt = this.getLocalPoint(e);
+        const w = this.logicalWidth || 1;
+        const lx = pt.nx * w;
+        const ly = pt.y;
 
-        if (tool.mode === "eraser") {
-          this.eraseNear(pt);
-          this.currentStroke = { mode: "eraser", erased: [] };
+        // 1. LASSO MODE
+        if (tool.mode === "lasso") {
+          if (this.selectionBox && this.isPointInSelectionBox(lx, ly)) {
+            this.lassoDrag = {
+              startX: lx,
+              startY: ly,
+              lastX: lx,
+              lastY: ly,
+              prevStrokes: deepCloneStrokes(this.strokes),
+              moved: false
+            };
+            this.lassoMenuEl.classList.add("hidden");
+            return;
+          }
+          this.clearSelection(false);
+          this.lassoPath = [{ x: lx, y: ly }];
+          this.redrawAll();
           return;
         }
 
+        // Switching away from lasso clears any residual selection
+        if (this.selectedIndices.length > 0) this.clearSelection(false);
+
+        // 2. ERASER MODE (Stroke OR Partial Vector Split + Radius Cursor)
+        if (tool.mode === "eraser") {
+          this.showEraserCursor(pt);
+          const eraserMode = tool.eraserMode || "stroke";
+          if (eraserMode === "partial") {
+            this.currentStroke = {
+              mode: "eraser_partial",
+              prevStrokes: deepCloneStrokes(this.strokes),
+              changed: false
+            };
+          } else {
+            this.currentStroke = {
+              mode: "eraser_stroke",
+              erased: []
+            };
+          }
+          this.eraseAt(pt);
+          return;
+        }
+
+        // 3. PEN / HIGHLIGHTER MODE
         this.currentStroke = {
           tool: tool.mode,
           color: tool.color,
@@ -173,18 +496,66 @@
       }, { passive: false });
 
       this.stageEl.addEventListener("pointermove", (e) => {
-        if (this.activePointerId !== e.pointerId || !this.currentStroke) return;
+        const tool = this.getToolState();
+
+        // Live Eraser Radius Hover Indicator (Apple Pencil Hover + Mouse Hover!)
+        if (tool.mode === "eraser" && !this.previewMode && !this.isReadOnly() && (e.pointerType === "mouse" || e.pointerType === "pen")) {
+          this.showEraserCursor(this.getLocalPoint(e));
+        } else if (this.activePointerId === null) {
+          this.hideEraserCursor();
+        }
+
+        if (this.activePointerId !== e.pointerId) return;
         e.preventDefault();
-        const events = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [e];
-        if (this.currentStroke.mode === "eraser") {
-          for (const ev of events) this.eraseNear(this.getLocalPoint(ev));
+
+        const w = this.logicalWidth || 1;
+
+        // Lasso dragging selected strokes
+        if (this.lassoDrag) {
+          const pt = this.getLocalPoint(e);
+          const lx = pt.nx * w;
+          const ly = pt.y;
+          const dx = lx - this.lassoDrag.lastX;
+          const dy = ly - this.lassoDrag.lastY;
+          if (Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1) {
+            this.lassoDrag.moved = true;
+            this.lassoDrag.lastX = lx;
+            this.lassoDrag.lastY = ly;
+            this.translateSelected(dx, dy);
+            this.redrawAll();
+          }
           return;
         }
+
+        // Lasso drawing freehand selection loop
+        if (this.lassoPath) {
+          const pt = this.getLocalPoint(e);
+          const lx = pt.nx * w;
+          const ly = pt.y;
+          const prev = this.lassoPath[this.lassoPath.length - 1];
+          if ((lx - prev.x) * (lx - prev.x) + (ly - prev.y) * (ly - prev.y) >= 9) {
+            this.lassoPath.push({ x: lx, y: ly });
+            this.redrawAll();
+          }
+          return;
+        }
+
+        if (!this.currentStroke) return;
+        const events = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [e];
+        if (this.currentStroke.mode === "eraser_stroke" || this.currentStroke.mode === "eraser_partial") {
+          for (const ev of events) {
+            const pt = this.getLocalPoint(ev);
+            this.showEraserCursor(pt);
+            this.eraseAt(pt);
+          }
+          return;
+        }
+
         for (const ev of events) {
           const pt = this.getLocalPoint(ev);
           const pts = this.currentStroke.pts;
           const prev = pts[pts.length - 1];
-          const dx = (pt.nx - prev.nx) * (this.logicalWidth || 1);
+          const dx = (pt.nx - prev.nx) * w;
           const dy = pt.y - prev.y;
           if (dx * dx + dy * dy >= 2.2) {
             pts.push(pt);
@@ -193,16 +564,56 @@
         this.redrawAll();
       }, { passive: false });
 
+      this.stageEl.addEventListener("pointerleave", () => {
+        if (this.activePointerId === null) {
+          this.hideEraserCursor();
+        }
+      });
+
       const endStroke = (e) => {
         if (this.activePointerId !== e.pointerId) return;
         this.activePointerId = null;
         try { this.stageEl.releasePointerCapture(e.pointerId); } catch (_) {}
 
+        if (e.pointerType !== "mouse") {
+          this.hideEraserCursor();
+        }
+
+        // Finish Lasso Drag-Move
+        if (this.lassoDrag) {
+          const drag = this.lassoDrag;
+          this.lassoDrag = null;
+          this.recomputeSelectionBox();
+          this.positionLassoMenu();
+          if (drag.moved) {
+            this.undoStack.push({ type: "replaceAll", prevStrokes: drag.prevStrokes });
+            this.onChange(this);
+          }
+          this.redrawAll();
+          return;
+        }
+
+        // Finish Lasso Loop Selection
+        if (this.lassoPath) {
+          const poly = this.lassoPath;
+          this.lassoPath = null;
+          this.selectStrokesInPolygon(poly);
+          this.redrawAll();
+          return;
+        }
+
         const finished = this.currentStroke;
         this.currentStroke = null;
-        if (finished && finished.mode === "eraser") {
+        if (finished && finished.mode === "eraser_stroke") {
           if (finished.erased.length > 0) {
             this.undoStack.push({ type: "erase", items: finished.erased });
+            this.onChange(this);
+          }
+          return;
+        }
+        if (finished && finished.mode === "eraser_partial") {
+          if (finished.changed) {
+            this.undoStack.push({ type: "replaceAll", prevStrokes: finished.prevStrokes });
             this.onChange(this);
           }
           return;
@@ -224,19 +635,50 @@
       }, { passive: false });
     }
 
-    eraseNear(pt) {
+    eraseAt(pt) {
+      const tool = this.getToolState();
       const w = this.logicalWidth || 1;
       const px = pt.nx * w;
       const py = pt.y;
-      const radiusSq = 18 * 18;
+      const r = getEraserRadiusFromWidth(tool.width);
+      const rSq = r * r;
+
+      if (this.currentStroke?.mode === "eraser_partial") {
+        let anyChanged = false;
+        const nextStrokes = [];
+        for (const s of this.strokes) {
+          const res = clipStrokeOutsideCircle(s, w, px, py, r);
+          if (res.changed) anyChanged = true;
+          for (const piece of res.pieces) nextStrokes.push(piece);
+        }
+        if (anyChanged) {
+          this.strokes = nextStrokes;
+          this.currentStroke.changed = true;
+          this.redrawAll();
+        }
+        return;
+      }
+
+      // Whole-stroke eraser (exact segment-to-circle hit test!)
       let removedAny = false;
       for (let i = this.strokes.length - 1; i >= 0; i--) {
         const s = this.strokes[i];
-        const hit = (s.pts || []).some((p) => {
-          const dx = p.nx * w - px;
-          const dy = p.y - py;
-          return dx * dx + dy * dy <= radiusSq;
-        });
+        const pts = s.pts || [];
+        let hit = false;
+        if (pts.length === 1) {
+          const dx = pts[0].nx * w - px;
+          const dy = pts[0].y - py;
+          hit = dx * dx + dy * dy <= rSq;
+        } else {
+          for (let j = 0; j < pts.length - 1; j++) {
+            const distSq = pointToSegDistSq(
+              px, py,
+              pts[j].nx * w, pts[j].y,
+              pts[j + 1].nx * w, pts[j + 1].y
+            );
+            if (distSq <= rSq) { hit = true; break; }
+          }
+        }
         if (hit) {
           this.strokes.splice(i, 1);
           if (this.currentStroke && this.currentStroke.erased) {
@@ -246,6 +688,194 @@
         }
       }
       if (removedAny) this.redrawAll();
+    }
+
+    // ------------------------------------------------------------------------
+    // GoodNotes Lasso Selection Operations
+    // ------------------------------------------------------------------------
+    selectStrokesInPolygon(poly) {
+      if (!poly || poly.length < 3) {
+        this.clearSelection(false);
+        return;
+      }
+      const w = this.logicalWidth || 1;
+      const matched = [];
+      for (let i = 0; i < this.strokes.length; i++) {
+        const pts = this.strokes[i].pts || [];
+        if (!pts.length) continue;
+        // Hit if any point lies inside the lasso loop
+        const inside = pts.some((p) => pointInPolygon(p.nx * w, p.y, poly));
+        if (inside) matched.push(i);
+      }
+      this.selectedIndices = matched;
+      this.recomputeSelectionBox();
+      this.positionLassoMenu();
+    }
+
+    recomputeSelectionBox() {
+      if (!this.selectedIndices.length) {
+        this.selectionBox = null;
+        return;
+      }
+      const w = this.logicalWidth || 1;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const idx of this.selectedIndices) {
+        const s = this.strokes[idx];
+        if (!s || !s.pts) continue;
+        for (const p of s.pts) {
+          const x = p.nx * w;
+          const y = p.y;
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        }
+      }
+      if (!isFinite(minX)) {
+        this.selectionBox = null;
+        return;
+      }
+      const pad = 10;
+      this.selectionBox = {
+        minX: Math.max(0, minX - pad),
+        minY: Math.max(0, minY - pad),
+        maxX: Math.min(w, maxX + pad),
+        maxY: Math.min(this.logicalHeight || 9999, maxY + pad)
+      };
+    }
+
+    positionLassoMenu() {
+      if (!this.selectionBox || !this.selectedIndices.length) {
+        this.lassoMenuEl.classList.add("hidden");
+        return;
+      }
+      const b = this.selectionBox;
+      const w = this.logicalWidth || 1;
+      const midX = (b.minX + b.maxX) / 2;
+      const clampedX = Math.max(115, Math.min(w - 115, midX));
+      const placeBelow = b.minY < 48;
+      const topY = placeBelow ? b.maxY + 8 : b.minY - 42;
+      this.lassoMenuEl.style.left = `${clampedX.toFixed(1)}px`;
+      this.lassoMenuEl.style.top = `${Math.max(4, topY).toFixed(1)}px`;
+      this.lassoMenuEl.classList.remove("hidden");
+    }
+
+    clearSelection(redraw = true) {
+      this.selectedIndices = [];
+      this.selectionBox = null;
+      this.lassoPath = null;
+      this.lassoDrag = null;
+      this.lassoMenuEl.classList.add("hidden");
+      if (redraw) this.redrawAll();
+    }
+
+    translateSelected(dx, dy) {
+      const w = this.logicalWidth || 1;
+      const dnx = dx / w;
+      for (const idx of this.selectedIndices) {
+        const s = this.strokes[idx];
+        if (!s || !s.pts) continue;
+        for (const p of s.pts) {
+          p.nx = round4(Math.max(0, Math.min(1, p.nx + dnx)));
+          p.y = round1(Math.max(0, p.y + dy));
+        }
+      }
+      this.recomputeSelectionBox();
+    }
+
+    duplicateSelected() {
+      if (!this.selectedIndices.length || this.previewMode || this.isReadOnly()) return false;
+      const w = this.logicalWidth || 1;
+      const prevStrokes = deepCloneStrokes(this.strokes);
+      const picked = this.selectedIndices.map((idx) => deepCloneStrokes([this.strokes[idx]])[0]).filter(Boolean);
+
+      // Save clean copy to cross-question clipboard!
+      window.__INK_CLIPBOARD__ = {
+        sourceWidth: w,
+        strokes: deepCloneStrokes(picked)
+      };
+      this.onClipboardChange(true);
+
+      // Immediately paste an offset copy on the current question and select it for easy dragging!
+      const offsetNx = 18 / w;
+      const offsetY = 18;
+      const newIndices = [];
+      for (const s of picked) {
+        for (const p of s.pts) {
+          p.nx = round4(Math.max(0, Math.min(1, p.nx + offsetNx)));
+          p.y = round1(p.y + offsetY);
+        }
+        newIndices.push(this.strokes.length);
+        this.strokes.push(s);
+      }
+
+      this.undoStack.push({ type: "replaceAll", prevStrokes });
+      this.selectedIndices = newIndices;
+      this.recomputeSelectionBox();
+      this.positionLassoMenu();
+      this.redrawAll();
+      this.onChange(this);
+      return true;
+    }
+
+    pasteFromClipboard() {
+      const clip = window.__INK_CLIPBOARD__;
+      if (!clip || !Array.isArray(clip.strokes) || !clip.strokes.length) return false;
+      if (this.previewMode || this.isReadOnly()) return false;
+
+      const prevStrokes = deepCloneStrokes(this.strokes);
+      const copied = deepCloneStrokes(clip.strokes);
+
+      // Find top-left of copied strokes and position neatly inside this question's handwriting pad
+      let minY = Infinity;
+      for (const s of copied) {
+        for (const p of s.pts || []) {
+          if (p.y < minY) minY = p.y;
+        }
+      }
+      const padTop = this.padEl ? this.padEl.offsetTop + 24 : 24;
+      const shiftY = isFinite(minY) ? (padTop - minY) : 0;
+
+      const newIndices = [];
+      for (const s of copied) {
+        for (const p of s.pts || []) {
+          p.y = round1(Math.max(0, p.y + shiftY));
+        }
+        newIndices.push(this.strokes.length);
+        this.strokes.push(s);
+      }
+
+      this.undoStack.push({ type: "replaceAll", prevStrokes });
+      this.selectedIndices = newIndices;
+      this.recomputeSelectionBox();
+      this.positionLassoMenu();
+      this.redrawAll();
+      this.onChange(this);
+      return true;
+    }
+
+    recolorSelected(newColor) {
+      if (!this.selectedIndices.length || this.previewMode || this.isReadOnly()) return false;
+      const prevStrokes = deepCloneStrokes(this.strokes);
+      for (const idx of this.selectedIndices) {
+        if (this.strokes[idx]) this.strokes[idx].color = newColor;
+      }
+      this.undoStack.push({ type: "replaceAll", prevStrokes });
+      this.redrawAll();
+      this.onChange(this);
+      return true;
+    }
+
+    deleteSelected() {
+      if (!this.selectedIndices.length || this.previewMode || this.isReadOnly()) return false;
+      const prevStrokes = deepCloneStrokes(this.strokes);
+      const toRemove = new Set(this.selectedIndices);
+      this.strokes = this.strokes.filter((_, idx) => !toRemove.has(idx));
+      this.undoStack.push({ type: "replaceAll", prevStrokes });
+      this.clearSelection(false);
+      this.redrawAll();
+      this.onChange(this);
+      return true;
     }
 
     expandPad() {
@@ -263,6 +893,7 @@
 
     undo() {
       if (this.previewMode || this.isReadOnly()) return false;
+      this.clearSelection(false);
       if (this.undoStack.length === 0) {
         if (this.strokes.length > 0) {
           this.strokes.pop();
@@ -281,8 +912,8 @@
           const item = action.items[i];
           this.strokes.splice(Math.min(item.index, this.strokes.length), 0, item.stroke);
         }
-      } else if (action.type === "clear") {
-        this.strokes = action.prevStrokes;
+      } else if (action.type === "clear" || action.type === "replaceAll") {
+        this.strokes = deepCloneStrokes(action.prevStrokes);
       } else if (action.type === "expand") {
         this.padHeight = action.prevHeight;
         this.padEl.style.height = `${this.padHeight}px`;
@@ -296,7 +927,8 @@
     clearInk() {
       if (this.previewMode || this.isReadOnly()) return false;
       if (this.strokes.length === 0) return false;
-      this.undoStack.push({ type: "clear", prevStrokes: this.strokes.slice() });
+      this.clearSelection(false);
+      this.undoStack.push({ type: "clear", prevStrokes: deepCloneStrokes(this.strokes) });
       this.strokes = [];
       this.redrawAll();
       this.onChange(this);
@@ -311,13 +943,14 @@
       ctx.clearRect(0, 0, w, this.logicalHeight || 1);
 
       const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      const selectedSet = new Set(this.selectedIndices);
 
-      for (const s of this.strokes) {
+      for (let idx = 0; idx < this.strokes.length; idx++) {
+        const s = this.strokes[idx];
         if (!s.pts || s.pts.length === 0) continue;
         ctx.save();
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
-        // Adapt dark-ink strokes on dark canvas automatically so handwriting stays readable
         let color = s.color;
         if (isDark && (color === "#1e293b" || color === "#18181b" || color === "#0f172a")) {
           color = "#f4f4f5";
@@ -329,6 +962,10 @@
           ctx.globalCompositeOperation = isDark ? "screen" : "multiply";
         } else {
           ctx.globalAlpha = this.previewMode ? 0.88 : 1;
+        }
+        if (selectedSet.has(idx)) {
+          ctx.shadowColor = "rgba(37, 99, 235, 0.35)";
+          ctx.shadowBlur = 4;
         }
 
         ctx.beginPath();
@@ -351,10 +988,43 @@
         }
         ctx.restore();
       }
+
+      // Draw active freehand Lasso loop
+      if (this.lassoPath && this.lassoPath.length >= 2) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(this.lassoPath[0].x, this.lassoPath[0].y);
+        for (let i = 1; i < this.lassoPath.length; i++) {
+          ctx.lineTo(this.lassoPath[i].x, this.lassoPath[i].y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = "rgba(37, 99, 235, 0.08)";
+        ctx.fill();
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([6, 4]);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Draw dashed Selection Bounding Box around lasso-selected strokes
+      if (this.selectionBox && this.selectedIndices.length > 0) {
+        const b = this.selectionBox;
+        ctx.save();
+        ctx.fillStyle = "rgba(37, 99, 235, 0.05)";
+        ctx.fillRect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY);
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY);
+        ctx.restore();
+      }
     }
 
     destroy() {
       if (this.resizeObserver) this.resizeObserver.disconnect();
+      if (this.eraserCursorEl?.parentNode) this.eraserCursorEl.parentNode.removeChild(this.eraserCursorEl);
+      if (this.lassoMenuEl?.parentNode) this.lassoMenuEl.parentNode.removeChild(this.lassoMenuEl);
     }
   }
 
