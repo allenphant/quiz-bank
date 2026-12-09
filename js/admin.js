@@ -136,7 +136,7 @@
     }
 
     getStudentOnlyList() {
-      return (this.overviewData.students || []).filter((s) => s.role !== "teacher");
+      return (this.overviewData.students || []).filter((s) => s.role === "student");
     }
 
     renderActiveTab() {
@@ -425,12 +425,14 @@
                   const needRev = atts.filter((a) => a.review_status === "needs_review" || (a.bookmarked && a.review_status !== "mastered")).length;
                   const mastered = atts.filter((a) => a.review_status === "mastered").length;
                   const isAdmin = stu.role === "teacher";
+                  const isEditor = stu.role === "editor";
+                  const isSystemRole = isAdmin || isEditor;
 
                   const subChecks = subjects.map((sub) => {
-                    const checked = isAdmin || (stu.allowed_subjects || []).includes(sub.id);
+                    const checked = isSystemRole || (stu.allowed_subjects || []).includes(sub.id);
                     return `
-                      <label style="display:inline-flex; align-items:center; gap:5px; margin-right:10px; font-size:12.5px; cursor:${isAdmin ? "default" : "pointer"};">
-                        <input type="checkbox" class="stu-sub-chk" data-stu="${F.escapeHtml(stu.id)}" data-sub="${F.escapeHtml(sub.id)}" ${checked ? "checked" : ""} ${isAdmin ? "disabled" : ""}>
+                      <label style="display:inline-flex; align-items:center; gap:5px; margin-right:10px; font-size:12.5px; cursor:${isSystemRole ? "default" : "pointer"};">
+                        <input type="checkbox" class="stu-sub-chk" data-stu="${F.escapeHtml(stu.id)}" data-sub="${F.escapeHtml(sub.id)}" ${checked ? "checked" : ""} ${isSystemRole ? "disabled" : ""}>
                         <span>${F.escapeHtml(sub.title)}</span>
                       </label>`;
                   }).join("");
@@ -441,7 +443,7 @@
                         <div style="display:flex; align-items:center; gap:6px; margin-bottom:3px;">
                           <input type="text" class="input stu-name-input" data-stu="${F.escapeHtml(stu.id)}" value="${F.escapeHtml(stu.display_name || "")}" style="width:130px; padding:4px 8px; font-size:13px;">
                           <button type="button" class="btn sm stu-name-save" data-stu="${F.escapeHtml(stu.id)}">存名</button>
-                          ${isAdmin ? `<span class="badge dark">管理員</span>` : ""}
+                          ${isAdmin ? `<span class="badge dark">管理員</span>` : isEditor ? `<span class="badge info">題庫專帳</span>` : ""}
                         </div>
                         <div style="font-size:12px; color:var(--fg-muted);">${F.escapeHtml(stu.email)}</div>
                       </td>
@@ -459,9 +461,9 @@
                       </td>
                       <td>${subChecks || `<span style="color:var(--fg-muted); font-size:12px;">尚無科目</span>`}</td>
                       <td style="text-align:right; white-space:nowrap;">
-                        ${!isAdmin
+                        ${!isSystemRole
                           ? `<button type="button" class="btn primary sm stu-inspect-btn" data-stu="${F.escapeHtml(stu.id)}">檢視作答</button>`
-                          : `<span style="font-size:12px; color:var(--fg-muted);">管理帳號</span>`}
+                          : `<span style="font-size:12px; color:var(--fg-muted);">${isAdmin ? "管理帳號" : "僅限題庫維護"}</span>`}
                       </td>
                     </tr>`;
                 }).join("")}

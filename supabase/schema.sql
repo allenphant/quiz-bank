@@ -16,13 +16,18 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   email text not null,
   display_name text not null default '',
-  role text not null default 'student' check (role in ('student', 'teacher')),
+  role text not null default 'student' check (role in ('student', 'teacher', 'editor')),
   allowed_subjects text[] not null default array['elective_chem_1']::text[],
   created_at timestamptz not null default now()
 );
 
 alter table public.profiles
   add column if not exists allowed_subjects text[] not null default array['elective_chem_1']::text[];
+
+-- 確保既有專案的 profiles.role 檢查條件亦支援最小權限 editor 角色
+alter table public.profiles drop constraint if exists profiles_role_check;
+alter table public.profiles
+  add constraint profiles_role_check check (role in ('student', 'teacher', 'editor'));
 
 -- 補齊任何在 trigger 建立前就已存在於 auth.users 的帳號
 insert into public.profiles (id, email, display_name, role, allowed_subjects)
