@@ -97,12 +97,8 @@
       const baseW = this.stageEl.offsetWidth;
       const baseH = this.stageEl.offsetHeight;
       if (!baseW || !baseH) return;
-      const scale = this.getScale() || 1;
-      if (this.sizerEl) {
-        this.sizerEl.style.width = `${Math.round(baseW * scale)}px`;
-        this.sizerEl.style.height = `${Math.round(baseH * scale)}px`;
-      }
-      const renderDpr = Math.min((window.devicePixelRatio || 1) * Math.max(1, scale), 3);
+      const pageScale = Math.max(1, this.getScale() || 1, (window.visualViewport && window.visualViewport.scale) || 1);
+      const renderDpr = Math.min((window.devicePixelRatio || 1) * pageScale, 3.2);
       const w = Math.round(baseW * renderDpr);
       const h = Math.round(baseH * renderDpr);
       if (this.canvas.width !== w || this.canvas.height !== h) {

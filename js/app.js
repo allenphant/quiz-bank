@@ -833,29 +833,36 @@
             : `<span style="font-size:12px; color:var(--fg-muted);" data-teacher-telemetry>解題 ${F.formatSeconds(att.solve_seconds)} ・ 訂正 ${F.formatSeconds(att.review_seconds)}</span>`}
         </div>
 
-        <!-- Dual Independent Collapsible Accordions (Clean "點擊展開" copy) -->
+        <!-- Dual Independent Collapsible Assist Bar + Full-Width Panels -->
         <div class="assist-section">
-          <details class="assist-drawer" data-assist="concept">
-            <summary>
-              <span class="assist-drawer-title">
-                <svg class="assist-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m9 18 6-6-6-6"></path></svg>
+          <div class="assist-pill-bar">
+            <button type="button" class="assist-pill-btn" data-assist-toggle="concept" aria-expanded="false">
+              <svg class="assist-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m9 18 6-6-6-6"></path></svg>
+              <span>基礎觀念</span>
+              <span class="assist-pill-state">點擊展開</span>
+            </button>
+            <button type="button" class="assist-pill-btn" data-assist-toggle="hint" aria-expanded="false">
+              <svg class="assist-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m9 18 6-6-6-6"></path></svg>
+              <span>解題思路</span>
+              <span class="assist-pill-state">點擊展開</span>
+            </button>
+          </div>
+          <div class="assist-panels">
+            <div class="assist-card hidden" data-assist-panel="concept">
+              <div class="assist-card-head">
                 <span>基礎觀念</span>
-              </span>
-              <span class="assist-toggle-hint"></span>
-            </summary>
-            <div class="assist-body">${conceptsHtml}</div>
-          </details>
-
-          <details class="assist-drawer" data-assist="hint">
-            <summary>
-              <span class="assist-drawer-title">
-                <svg class="assist-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m9 18 6-6-6-6"></path></svg>
+                <button type="button" class="assist-card-close" data-assist-close="concept">收合</button>
+              </div>
+              <div class="assist-body">${conceptsHtml}</div>
+            </div>
+            <div class="assist-card hidden" data-assist-panel="hint">
+              <div class="assist-card-head">
                 <span>解題思路</span>
-              </span>
-              <span class="assist-toggle-hint"></span>
-            </summary>
-            <div class="assist-body">${strategyHtml}</div>
-          </details>
+                <button type="button" class="assist-card-close" data-assist-close="hint">收合</button>
+              </div>
+              <div class="assist-body">${strategyHtml}</div>
+            </div>
+          </div>
         </div>
 
         <div class="q-stage-viewport">
@@ -1026,20 +1033,38 @@
       markQuestionMastered(q, () => renderWorkspace());
     });
 
-    // Dual independent collapsible accordions telemetry
-    slideEl.querySelectorAll(".assist-drawer").forEach((det) => {
-      det.addEventListener("toggle", () => {
-        if (!det.open || sync.isViewingStudent()) return;
+    // Dual independent assist pill toggles + full-width panels
+    const setAssistOpen = (kind, isOpen) => {
+      const btn = slideEl.querySelector(`[data-assist-toggle="${kind}"]`);
+      const panel = slideEl.querySelector(`[data-assist-panel="${kind}"]`);
+      if (!btn || !panel) return;
+      btn.classList.toggle("open", isOpen);
+      btn.setAttribute("aria-expanded", String(isOpen));
+      const stateEl = btn.querySelector(".assist-pill-state");
+      if (stateEl) stateEl.textContent = isOpen ? "收合" : "點擊展開";
+      panel.classList.toggle("hidden", !isOpen);
+      if (isOpen && !sync.isViewingStudent()) {
         timeTracker.markInteraction();
-        if (det.dataset.assist === "concept" && !att.opened_concept) {
+        if (kind === "concept" && !att.opened_concept) {
           att.opened_concept = true;
           sync.scheduleSaveAttempt(q, att);
         }
-        if (det.dataset.assist === "hint" && !att.opened_hint) {
+        if (kind === "hint" && !att.opened_hint) {
           att.opened_hint = true;
           sync.scheduleSaveAttempt(q, att);
         }
+      }
+    };
+
+    slideEl.querySelectorAll("[data-assist-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const kind = btn.dataset.assistToggle;
+        const willOpen = !btn.classList.contains("open");
+        setAssistOpen(kind, willOpen);
       });
+    });
+    slideEl.querySelectorAll("[data-assist-close]").forEach((btn) => {
+      btn.addEventListener("click", () => setAssistOpen(btn.dataset.assistClose, false));
     });
 
     // Option selection
@@ -1242,22 +1267,20 @@
   }
 
   // --------------------------------------------------------------------------
-  // Zoom Controls (80% - 220% + Two-Finger Pinch)
+  // Whole-Workspace Zoom Controls (80% - 200%) + Native 120fps Pinch-to-Zoom
   // --------------------------------------------------------------------------
   function applyZoomToStage(stageEl, sizerEl, ink) {
-    if (!stageEl) return;
-    stageEl.style.transform = `scale(${state.zoom})`;
     if (ink) ink.syncCanvasSize();
   }
 
   function setZoom(nextZoom) {
-    state.zoom = Math.max(0.8, Math.min(2.2, Math.round(nextZoom * 20) / 20));
+    state.zoom = Math.max(0.8, Math.min(2.0, Math.round(nextZoom * 20) / 20));
     document.getElementById("zoomResetBtn").textContent = `${Math.round(state.zoom * 100)}%`;
-    document.getElementById("variantCarousel").classList.toggle("zoom-locked", state.zoom > 1.01);
-    document.querySelectorAll(".variant-slide").forEach((sl) => {
-      const qid = sl.dataset.qid;
-      applyZoomToStage(sl.querySelector(".q-stage"), sl.querySelector(".q-stage-sizer"), state.inkControllers.get(qid));
-    });
+    const wsMain = document.querySelector("#viewWorkspace .workspace-main");
+    if (wsMain) {
+      wsMain.style.zoom = state.zoom === 1 ? "" : String(state.zoom);
+    }
+    state.inkControllers.forEach((ink) => ink.syncCanvasSize());
   }
 
   // --------------------------------------------------------------------------
@@ -1469,32 +1492,20 @@
       }, 90);
     }, { passive: true });
 
-    // Zoom buttons + Two-finger pinch zoom
+    // Whole-workspace zoom buttons + debounced ink sharpening after native iPadOS pinch-to-zoom
     document.getElementById("zoomOutBtn").addEventListener("click", () => setZoom(state.zoom - 0.15));
     document.getElementById("zoomInBtn").addEventListener("click", () => setZoom(state.zoom + 0.15));
     document.getElementById("zoomResetBtn").addEventListener("click", () => setZoom(1));
 
-    let pinchStartDist = 0;
-    let pinchStartZoom = 1;
-    carousel.addEventListener("touchstart", (e) => {
-      if (e.touches.length === 2) {
-        pinchStartDist = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY
-        );
-        pinchStartZoom = state.zoom;
-      }
-    }, { passive: true });
-    carousel.addEventListener("touchmove", (e) => {
-      if (e.touches.length === 2 && pinchStartDist > 0) {
-        const dist = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY
-        );
-        setZoom(pinchStartZoom * (dist / pinchStartDist));
-      }
-    }, { passive: true });
-    carousel.addEventListener("touchend", () => { pinchStartDist = 0; }, { passive: true });
+    if (window.visualViewport) {
+      let vpTimer = null;
+      window.visualViewport.addEventListener("resize", () => {
+        if (vpTimer) clearTimeout(vpTimer);
+        vpTimer = setTimeout(() => {
+          state.inkControllers.forEach((ink) => ink.syncCanvasSize());
+        }, 280);
+      });
+    }
 
     // Practice clock pill pause/resume
     document.getElementById("wsClockPill").addEventListener("click", () => practiceClock.togglePause());
