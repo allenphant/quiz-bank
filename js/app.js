@@ -286,7 +286,31 @@
 
   function isAttemptDone(att) {
     if (!att) return false;
-    return !!(att.is_revealed || att.has_strokes || (att.selected_options && att.selected_options.length > 0));
+    return typeof att.is_correct === "boolean" || att.review_status === "mastered";
+  }
+
+  function getQuestionStatusMeta(att) {
+    if (att?.review_status === "mastered") return { cls: "ok", text: "已攻克" };
+    if (att?.is_correct === true) return { cls: "ok", text: "已答對" };
+    if (att?.is_correct === false || isInMistakeBook(att)) return { cls: "warn", text: "待複習" };
+    if (hasAttemptWork(att)) return { cls: "info", text: "作答中" };
+    return { cls: "", text: "未作答" };
+  }
+
+  function updateCardStatusUI(slideEl, att) {
+    if (!slideEl || !att) return;
+    const badge = slideEl.querySelector("[data-q-status-badge]");
+    if (badge) {
+      const meta = getQuestionStatusMeta(att);
+      badge.className = meta.cls ? `badge ${meta.cls}` : "badge";
+      badge.textContent = meta.text;
+    }
+    const revBar = slideEl.querySelector("[data-rev-bar]");
+    if (revBar && !sync.isViewingStudent()) {
+      const hasHistory = revBar.dataset.hasHistory === "1";
+      const showBar = hasHistory || hasAttemptWork(att);
+      revBar.classList.toggle("hidden", !showBar);
+    }
   }
 
   function toggleQuestionBookmark(q, onAfter) {
@@ -997,6 +1021,8 @@
       : "";
 
     const svgClean = F.sanitizeSvg(q.svg_markup);
+    const statusMeta = getQuestionStatusMeta(att);
+    const showRevInitially = sync.isViewingStudent() || (att.attempt_count || 1) > 1 || hasAttemptWork(att);
 
     return `
       <article class="q-card">
@@ -1004,9 +1030,9 @@
           <div class="q-meta-left">
             <span class="badge dark">${F.escapeHtml(q.variant_label)}</span>
             <strong>${F.escapeHtml(q.label)}</strong>
+            <span class="${statusMeta.cls ? `badge ${statusMeta.cls}` : "badge"}" data-q-status-badge>${statusMeta.text}</span>
             <span class="badge">${F.getTypeLabel(q.question_type)}</span>
             ${(q.tags || []).map((t) => `<span class="badge">${F.escapeHtml(t)}</span>`).join("")}
-            ${mastered ? `<span class="badge ok">已攻克</span>` : ""}
           </div>
           <div class="q-meta-right">
             ${!sync.isViewingStudent() ? `
@@ -1017,9 +1043,11 @@
           </div>
         </div>
 
-        <div class="revision-bar" data-rev-bar>
+        <div class="revision-bar ${showRevInitially ? "" : "hidden"}" data-rev-bar data-has-history="${(att.attempt_count || 1) > 1 ? "1" : "0"}">
           <div class="revision-pills" data-rev-pills>
-            <button type="button" class="rev-pill active" data-rev="current">目前作答（第 ${att.attempt_count || 1} 次）</button>
+            ${(att.attempt_count || 1) > 1
+              ? `<button type="button" class="rev-pill active" data-rev="current">目前作答（第 ${att.attempt_count} 次）</button>`
+              : `<span style="font-size:12px; color:var(--fg-muted);">作答紀錄</span>`}
           </div>
           ${!sync.isViewingStudent()
             ? `<button type="button" class="btn sm" data-action="new-retry">開新空白重練</button>`
@@ -1251,6 +1279,7 @@
         att.has_strokes = exported.strokes.length > 0;
         att.stroke_count = exported.strokes.length;
         att.pad_height = exported.pad_height;
+        updateCardStatusUI(slideEl, att);
         sync.scheduleSaveAttempt(q, att);
       }
     });
@@ -1324,6 +1353,7 @@
         slideEl.querySelectorAll(".opt-btn").forEach((b) => {
           b.classList.toggle("selected", curr.has(b.dataset.letter));
         });
+        updateCardStatusUI(slideEl, att);
         sync.scheduleSaveAttempt(q, att);
       });
     });
@@ -1362,6 +1392,7 @@
       if (!att.is_revealed && !forceHide) {
         att.is_revealed = true;
         timeTracker.setPhase("review");
+        updateCardStatusUI(slideEl, att);
         sync.scheduleSaveAttempt(q, att, { immediate: true });
         panel.innerHTML = buildSolutionPanelHtml(q, att);
         panel.classList.remove("hidden", "anim-reveal");
@@ -1408,6 +1439,7 @@
           starBtn.classList.add("active");
           starBtn.innerHTML = `${STAR_FILLED}<span>已在錯題本</span>`;
         }
+        updateCardStatusUI(slideEl, att);
         triggerAnswerFeedback(slideEl, isOk, isInMistakeBook(att));
       }
     });
@@ -1484,36 +1516,46 @@
       ink.loadState({ strokes: detail.strokes, pad_height: att.pad_height }, { previewMode: false });
     }
 
-    // Populate revision history timeline pills for this question card
+    // Populate revision history timeline pills ONLY when archived history exists (avoid misleading "第 1 次" on fresh cards)
+    const revBar = itemEl.querySelector("[data-rev-bar]");
     const pillsWrap = itemEl.querySelector("[data-rev-pills]");
     if (pillsWrap) {
       const revs = detail.revisions || [];
-      const currLabel = `目前作答（第 ${att.attempt_count || (revs.length + 1)} 次）`;
-      pillsWrap.innerHTML = `<button type="button" class="rev-pill active" data-rev="current">${currLabel}</button>` +
-        revs.map((r, idx) => {
-          const md = F.formatMonthDay(r.created_at);
-          const tag = r.is_correct === true ? "對" : r.is_correct === false ? "錯" : "";
-          return `<button type="button" class="rev-pill" data-rev="${idx}">第 ${r.revision_no} 次${md ? ` (${md})` : ""}${tag ? `・${tag}` : ""}</button>`;
-        }).join("");
+      const hasHistory = revs.length > 0;
+      if (revBar) {
+        revBar.dataset.hasHistory = hasHistory ? "1" : "0";
+      }
+      if (hasHistory) {
+        const currLabel = `目前作答（第 ${att.attempt_count || (revs.length + 1)} 次）`;
+        pillsWrap.innerHTML = `<button type="button" class="rev-pill active" data-rev="current">${currLabel}</button>` +
+          revs.map((r, idx) => {
+            const md = F.formatMonthDay(r.created_at);
+            const tag = r.is_correct === true ? "對" : r.is_correct === false ? "錯" : "";
+            return `<button type="button" class="rev-pill" data-rev="${idx}">第 ${r.revision_no} 次${md ? ` (${md})` : ""}${tag ? `・${tag}` : ""}</button>`;
+          }).join("");
 
-      pillsWrap.querySelectorAll(".rev-pill").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          pillsWrap.querySelectorAll(".rev-pill").forEach((b) => b.classList.remove("active"));
-          btn.classList.add("active");
-          if (btn.dataset.rev === "current") {
-            state.activeRevisionByQid.delete(q.id);
-            ink?.loadState({ strokes: att.strokes, pad_height: att.pad_height }, { previewMode: false });
-            applyOptionVisuals(itemEl, q, att.selected_options || [], att.is_revealed);
-          } else {
-            const rIdx = Number(btn.dataset.rev);
-            const rev = revs[rIdx];
-            if (!rev) return;
-            state.activeRevisionByQid.set(q.id, rIdx);
-            ink?.loadState({ strokes: rev.strokes || [], pad_height: rev.pad_height || 260 }, { previewMode: true });
-            applyOptionVisuals(itemEl, q, rev.selected_options || [], true);
-          }
+        pillsWrap.querySelectorAll(".rev-pill").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            pillsWrap.querySelectorAll(".rev-pill").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            if (btn.dataset.rev === "current") {
+              state.activeRevisionByQid.delete(q.id);
+              ink?.loadState({ strokes: att.strokes, pad_height: att.pad_height }, { previewMode: false });
+              applyOptionVisuals(itemEl, q, att.selected_options || []);
+            } else {
+              const rIdx = Number(btn.dataset.rev);
+              const rev = revs[rIdx];
+              if (!rev) return;
+              state.activeRevisionByQid.set(q.id, rIdx);
+              ink?.loadState({ strokes: rev.strokes || [], pad_height: rev.pad_height || 260 }, { previewMode: true });
+              applyOptionVisuals(itemEl, q, rev.selected_options || []);
+            }
+          });
         });
-      });
+      } else {
+        pillsWrap.innerHTML = `<span style="font-size:12px; color:var(--fg-muted);">作答紀錄</span>`;
+      }
+      updateCardStatusUI(itemEl, att);
     }
   }
 
