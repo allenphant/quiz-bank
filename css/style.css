@@ -89,6 +89,10 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 
+body {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
 .hidden { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
 
@@ -205,16 +209,24 @@ html, body {
 /* ----------------------------------------------------------------------------
    Topbar (Solid surface, iPad PWA safe-area friendly, zero backdrop-blur overlap)
    ---------------------------------------------------------------------------- */
+/* Opaque iPadOS PWA status-bar shield: prevents scrolled content from bleeding behind system status bar */
+.pwa-status-shield {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--surface);
+  z-index: 55;
+  pointer-events: none;
+}
+
 .topbar {
   position: sticky;
-  top: 0;
+  top: env(safe-area-inset-top, 0px);
   z-index: 40;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  padding-top: env(safe-area-inset-top, 0px);
-}
-@media all and (display-mode: standalone) {
-  .topbar { padding-top: max(env(safe-area-inset-top, 0px), 28px); }
 }
 .topbar-inner {
   max-width: 1180px;
@@ -735,57 +747,97 @@ html, body {
   border-color: var(--primary);
 }
 
-/* Dual Independent Collapsible Accordions (基礎觀念 / 解題思路) */
+/* Dual Independent Collapsible Assist Bar + Full-Width Panels */
 .assist-section {
   padding: 12px 18px 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 10px;
 }
-.assist-drawer {
+.assist-pill-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.assist-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  background: var(--surface-muted);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+.assist-pill-btn:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+.assist-pill-btn.open {
+  background: var(--primary);
+  color: var(--primary-fg);
+  border-color: var(--primary);
+}
+.assist-pill-btn .assist-chevron { transition: transform 0.16s; opacity: 0.78; }
+.assist-pill-btn.open .assist-chevron { transform: rotate(90deg); }
+.assist-pill-state {
+  font-size: 11.5px;
+  font-weight: 500;
+  opacity: 0.72;
+  margin-left: 2px;
+}
+
+.assist-panels {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+.assist-panels:empty { margin-top: 0; }
+.assist-card {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--primary);
+  border-radius: var(--radius-sm);
   background: var(--surface-muted);
   overflow: hidden;
 }
-.assist-drawer summary {
-  list-style: none;
-  cursor: pointer;
-  padding: 9px 13px;
+.assist-card-head {
+  padding: 8px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  font-size: 13.5px;
-  font-weight: 600;
-  user-select: none;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 700;
 }
-.assist-drawer summary::-webkit-details-marker { display: none; }
-.assist-drawer-title { display: inline-flex; align-items: center; gap: 7px; }
-.assist-toggle-hint { font-size: 12px; font-weight: 500; color: var(--fg-muted); }
-.assist-drawer[open] .assist-toggle-hint::before { content: "收合"; }
-.assist-drawer:not([open]) .assist-toggle-hint::before { content: "點擊展開"; }
-.assist-drawer .assist-chevron { transition: transform 0.16s; color: var(--fg-muted); }
-.assist-drawer[open] .assist-chevron { transform: rotate(90deg); }
+.assist-card-close {
+  border: none;
+  background: transparent;
+  color: var(--fg-muted);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.assist-card-close:hover { background: var(--surface-hover); color: var(--fg); }
 .assist-body {
-  padding: 10px 14px 13px;
-  border-top: 1px solid var(--border);
+  padding: 11px 16px 13px;
   background: var(--surface);
-  font-size: 13.5px;
-  line-height: 1.72;
+  font-size: 14px;
+  line-height: 1.75;
 }
-.assist-body ul, .assist-body ol { margin: 0; padding-left: 19px; }
+.assist-body ul, .assist-body ol { margin: 0; padding-left: 20px; }
 .assist-body li { margin-bottom: 6px; }
 .assist-body li:last-child { margin-bottom: 0; }
 
-/* Zoomable Ink Stage */
-.q-stage-viewport { overflow: auto; -webkit-overflow-scrolling: touch; }
-.q-stage-sizer { position: relative; min-width: 100%; }
+/* Full-Card Native Ink Stage (no inner scroll trap; zooms smoothly with entire page) */
+.q-stage-viewport { overflow: visible; }
+.q-stage-sizer { position: relative; width: 100%; }
 .q-stage {
   position: relative;
   width: 100%;
-  transform-origin: top left;
-  touch-action: pan-x pan-y;
+  touch-action: pan-x pan-y pinch-zoom;
 }
 .q-stage.finger-draw-on { touch-action: none; }
 .q-stage.revision-preview-mode::after {
@@ -1111,14 +1163,14 @@ html, body {
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  padding: calc(14px + env(safe-area-inset-top, 0px)) 12px 14px;
+  padding: 14px 12px;
   transition: width 0.18s;
   position: sticky;
-  top: 0;
-  height: 100vh;
+  top: env(safe-area-inset-top, 0px);
+  height: calc(100vh - env(safe-area-inset-top, 0px));
   overflow-y: auto;
 }
-.admin-sidebar.collapsed { width: 68px; padding: calc(14px + env(safe-area-inset-top, 0px)) 8px 14px; }
+.admin-sidebar.collapsed { width: 68px; padding: 14px 8px; }
 .admin-sidebar.collapsed .sb-hide { display: none; }
 .sb-brand {
   display: flex;
@@ -1170,18 +1222,14 @@ html, body {
   min-height: var(--topbar-h);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  padding: calc(10px + env(safe-area-inset-top, 0px)) 20px 10px;
+  padding: 10px 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   position: sticky;
-  top: 0;
+  top: env(safe-area-inset-top, 0px);
   z-index: 30;
-}
-@media all and (display-mode: standalone) {
-  .admin-sidebar { padding-top: max(calc(14px + env(safe-area-inset-top, 0px)), 40px); }
-  .admin-topbar { padding-top: max(calc(10px + env(safe-area-inset-top, 0px)), 36px); }
 }
 .admin-content { padding: 20px; max-width: 1260px; width: 100%; margin: 0 auto; }
 
