@@ -9,7 +9,7 @@ window.CHEM_CONFIG = {
   SUPABASE_ANON_KEY: "sb_publishable_0yXqFIXFlwo0vRwZCB6DlA_xfZCLWed",
   DEFAULT_EMAIL_DOMAIN: "tutor.com",
   APP_TITLE: "高中選修化學｜平板互動練習題庫",
-  APP_VERSION: "2026.12.08.10",
+  APP_VERSION: "2026.12.08.11",
   IDLE_PAUSE_MS: 90000,
   MIN_RECORD_SECONDS: 3
 };
