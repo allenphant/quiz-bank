@@ -213,6 +213,9 @@ html, body {
   border-bottom: 1px solid var(--border);
   padding-top: env(safe-area-inset-top, 0px);
 }
+@media all and (display-mode: standalone) {
+  .topbar { padding-top: max(env(safe-area-inset-top, 0px), 28px); }
+}
 .topbar-inner {
   max-width: 1180px;
   margin: 0 auto;
@@ -1102,20 +1105,20 @@ html, body {
   background: var(--bg);
 }
 .admin-sidebar {
-  width: 248px;
+  width: 236px;
   flex-shrink: 0;
   background: var(--surface);
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  padding: 14px 12px;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 12px 14px;
   transition: width 0.18s;
   position: sticky;
   top: 0;
   height: 100vh;
   overflow-y: auto;
 }
-.admin-sidebar.collapsed { width: 68px; padding: 14px 8px; }
+.admin-sidebar.collapsed { width: 68px; padding: calc(14px + env(safe-area-inset-top, 0px)) 8px 14px; }
 .admin-sidebar.collapsed .sb-hide { display: none; }
 .sb-brand {
   display: flex;
@@ -1164,10 +1167,10 @@ html, body {
 
 .admin-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .admin-topbar {
-  height: var(--topbar-h);
+  min-height: var(--topbar-h);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  padding: 0 22px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 20px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1176,7 +1179,38 @@ html, body {
   top: 0;
   z-index: 30;
 }
-.admin-content { padding: 22px; max-width: 1260px; width: 100%; margin: 0 auto; }
+@media all and (display-mode: standalone) {
+  .admin-sidebar { padding-top: max(calc(14px + env(safe-area-inset-top, 0px)), 40px); }
+  .admin-topbar { padding-top: max(calc(10px + env(safe-area-inset-top, 0px)), 36px); }
+}
+.admin-content { padding: 20px; max-width: 1260px; width: 100%; margin: 0 auto; }
+
+.sub-perm-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sub-perm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sub-perm-chip.disabled { opacity: 0.72; cursor: default; }
+.sub-perm-chip input { margin: 0; accent-color: var(--primary); flex-shrink: 0; }
+
+@media (max-width: 1180px) {
+  .admin-sidebar { width: 204px; }
+  .admin-content { padding: 16px; }
+  .data-table th, .data-table td { padding: 9px 10px; }
+}
 
 .kpi-grid {
   display: grid;
