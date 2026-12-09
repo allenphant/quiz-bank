@@ -960,6 +960,7 @@
         answer_text: ansText,
         answer_keys: answerKeys,
         solution: {
+          ...(q.solution || {}),
           quality_tier: document.getElementById("edTier").value,
           prerequisite_concepts: splitLines("edConcepts"),
           thinking_strategy: splitLines("edStrategy"),
