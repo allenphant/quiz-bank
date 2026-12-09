@@ -17,6 +17,25 @@
 </head>
 <body>
   <div class="pwa-status-shield" aria-hidden="true"></div>
+  <div class="top-loading-bar" id="topLoadingBar" aria-hidden="true"></div>
+
+  <!-- Initial Full-Screen Loading Overlay -->
+  <div class="app-loader active" id="appLoader" role="status" aria-live="polite">
+    <div class="loader-box">
+      <div class="loader-ring-wrap">
+        <div class="loader-ring"></div>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 2v7.31"></path><path d="M14 9.3V1.99"></path><path d="M8.5 2h7"></path>
+          <path d="M14 9.3a6.5 6.5 0 1 1-4 0"></path><path d="M5.52 16h12.96"></path>
+        </svg>
+      </div>
+      <div class="loader-title">高中選修化學・互動題庫</div>
+      <div class="loader-sub" id="appLoaderText">正在連線雲端題庫...</div>
+    </div>
+  </div>
+
+  <!-- Floating Answer Feedback Animation Pop -->
+  <div class="answer-feedback-pop" id="answerFeedbackPop" aria-live="polite"></div>
 
   <!-- ======================================================================
        VIEW 1: LOGIN GATE
