@@ -45,8 +45,20 @@
     tool: { mode: "pen", eraserMode: "stroke", color: "#18181b", width: 2.4, fingerDraw: false },
     inkControllers: new Map(),
     solInkControllers: new Map(),
+    assistInkControllers: new Map(), // qid -> { bar, concept, hint }
     activeInk: null
   };
+
+  function forEachInkController(fn) {
+    state.inkControllers.forEach((c) => c && fn(c));
+    state.solInkControllers.forEach((c) => c && fn(c));
+    state.assistInkControllers.forEach((group) => {
+      if (!group) return;
+      if (group.bar) fn(group.bar);
+      if (group.concept) fn(group.concept);
+      if (group.hint) fn(group.hint);
+    });
+  }
 
   let sync = null;
   let admin = null;
@@ -161,8 +173,7 @@
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", t === "dark" ? "#09090b" : "#ffffff");
     // Redraw visible ink canvases so dark ink adapts cleanly on dark mode
-    state.inkControllers.forEach((ctrl) => ctrl.redrawAll());
-    state.solInkControllers.forEach((ctrl) => ctrl.redrawAll());
+    forEachInkController((ctrl) => ctrl.redrawAll());
     mockExam?.redrawAllInk?.();
   }
 
@@ -435,11 +446,25 @@
       badge.textContent = meta.text;
     }
     const revBar = slideEl.querySelector("[data-rev-bar]");
+    const hasHistory = revBar?.dataset.hasHistory === "1";
     if (revBar && !sync.isViewingStudent()) {
-      const hasHistory = revBar.dataset.hasHistory === "1";
-      const showBar = hasHistory || hasAttemptWork(att);
-      revBar.classList.toggle("hidden", !showBar);
+      // Never pop the top revision-bar in on a fresh question's first stroke (avoids pushing the canvas down).
+      // Only show the top revision bar when archived revision history actually exists.
+      revBar.classList.toggle("hidden", !hasHistory);
     }
+    const footerRetryBtn = slideEl.querySelector("[data-footer-retry]");
+    if (footerRetryBtn && !sync.isViewingStudent()) {
+      const showFooterRetry = !hasHistory && hasAttemptWork(att);
+      footerRetryBtn.classList.toggle("hidden", !showFooterRetry);
+    }
+  }
+
+  function updateAssistNoteDots(slideEl, counts) {
+    if (!slideEl || !counts) return;
+    const cDot = slideEl.querySelector('[data-assist-note-dot="concept"]');
+    const hDot = slideEl.querySelector('[data-assist-note-dot="hint"]');
+    if (cDot) cDot.classList.toggle("hidden", !(counts.concept > 0));
+    if (hDot) hDot.classList.toggle("hidden", !(counts.hint > 0));
   }
 
   function toggleQuestionBookmark(q, onAfter) {
@@ -1113,10 +1138,10 @@
       docLazyObserver = null;
     }
     hydratedQids.clear();
-    state.inkControllers.forEach((c) => c.destroy());
+    forEachInkController((c) => c.destroy());
     state.inkControllers.clear();
-    state.solInkControllers.forEach((c) => c.destroy());
     state.solInkControllers.clear();
+    state.assistInkControllers.clear();
     state.activeInk = null;
   }
 
@@ -1310,7 +1335,9 @@
 
     const svgClean = F.sanitizeSvg(q.svg_markup);
     const statusMeta = getQuestionStatusMeta(att);
-    const showRevInitially = sync.isViewingStudent() || (att.attempt_count || 1) > 1 || hasAttemptWork(att);
+    const hasHistoryInitially = (att.attempt_count || 1) > 1;
+    const showRevInitially = sync.isViewingStudent() || hasHistoryInitially;
+    const showFooterRetryInitially = !sync.isViewingStudent() && !hasHistoryInitially && hasAttemptWork(att);
 
     return `
       <article class="q-card">
@@ -1331,9 +1358,9 @@
           </div>
         </div>
 
-        <div class="revision-bar ${showRevInitially ? "" : "hidden"}" data-rev-bar data-has-history="${(att.attempt_count || 1) > 1 ? "1" : "0"}">
+        <div class="revision-bar ${showRevInitially ? "" : "hidden"}" data-rev-bar data-has-history="${hasHistoryInitially ? "1" : "0"}">
           <div class="revision-pills" data-rev-pills>
-            ${(att.attempt_count || 1) > 1
+            ${hasHistoryInitially
               ? `<button type="button" class="rev-pill active" data-rev="current">目前作答（第 ${att.attempt_count} 次）</button>`
               : `<span style="font-size:12px; color:var(--fg-muted);">作答紀錄</span>`}
           </div>
@@ -1342,34 +1369,45 @@
             : `<span style="font-size:12px; color:var(--fg-muted);" data-teacher-telemetry>解題 ${F.formatSeconds(att.solve_seconds)} ・ 訂正 ${F.formatSeconds(att.review_seconds)}</span>`}
         </div>
 
-        <!-- Dual Independent Collapsible Assist Bar + Full-Width Panels -->
+        <!-- Dual Independent Collapsible Assist Bar + Full-Width Drawable Panels -->
         <div class="assist-section">
-          <div class="assist-pill-bar">
-            <button type="button" class="assist-pill-btn" data-assist-toggle="concept" aria-expanded="false">
-              <svg class="assist-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m9 18 6-6-6-6"></path></svg>
-              <span>基礎觀念</span>
-              <span class="assist-pill-state">點擊展開</span>
-            </button>
-            <button type="button" class="assist-pill-btn" data-assist-toggle="hint" aria-expanded="false">
-              <svg class="assist-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m9 18 6-6-6-6"></path></svg>
-              <span>解題思路</span>
-              <span class="assist-pill-state">點擊展開</span>
-            </button>
+          <div class="assist-bar-ink-stage" data-assist-bar-ink>
+            <canvas class="q-canvas assist-canvas"></canvas>
+            <div class="assist-pill-bar">
+              <button type="button" class="assist-pill-btn" data-assist-toggle="concept" aria-expanded="false">
+                <svg class="assist-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m9 18 6-6-6-6"></path></svg>
+                <span>基礎觀念</span>
+                <span class="assist-note-dot hidden" data-assist-note-dot="concept" title="此區已有筆跡"></span>
+                <span class="assist-pill-state">點擊展開</span>
+              </button>
+              <button type="button" class="assist-pill-btn" data-assist-toggle="hint" aria-expanded="false">
+                <svg class="assist-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m9 18 6-6-6-6"></path></svg>
+                <span>解題思路</span>
+                <span class="assist-note-dot hidden" data-assist-note-dot="hint" title="此區已有筆跡"></span>
+                <span class="assist-pill-state">點擊展開</span>
+              </button>
+            </div>
           </div>
           <div class="assist-panels">
             <div class="assist-card hidden" data-assist-panel="concept">
-              <div class="assist-card-head">
-                <span>基礎觀念</span>
-                <button type="button" class="assist-card-close" data-assist-close="concept">收合</button>
+              <div class="assist-ink-stage" data-assist-ink="concept">
+                <canvas class="q-canvas assist-canvas"></canvas>
+                <div class="assist-card-head">
+                  <span>基礎觀念</span>
+                  <button type="button" class="assist-card-close" data-assist-close="concept">收合</button>
+                </div>
+                <div class="assist-body">${conceptsHtml}</div>
               </div>
-              <div class="assist-body">${conceptsHtml}</div>
             </div>
             <div class="assist-card hidden" data-assist-panel="hint">
-              <div class="assist-card-head">
-                <span>解題思路</span>
-                <button type="button" class="assist-card-close" data-assist-close="hint">收合</button>
+              <div class="assist-ink-stage" data-assist-ink="hint">
+                <canvas class="q-canvas assist-canvas"></canvas>
+                <div class="assist-card-head">
+                  <span>解題思路</span>
+                  <button type="button" class="assist-card-close" data-assist-close="hint">收合</button>
+                </div>
+                <div class="assist-body">${strategyHtml}</div>
               </div>
-              <div class="assist-body">${strategyHtml}</div>
             </div>
           </div>
         </div>
@@ -1406,6 +1444,8 @@
             }).join("")}
           </div>
           <div class="q-footer-actions">
+            ${!sync.isViewingStudent()
+              ? `<button type="button" class="btn sm ${showFooterRetryInitially ? "" : "hidden"}" data-action="new-retry" data-footer-retry>開新空白重練</button>` : ""}
             ${(!sync.isViewingStudent() && isInMistakeBook(att))
               ? `<button type="button" class="btn ok sm" data-action="mastered">標記已攻克</button>` : ""}
             <button type="button" class="btn primary" data-action="reveal">
@@ -1547,29 +1587,36 @@
     const att = getAttempt(q);
     const stageEl = slideEl.querySelector(".q-stage");
     const sizerEl = slideEl.querySelector(".q-stage-sizer");
-    const canvasEl = slideEl.querySelector(".q-canvas");
-    const padEl = slideEl.querySelector(".q-pad");
+    const canvasEl = stageEl?.querySelector(".q-canvas");
+    const padEl = stageEl?.querySelector(".q-pad");
 
     let solInk = null;
+    let assistBarInk = null;
+    let conceptInk = null;
+    let hintInk = null;
+
     const commitCombinedStrokes = () => {
       timeTracker.markInteraction();
       const qExp = ink.exportState();
       const sExp = solInk ? solInk.exportState() : { strokes: [] };
-      const merged = window.QuestionInkController.mergeLayers(qExp.strokes, sExp.strokes);
+      const barExp = assistBarInk ? assistBarInk.exportState() : { strokes: [] };
+      const cExp = conceptInk ? conceptInk.exportState() : { strokes: [] };
+      const hExp = hintInk ? hintInk.exportState() : { strokes: [] };
+      const merged = window.QuestionInkController.mergeLayers(qExp.strokes, sExp.strokes, {
+        assist_bar: barExp.strokes,
+        concept: cExp.strokes,
+        hint: hExp.strokes
+      });
       att.strokes = merged;
       att.has_strokes = merged.length > 0;
       att.stroke_count = merged.length;
       att.pad_height = qExp.pad_height;
+      updateAssistNoteDots(slideEl, { concept: cExp.strokes.length, hint: hExp.strokes.length });
       updateCardStatusUI(slideEl, att);
       sync.scheduleSaveAttempt(q, att);
     };
 
-    const ink = new window.QuestionInkController({
-      key: q.id,
-      stageEl,
-      sizerEl,
-      canvasEl,
-      padEl,
+    const sharedInkHooks = {
       getToolState: () => state.tool,
       getScale: () => (cardZoomPan ? cardZoomPan.getScale() : 1),
       isReadOnly: () => sync.isViewingStudent() || isQuestionRevisionPreview(q.id),
@@ -1583,14 +1630,44 @@
         document.getElementById("dockPaste")?.classList.toggle("hidden", !hasClip);
       },
       onChange: () => commitCombinedStrokes()
+    };
+
+    const ink = new window.QuestionInkController({
+      key: q.id,
+      stageEl,
+      sizerEl,
+      canvasEl,
+      padEl,
+      ...sharedInkHooks
     });
     ink.setFingerDrawMode(state.tool.fingerDraw);
     state.inkControllers.set(q.id, ink);
 
+    // Mount dedicated Ink Layers for Assist Bar (collapsed/always-visible) + Concept + Hint Panels
+    const mountAssistInk = (selector, suffix) => {
+      const el = slideEl.querySelector(selector);
+      const cvs = el?.querySelector(".assist-canvas");
+      if (!el || !cvs) return null;
+      const ctrl = new window.QuestionInkController({
+        key: `${q.id}::${suffix}`,
+        stageEl: el,
+        canvasEl: cvs,
+        padEl: null,
+        ignoreButtonsForPen: true,
+        ...sharedInkHooks
+      });
+      ctrl.setFingerDrawMode(state.tool.fingerDraw);
+      return ctrl;
+    };
+    assistBarInk = mountAssistInk("[data-assist-bar-ink]", "assist_bar");
+    conceptInk = mountAssistInk('[data-assist-ink="concept"]', "concept");
+    hintInk = mountAssistInk('[data-assist-ink="hint"]', "hint");
+    state.assistInkControllers.set(q.id, { bar: assistBarInk, concept: conceptInk, hint: hintInk });
+
     // Mount dedicated Solution Ink Layer so students can highlight & annotate directly on solutions!
     const solStageEl = slideEl.querySelector(".sol-ink-stage");
-    const solCanvasEl = slideEl.querySelector(".sol-canvas");
-    const solPadEl = slideEl.querySelector(".sol-pad");
+    const solCanvasEl = solStageEl?.querySelector(".sol-canvas");
+    const solPadEl = solStageEl?.querySelector(".sol-pad");
     if (solStageEl && solCanvasEl) {
       solInk = new window.QuestionInkController({
         key: `${q.id}::sol`,
@@ -1600,19 +1677,7 @@
         defaultPadHeight: 88,
         minPadHeight: 64,
         ignoreButtonsForPen: true,
-        getToolState: () => state.tool,
-        getScale: () => (cardZoomPan ? cardZoomPan.getScale() : 1),
-        isReadOnly: () => sync.isViewingStudent() || isQuestionRevisionPreview(q.id),
-        onActivate: (ctrl) => {
-          state.activeInk = ctrl;
-          const idx = Number(slideEl.dataset.qidx);
-          if (!Number.isNaN(idx)) focusActiveQuestion(idx, { syncInk: false });
-          timeTracker.markInteraction();
-        },
-        onClipboardChange: (hasClip) => {
-          document.getElementById("dockPaste")?.classList.toggle("hidden", !hasClip);
-        },
-        onChange: () => commitCombinedStrokes()
+        ...sharedInkHooks
       });
       solInk.setFingerDrawMode(state.tool.fingerDraw);
       state.solInkControllers.set(q.id, solInk);
@@ -1631,7 +1696,7 @@
       markQuestionMastered(q, () => renderWorkspace());
     });
 
-    // Dual independent assist pill toggles + full-width panels
+    // Dual independent assist pill toggles + full-width drawable panels
     const setAssistOpen = (kind, isOpen) => {
       const btn = slideEl.querySelector(`[data-assist-toggle="${kind}"]`);
       const panel = slideEl.querySelector(`[data-assist-panel="${kind}"]`);
@@ -1641,6 +1706,15 @@
       const stateEl = btn.querySelector(".assist-pill-state");
       if (stateEl) stateEl.textContent = isOpen ? "收合" : "點擊展開";
       panel.classList.toggle("hidden", !isOpen);
+      if (isOpen) {
+        const targetCtrl = kind === "concept" ? conceptInk : hintInk;
+        requestAnimationFrame(() => {
+          targetCtrl?.syncCanvasSize();
+          cardZoomPan?.syncHostHeight?.();
+        });
+      } else {
+        requestAnimationFrame(() => cardZoomPan?.syncHostHeight?.());
+      }
       if (isOpen && !sync.isViewingStudent()) {
         timeTracker.markInteraction();
         if (kind === "concept" && !att.opened_concept) {
@@ -1783,30 +1857,32 @@
     });
 
     // Clean-Canvas Retry (archives previous strokes + options to attempt_revisions)
-    slideEl.querySelector('[data-action="new-retry"]')?.addEventListener("click", async () => {
-      setTopLoading(true);
-      try {
-        timeTracker.flush();
-        const res = await sync.archiveAndStartRetry(q, att, {
-          mode: isInMistakeBook(att) ? "review" : "practice",
-          durationSeconds: att.solve_seconds || 0
-        });
-        if (res) {
-          state.attempts[q.id] = res.attempt;
-          state.activeRevisionByQid.delete(q.id);
-          const idx = Number(slideEl.dataset.qidx);
-          if (!Number.isNaN(idx)) {
-            if (state.wsMode === "chapter") state.variantIndex = idx;
-            else state.playlistIndex = idx;
+    slideEl.querySelectorAll('[data-action="new-retry"]').forEach((retryBtn) => {
+      retryBtn.addEventListener("click", async () => {
+        setTopLoading(true);
+        try {
+          timeTracker.flush();
+          const res = await sync.archiveAndStartRetry(q, att, {
+            mode: isInMistakeBook(att) ? "review" : "practice",
+            durationSeconds: att.solve_seconds || 0
+          });
+          if (res) {
+            state.attempts[q.id] = res.attempt;
+            state.activeRevisionByQid.delete(q.id);
+            const idx = Number(slideEl.dataset.qidx);
+            if (!Number.isNaN(idx)) {
+              if (state.wsMode === "chapter") state.variantIndex = idx;
+              else state.playlistIndex = idx;
+            }
+            showToast(`已封存前次筆跡，開始第 ${res.attempt.attempt_count} 次空白重練`);
+            await renderWorkspace();
           }
-          showToast(`已封存前次筆跡，開始第 ${res.attempt.attempt_count} 次空白重練`);
-          await renderWorkspace();
+        } catch (err) {
+          showToast("封存重練失敗：" + err.message);
+        } finally {
+          setTopLoading(false);
         }
-      } catch (err) {
-        showToast("封存重練失敗：" + err.message);
-      } finally {
-        setTopLoading(false);
-      }
+      });
     });
 
     // Teacher Single-Column Note Save
@@ -1835,6 +1911,7 @@
     const seq = hydrateRenderSeq;
     const ink = state.inkControllers.get(q.id);
     const solInk = state.solInkControllers.get(q.id);
+    const assistGroup = state.assistInkControllers.get(q.id) || {};
     const targetUserId = sync.getTargetUserId?.();
     const isCached = Boolean(targetUserId && sync.detailCache?.has(`${targetUserId}::${q.id}`));
     const padEl = itemEl.querySelector(".q-pad");
@@ -1852,13 +1929,18 @@
     att.strokes = detail.strokes;
     att.pad_height = detail.pad_height || att.pad_height || 260;
 
-    const loadBothLayers = (allStrokes, padH, previewMode) => {
-      const { qStrokes, solStrokes } = window.QuestionInkController.splitLayers(allStrokes);
+    const loadAllLayers = (allStrokes, padH, previewMode) => {
+      const { qStrokes, solStrokes, assistBarStrokes, conceptStrokes, hintStrokes } =
+        window.QuestionInkController.splitLayers(allStrokes);
       ink?.loadState({ strokes: qStrokes, pad_height: padH }, { previewMode });
       solInk?.loadState({ strokes: solStrokes, pad_height: 88 }, { previewMode });
+      assistGroup.bar?.loadState({ strokes: assistBarStrokes }, { previewMode });
+      assistGroup.concept?.loadState({ strokes: conceptStrokes }, { previewMode });
+      assistGroup.hint?.loadState({ strokes: hintStrokes }, { previewMode });
+      updateAssistNoteDots(itemEl, { concept: conceptStrokes.length, hint: hintStrokes.length });
     };
 
-    loadBothLayers(detail.strokes, att.pad_height, false);
+    loadAllLayers(detail.strokes, att.pad_height, false);
 
     // Populate revision history timeline pills ONLY when archived history exists (avoid misleading "第 1 次" on fresh cards)
     const revBar = itemEl.querySelector("[data-rev-bar]");
@@ -1884,14 +1966,14 @@
             btn.classList.add("active");
             if (btn.dataset.rev === "current") {
               state.activeRevisionByQid.delete(q.id);
-              loadBothLayers(att.strokes, att.pad_height, false);
+              loadAllLayers(att.strokes, att.pad_height, false);
               applyOptionVisuals(itemEl, q, att.selected_options || []);
             } else {
               const rIdx = Number(btn.dataset.rev);
               const rev = revs[rIdx];
               if (!rev) return;
               state.activeRevisionByQid.set(q.id, rIdx);
-              loadBothLayers(rev.strokes || [], rev.pad_height || 260, true);
+              loadAllLayers(rev.strokes || [], rev.pad_height || 260, true);
               applyOptionVisuals(itemEl, q, rev.selected_options || []);
             }
           });
@@ -2229,8 +2311,7 @@
       isFingerDrawOn: () => state.tool.fingerDraw,
       isLassoDragging: () => Boolean(state.activeInk && state.activeInk.isLassoInteractionActive()),
       onZoomSettled: () => {
-        state.inkControllers.forEach((ink) => ink.syncCanvasSize());
-        state.solInkControllers.forEach((ink) => ink.syncCanvasSize());
+        forEachInkController((ink) => ink.syncCanvasSize());
       }
     });
     window.__CARD_ZOOM__ = cardZoomPan;
@@ -2246,12 +2327,10 @@
       });
       document.getElementById("eraserModeSeg")?.classList.toggle("hidden", mode !== "eraser");
       if (mode !== "lasso") {
-        state.inkControllers.forEach((c) => c.clearSelection?.(true));
-        state.solInkControllers.forEach((c) => c.clearSelection?.(true));
+        forEachInkController((c) => c.clearSelection?.(true));
       }
       if (mode !== "eraser") {
-        state.inkControllers.forEach((c) => c.hideEraserCursor?.());
-        state.solInkControllers.forEach((c) => c.hideEraserCursor?.());
+        forEachInkController((c) => c.hideEraserCursor?.());
       }
     };
 
@@ -2296,14 +2375,17 @@
     });
 
     document.getElementById("dockUndo").addEventListener("click", () => state.activeInk?.undo());
-    document.getElementById("dockExpand").addEventListener("click", () => state.activeInk?.expandPad());
+    document.getElementById("dockExpand").addEventListener("click", () => {
+      if (state.activeInk?.expandPad?.()) return;
+      const activeQ = getActiveQuestion();
+      if (activeQ) state.inkControllers.get(activeQ.id)?.expandPad?.();
+    });
     document.getElementById("dockClear").addEventListener("click", () => state.activeInk?.clearInk());
     document.getElementById("dockFinger").addEventListener("click", () => {
       state.tool.fingerDraw = !state.tool.fingerDraw;
       document.getElementById("dockFinger").classList.toggle("active", state.tool.fingerDraw);
       document.getElementById("dockFingerText").textContent = state.tool.fingerDraw ? "指繪開" : "僅筆繪";
-      state.inkControllers.forEach((c) => c.setFingerDrawMode(state.tool.fingerDraw));
-      state.solInkControllers.forEach((c) => c.setFingerDrawMode(state.tool.fingerDraw));
+      forEachInkController((c) => c.setFingerDrawMode(state.tool.fingerDraw));
     });
 
     // Directory drawer modal

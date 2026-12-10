@@ -1040,24 +1040,38 @@
     const list = Array.isArray(allStrokes) ? allStrokes : [];
     const qStrokes = [];
     const solStrokes = [];
+    const assistBarStrokes = [];
+    const conceptStrokes = [];
+    const hintStrokes = [];
     for (const s of list) {
       if (!s) continue;
       if (s.layer === "sol") solStrokes.push(s);
+      else if (s.layer === "assist_bar") assistBarStrokes.push(s);
+      else if (s.layer === "concept") conceptStrokes.push(s);
+      else if (s.layer === "hint") hintStrokes.push(s);
       else qStrokes.push(s);
     }
-    return { qStrokes, solStrokes };
+    return { qStrokes, solStrokes, assistBarStrokes, conceptStrokes, hintStrokes };
   };
 
-  QuestionInkController.mergeLayers = function (qStrokes, solStrokes) {
+  QuestionInkController.mergeLayers = function (qStrokes, solStrokes, extraLayers) {
     const out = [];
     for (const s of qStrokes || []) {
       if (!s) continue;
       const { layer, ...clean } = s;
       out.push(clean);
     }
-    for (const s of solStrokes || []) {
-      if (!s) continue;
-      out.push({ ...s, layer: "sol" });
+    const pushLayer = (list, layerName) => {
+      for (const s of list || []) {
+        if (!s) continue;
+        out.push({ ...s, layer: layerName });
+      }
+    };
+    pushLayer(solStrokes, "sol");
+    if (extraLayers && typeof extraLayers === "object") {
+      pushLayer(extraLayers.assist_bar, "assist_bar");
+      pushLayer(extraLayers.concept, "concept");
+      pushLayer(extraLayers.hint, "hint");
     }
     return out;
   };
