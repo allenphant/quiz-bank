@@ -213,4 +213,35 @@
     getTypeLabel,
     getReviewLabel
   };
+
+  /**
+   * Inline Button Loading Helper
+   * Turns a button's text/icon into a centered CSS spinner (zero width/height shift),
+   * guarantees one animation frame paint before synchronous/async work starts,
+   * prevents double-clicks, and restores cleanly in finally.
+   */
+  window.withButtonLoading = async function withButtonLoading(btn, fn) {
+    if (typeof fn !== "function") return;
+    if (!btn || !(btn instanceof Element)) {
+      return await fn();
+    }
+    if (btn.dataset.btnLoading === "1") return;
+    btn.dataset.btnLoading = "1";
+    btn.classList.add("is-loading");
+    btn.setAttribute("aria-busy", "true");
+    try {
+      await new Promise((resolve) => {
+        if (typeof requestAnimationFrame === "function") {
+          requestAnimationFrame(() => setTimeout(resolve, 0));
+        } else {
+          setTimeout(resolve, 0);
+        }
+      });
+      return await fn();
+    } finally {
+      btn.classList.remove("is-loading");
+      btn.removeAttribute("aria-busy");
+      delete btn.dataset.btnLoading;
+    }
+  };
 })();

@@ -60,23 +60,28 @@
         this.renderActiveTab();
       });
 
-      document.getElementById("adminRefreshBtn")?.addEventListener("click", async () => {
+      const refreshBtn = document.getElementById("adminRefreshBtn");
+      refreshBtn?.addEventListener("click", () => {
         if (!this.sync.requireOnline("更新儀表板資料")) return;
-        await this.refresh();
-        this.showToast("儀表板資料已更新");
+        window.withButtonLoading(refreshBtn, async () => {
+          await this.refresh();
+          this.showToast("儀表板資料已更新");
+        });
       });
 
-      document.getElementById("adminToPracticeBtn")?.addEventListener("click", () => {
-        this.onSwitchToPractice();
+      const toPracticeBtn = document.getElementById("adminToPracticeBtn");
+      toPracticeBtn?.addEventListener("click", () => {
+        window.withButtonLoading(toPracticeBtn, () => this.onSwitchToPractice());
       });
 
       // Editor modal close/save
       const closeEd = () => document.getElementById("questionEditorModal").classList.remove("open");
       document.getElementById("closeEditorBtn")?.addEventListener("click", closeEd);
       document.getElementById("cancelEditorBtn")?.addEventListener("click", closeEd);
-      document.getElementById("saveEditorBtn")?.addEventListener("click", () => {
+      const saveEdBtn = document.getElementById("saveEditorBtn");
+      saveEdBtn?.addEventListener("click", () => {
         if (!this.sync.requireOnline("儲存題目變更")) return;
-        this.saveEditorModal();
+        window.withButtonLoading(saveEdBtn, () => this.saveEditorModal());
       });
 
       // Seed JSON file import
@@ -398,16 +403,16 @@
       document.getElementById("exportCsvBtn")?.addEventListener("click", () => this.exportCsvReport());
       document.querySelectorAll("[data-jump-q]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          this.onJumpToStudentQuestion(btn.dataset.jumpStu, btn.dataset.jumpQ);
+          window.withButtonLoading(btn, () => this.onJumpToStudentQuestion(btn.dataset.jumpStu, btn.dataset.jumpQ));
         });
       });
       document.querySelectorAll("[data-inspect-exam-cid]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          this.onInspectExamSession?.(
+          window.withButtonLoading(btn, () => this.onInspectExamSession?.(
             btn.dataset.inspectExamStu,
             btn.dataset.inspectExamId,
             btn.dataset.inspectExamCid
-          );
+          ));
         });
       });
     }
@@ -566,16 +571,18 @@
       });
 
       document.querySelectorAll(".stu-name-save").forEach((btn) => {
-        btn.addEventListener("click", async () => {
+        btn.addEventListener("click", () => {
           const stuId = btn.dataset.stu;
           const inp = document.querySelector(`.stu-name-input[data-stu="${CSS.escape(stuId)}"]`);
           if (!inp) return;
-          try {
-            await this.sync.updateStudentProfile(stuId, { display_name: inp.value });
-            this.showToast("已更新學員顯示名稱");
-          } catch (err) {
-            this.showToast("更新失敗：" + err.message);
-          }
+          window.withButtonLoading(btn, async () => {
+            try {
+              await this.sync.updateStudentProfile(stuId, { display_name: inp.value });
+              this.showToast("已更新學員顯示名稱");
+            } catch (err) {
+              this.showToast("更新失敗：" + err.message);
+            }
+          });
         });
       });
 
@@ -595,7 +602,7 @@
 
       document.querySelectorAll(".stu-inspect-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
-          this.onJumpToStudentQuestion(btn.dataset.stu, null);
+          window.withButtonLoading(btn, () => this.onJumpToStudentQuestion(btn.dataset.stu, null));
         });
       });
     }
@@ -736,7 +743,7 @@
 
       document.querySelectorAll(".rv-open-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
-          this.onJumpToStudentQuestion(btn.dataset.stu, btn.dataset.q);
+          window.withButtonLoading(btn, () => this.onJumpToStudentQuestion(btn.dataset.stu, btn.dataset.q));
         });
       });
     }
