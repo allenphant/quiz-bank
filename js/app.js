@@ -2320,12 +2320,27 @@
     document.getElementById("wsClockPill").addEventListener("click", () => practiceClock.togglePause());
 
     // Top Sticky Pencil Dock (Pen / Highlighter / Dual Eraser / GoodNotes Lasso)
+    const eraserPopover = document.getElementById("eraserModePopover");
+    const closeEraserPopover = () => {
+      eraserPopover?.classList.add("hidden");
+    };
+    const openEraserPopover = (anchorBtn) => {
+      if (!eraserPopover || !anchorBtn) return;
+      eraserPopover.classList.remove("hidden");
+      const rect = anchorBtn.getBoundingClientRect();
+      const popW = eraserPopover.offsetWidth || 210;
+      const left = Math.max(10, Math.min(window.innerWidth - popW - 10, rect.left + rect.width / 2 - popW / 2));
+      const top = Math.min(window.innerHeight - 130, rect.bottom + 8);
+      eraserPopover.style.left = `${Math.round(left)}px`;
+      eraserPopover.style.top = `${Math.round(top)}px`;
+    };
+
     const setActiveToolMode = (mode) => {
       state.tool.mode = mode;
       document.querySelectorAll("#pencilDock [data-tool]").forEach((b) => {
         b.classList.toggle("active", b.dataset.tool === mode);
       });
-      document.getElementById("eraserModeSeg")?.classList.toggle("hidden", mode !== "eraser");
+      closeEraserPopover();
       if (mode !== "lasso") {
         forEachInkController((c) => c.clearSelection?.(true));
       }
@@ -2335,17 +2350,42 @@
     };
 
     document.querySelectorAll("#pencilDock [data-tool]").forEach((btn) => {
-      btn.addEventListener("click", () => setActiveToolMode(btn.dataset.tool));
-    });
-
-    document.querySelectorAll("#eraserModeSeg [data-eraser-mode]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.tool.eraserMode = btn.dataset.eraserMode;
-        document.querySelectorAll("#eraserModeSeg [data-eraser-mode]").forEach((b) => {
-          b.classList.toggle("active", b === btn);
-        });
+      btn.addEventListener("click", (e) => {
+        const nextMode = btn.dataset.tool;
+        if (nextMode === "eraser" && state.tool.mode === "eraser") {
+          e.stopPropagation();
+          if (eraserPopover && !eraserPopover.classList.contains("hidden")) {
+            closeEraserPopover();
+          } else {
+            openEraserPopover(btn);
+          }
+          return;
+        }
+        setActiveToolMode(nextMode);
       });
     });
+
+    document.querySelectorAll("#eraserModePopover [data-eraser-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.tool.eraserMode = btn.dataset.eraserMode;
+        document.querySelectorAll("#eraserModePopover [data-eraser-mode]").forEach((b) => {
+          const isAct = b === btn;
+          b.classList.toggle("active", isAct);
+          b.setAttribute("aria-checked", String(isAct));
+        });
+        closeEraserPopover();
+      });
+    });
+
+    document.addEventListener("pointerdown", (e) => {
+      if (!eraserPopover || eraserPopover.classList.contains("hidden")) return;
+      if (e.target.closest("#eraserModePopover") || e.target.closest('#pencilDock [data-tool="eraser"]')) return;
+      closeEraserPopover();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeEraserPopover();
+    });
+    window.addEventListener("resize", closeEraserPopover);
 
     document.querySelectorAll("#pencilDock [data-color]").forEach((btn) => {
       btn.addEventListener("click", () => {

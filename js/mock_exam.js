@@ -174,23 +174,60 @@
 
       // Sticky Pencil Toolbar bindings for Exam Paper
       const dock = document.getElementById("examPencilDock");
+      const examEraserPop = document.getElementById("examEraserModePopover");
+      const closeExamEraserPop = () => {
+        examEraserPop?.classList.add("hidden");
+      };
+      const openExamEraserPop = (anchorBtn) => {
+        if (!examEraserPop || !anchorBtn) return;
+        examEraserPop.classList.remove("hidden");
+        const rect = anchorBtn.getBoundingClientRect();
+        const popW = examEraserPop.offsetWidth || 210;
+        const left = Math.max(10, Math.min(window.innerWidth - popW - 10, rect.left + rect.width / 2 - popW / 2));
+        const top = Math.min(window.innerHeight - 130, rect.bottom + 8);
+        examEraserPop.style.left = `${Math.round(left)}px`;
+        examEraserPop.style.top = `${Math.round(top)}px`;
+      };
+
       if (dock) {
         dock.querySelectorAll("[data-tool]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            this.tool.mode = btn.dataset.tool;
+          btn.addEventListener("click", (e) => {
+            const nextMode = btn.dataset.tool;
+            if (nextMode === "eraser" && this.tool.mode === "eraser") {
+              e.stopPropagation();
+              if (examEraserPop && !examEraserPop.classList.contains("hidden")) {
+                closeExamEraserPop();
+              } else {
+                openExamEraserPop(btn);
+              }
+              return;
+            }
+            this.tool.mode = nextMode;
+            closeExamEraserPop();
             this.syncToolbarUI();
           });
         });
-        dock.querySelectorAll("[data-eraser-mode]").forEach((btn) => {
+        examEraserPop?.querySelectorAll("[data-eraser-mode]").forEach((btn) => {
           btn.addEventListener("click", () => {
             this.tool.eraserMode = btn.dataset.eraserMode;
             this.syncToolbarUI();
+            closeExamEraserPop();
           });
         });
+        document.addEventListener("pointerdown", (e) => {
+          if (!examEraserPop || examEraserPop.classList.contains("hidden")) return;
+          if (e.target.closest("#examEraserModePopover") || e.target.closest('#examPencilDock [data-tool="eraser"]')) return;
+          closeExamEraserPop();
+        });
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Escape") closeExamEraserPop();
+        });
+        window.addEventListener("resize", closeExamEraserPop);
         dock.querySelectorAll("[data-color]").forEach((btn) => {
           btn.addEventListener("click", () => {
             this.tool.color = btn.dataset.color;
             if (this.tool.mode === "eraser") this.tool.mode = "pen";
+            closeExamEraserPop();
             this.syncToolbarUI();
           });
         });
@@ -237,11 +274,13 @@
       dock.querySelectorAll("[data-tool]").forEach((b) => {
         b.classList.toggle("active", b.dataset.tool === this.tool.mode);
       });
-      const seg = document.getElementById("examEraserModeSeg");
-      if (seg) {
-        seg.classList.toggle("hidden", this.tool.mode !== "eraser");
-        seg.querySelectorAll("[data-eraser-mode]").forEach((b) => {
-          b.classList.toggle("active", b.dataset.eraserMode === this.tool.eraserMode);
+      const pop = document.getElementById("examEraserModePopover");
+      if (pop) {
+        if (this.tool.mode !== "eraser") pop.classList.add("hidden");
+        pop.querySelectorAll("[data-eraser-mode]").forEach((b) => {
+          const isAct = b.dataset.eraserMode === this.tool.eraserMode;
+          b.classList.toggle("active", isAct);
+          b.setAttribute("aria-checked", String(isAct));
         });
       }
       dock.querySelectorAll("[data-color]").forEach((b) => {
