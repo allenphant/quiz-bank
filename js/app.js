@@ -486,6 +486,83 @@
   }
 
   // --------------------------------------------------------------------------
+  // Last-Progress Shortcut Tracker (Local Instant Pointer + Cloud Fallback)
+  // --------------------------------------------------------------------------
+  function recordLastProgress(q) {
+    if (!q || !sync?.user || sync.isViewingStudent()) return;
+    const entry = {
+      questionId: q.id,
+      subjectId: q.subject_id,
+      chapterId: q.chapter_id,
+      rowId: q.row_id,
+      updatedAt: new Date().toISOString()
+    };
+    sync.writeLocalJson("last_progress", entry);
+    window.OfflineStore?.setKV(`last_progress::${sync.user.id}`, entry);
+  }
+
+  function resolveLastProgress(visibleSubIds) {
+    const candidates = [];
+
+    // 1. Local exact last-viewed question (only for self, not teacher inspecting student)
+    if (!sync.isViewingStudent()) {
+      const local = sync.readLocalJson("last_progress", null);
+      if (local?.questionId) {
+        const q = sync.catalog.byQuestionId.get(local.questionId);
+        if (q && q.is_active !== false && visibleSubIds.has(q.subject_id)) {
+          candidates.push({ q, updatedAt: local.updatedAt || "", ts: new Date(local.updatedAt || 0).getTime() || 0 });
+        }
+      }
+    }
+
+    // 2. Cloud cross-device fallback: most recently updated attempt in state.attempts
+    let latestAtt = null;
+    let latestTs = -1;
+    for (const att of Object.values(state.attempts || {})) {
+      if (!att?.question_id || !att.updated_at) continue;
+      const q = sync.catalog.byQuestionId.get(att.question_id);
+      if (!q || q.is_active === false || !visibleSubIds.has(q.subject_id)) continue;
+      if (q.is_exam_only && !isInMistakeBook(att)) continue;
+      const ts = new Date(att.updated_at).getTime();
+      if (!Number.isNaN(ts) && ts > latestTs) {
+        latestTs = ts;
+        latestAtt = { q, updatedAt: att.updated_at, ts };
+      }
+    }
+    if (latestAtt) candidates.push(latestAtt);
+
+    if (!candidates.length) return null;
+    candidates.sort((a, b) => b.ts - a.ts);
+    const best = candidates[0];
+    const q = best.q;
+    const ch = sync.catalog.byChapterId.get(q.chapter_id);
+    const row = sync.catalog.byRowId.get(q.row_id);
+    const rowIdx = ch ? ch.rows.findIndex((r) => r.id === q.row_id) : -1;
+    const variantIdx = (rowIdx >= 0 && ch.rows[rowIdx])
+      ? ch.rows[rowIdx].questions.findIndex((x) => x.id === q.id)
+      : -1;
+    return {
+      q,
+      ch,
+      row,
+      rowIdx,
+      variantIdx,
+      updatedAt: best.updatedAt
+    };
+  }
+
+  async function jumpToLastProgress(target) {
+    if (!target?.q) return;
+    const { q, ch, rowIdx, variantIdx } = target;
+    state.currentSubjectId = q.subject_id;
+    if (ch && rowIdx >= 0 && variantIdx >= 0) {
+      await openChapterWorkspace(ch.id, rowIdx, variantIdx, "subjects");
+    } else {
+      await openPlaylistWorkspace([q], 0, "subjects", { isMistakeMode: false });
+    }
+  }
+
+  // --------------------------------------------------------------------------
   // Layer 2: Subject Hub (Always lands here even with 1 subject!)
   // --------------------------------------------------------------------------
   async function openSubjectHub() {
@@ -508,6 +585,46 @@
     const allScopedQs = (sync.catalog.allActiveQuestions || scopedQs).filter((q) => visibleSubIds.has(q.subject_id));
     const mistakeCount = allScopedQs.filter((q) => isInMistakeBook(state.attempts[q.id])).length;
     const visibleExams = sync.getVisibleMockExams();
+
+    // Render "Resume Last Progress" 1-tap shortcut card when history exists
+    const resumeWrap = document.getElementById("resumeProgressWrap");
+    if (resumeWrap) {
+      const lastTarget = resolveLastProgress(visibleSubIds);
+      if (lastTarget) {
+        const { q, ch, row, updatedAt } = lastTarget;
+        const statusMeta = getQuestionStatusMeta(state.attempts[q.id]);
+        const timeText = updatedAt ? `最後練習 ${F.formatShortDate(updatedAt)}` : "";
+        const headingLabel = sync.isViewingStudent() ? "跳至學員上次進度" : "上次進度";
+        resumeWrap.classList.remove("hidden");
+        resumeWrap.innerHTML = `
+          <button type="button" class="resume-card" id="resumeProgressBtn">
+            <div class="resume-card-left">
+              <div class="resume-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+              </div>
+              <div style="min-width:0;">
+                <div class="resume-eyebrow">
+                  <span class="badge dark">${headingLabel}</span>
+                  <span>${F.escapeHtml(ch?.code || "")} ${F.escapeHtml(ch?.title || "")}</span>
+                  <span class="${statusMeta.cls ? `badge ${statusMeta.cls}` : "badge"}">${statusMeta.text}</span>
+                </div>
+                <div class="resume-title">${F.escapeHtml(q.label)}${row?.title ? `・${F.escapeHtml(row.title)}` : ""}</div>
+                ${timeText ? `<div class="resume-sub">${F.escapeHtml(timeText)}</div>` : ""}
+              </div>
+            </div>
+            <span class="resume-cta">
+              <span>繼續練習</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
+            </span>
+          </button>`;
+        document.getElementById("resumeProgressBtn")?.addEventListener("click", () => {
+          jumpToLastProgress(lastTarget);
+        });
+      } else {
+        resumeWrap.classList.add("hidden");
+        resumeWrap.innerHTML = "";
+      }
+    }
 
     document.getElementById("subjectQuickStrip").innerHTML = `
       <button type="button" class="quick-card" id="subMistakeCard">
@@ -1111,10 +1228,12 @@
       const row = ch.rows[state.rowIndex];
       state.variantIndex = Math.max(0, Math.min(state.variantIndex, row.questions.length - 1));
 
-      document.getElementById("wsBackLabel").textContent = state.wsReturnView === "admin" ? "管理後台" : "章節";
+      document.getElementById("wsBackLabel").textContent =
+        state.wsReturnView === "admin" ? "管理後台" : state.wsReturnView === "subjects" ? "首頁" : "章節";
     } else {
       state.playlistIndex = Math.max(0, Math.min(state.playlistIndex, Math.max(0, state.playlistQuestions.length - 1)));
-      document.getElementById("wsBackLabel").textContent = state.wsReturnView === "admin" ? "管理後台" : "篩選清單";
+      document.getElementById("wsBackLabel").textContent =
+        state.wsReturnView === "admin" ? "管理後台" : state.wsReturnView === "subjects" ? "首頁" : "篩選清單";
     }
 
     updateWorkspaceHeaderSub();
@@ -1823,6 +1942,7 @@
     updatePageDotsSelection(clamped);
 
     if (q && !sync.isViewingStudent()) {
+      recordLastProgress(q);
       const att = getAttempt(q);
       timeTracker.focusQuestion(q.id, att.is_revealed ? "review" : "solve");
     }
@@ -2050,6 +2170,8 @@
       } else if (state.wsReturnView === "filter") {
         renderFilterExplorer();
         showView("filter");
+      } else if (state.wsReturnView === "subjects") {
+        await openSubjectHub();
       } else if (state.currentSubjectId) {
         openChapterHub(state.currentSubjectId);
       } else {
