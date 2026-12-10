@@ -261,10 +261,6 @@
         });
       }
 
-      document.getElementById("examZoomResetPill")?.addEventListener("click", () => {
-        this.zoomPan?.resetZoom({ animate: true });
-      });
-
       window.addEventListener("scroll", () => this.scheduleScrollSpy(), { passive: true });
     }
 

@@ -146,20 +146,17 @@
 
       // 2. Compute exact scroll target to preserve pixel-for-pixel vertical anchor
       const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      const targetScrollY = clamp(window.scrollY - pendingTy, 0, maxScrollY);
-      const residualTy = targetScrollY - (window.scrollY - pendingTy);
+      const targetScrollY = clamp(Math.round(window.scrollY - pendingTy), 0, maxScrollY);
 
-      // 3. Apply transform (ty = 0) and scrollTo in the exact same frame
-      if (Math.abs(residualTy) > 1.5) {
-        // Near top/bottom scroll boundary: softly animate remaining rubber-band into place
-        this.applyTransform({ animate: false, visualTy: -residualTy });
+      // 3. Apply transform (ty = 0, no competing CSS transition) and scrollTo in the exact same frame
+      this.applyTransform({ animate: false, visualTy: 0 });
+      if (Math.abs(pendingTy) > 0.5 || Math.abs(window.scrollY - targetScrollY) > 1) {
         window.scrollTo(0, targetScrollY);
-        requestAnimationFrame(() => this.applyTransform({ animate: true, visualTy: 0 }));
-      } else {
-        this.applyTransform({ animate: false, visualTy: 0 });
-        if (Math.abs(pendingTy) > 0.5) {
-          window.scrollTo(0, targetScrollY);
-        }
+        requestAnimationFrame(() => {
+          if (!this.gesture && Math.abs(window.scrollY - targetScrollY) > 4) {
+            window.scrollTo(0, targetScrollY);
+          }
+        });
       }
     }
 
@@ -178,70 +175,73 @@
       const { minTx, maxTx, viewW, baseLeft } = this.getBounds(clamped);
 
       if (clamped <= 1.01) {
-        const hostRectBefore = this.hostEl.getBoundingClientRect();
-        const localY = anchorClientY !== null
-          ? (anchorClientY - hostRectBefore.top)
-          : (window.innerHeight * 0.35 - hostRectBefore.top);
-        const contentY = (localY - this.ty) / prevScale;
-        const nextScrollY = Math.max(0, window.scrollY + (contentY - localY));
-
-        this.scale = 1.0;
-        this.tx = 0;
-        this.ty = 0;
-        this.applyTransform({ animate });
-        this.syncHostHeight(1.0);
-        window.scrollTo(0, nextScrollY);
-        this.onZoomChange(1.0);
-        this.scheduleSettle();
+        this.resetZoom({ silent: false, anchorClientY });
         return;
       }
 
       const hostRect = this.hostEl.getBoundingClientRect();
+      const hostDocTop = hostRect.top + window.scrollY;
       const localX = anchorClientX !== null ? (anchorClientX - hostRect.left) : viewW / 2;
       const contentX = (localX - baseLeft - this.tx) / prevScale;
       const nextTx = clamp(localX - baseLeft - contentX * clamped, minTx, maxTx);
 
-      const localY = anchorClientY !== null ? (anchorClientY - hostRect.top) : null;
-      const nextScrollY = localY !== null
-        ? Math.max(0, window.scrollY + ((localY - this.ty) / prevScale) * clamped - localY)
-        : window.scrollY;
+      const anchorScreenY = anchorClientY !== null ? anchorClientY : (window.innerHeight * 0.5);
+      const localY = anchorScreenY - hostRect.top;
+      const contentY = (localY - this.ty) / prevScale;
+      const desiredScrollY = hostDocTop + contentY * clamped - anchorScreenY;
 
       this.scale = clamped;
       this.tx = nextTx;
       this.ty = 0;
       this.syncHostHeight(clamped);
-      this.applyTransform({ animate });
-      if (localY !== null) window.scrollTo(0, nextScrollY);
+      this.applyTransform({ animate: false });
+      const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const targetScrollY = clamp(Math.round(desiredScrollY), 0, maxScrollY);
+      window.scrollTo(0, targetScrollY);
       this.onZoomChange(this.scale);
       this.scheduleSettle();
     }
 
-    resetZoom({ silent = false, animate = true } = {}) {
+    resetZoom({ silent = false, animate = false, anchorClientY = null } = {}) {
       if (this.scale <= 1.001 && Math.abs(this.tx) < 0.5 && Math.abs(this.ty) < 0.5) {
         this.scale = 1.0;
         this.tx = 0;
         this.ty = 0;
         this.gesture = null;
-        this.updateOverlayUI();
+        this.applyTransform({ animate: false });
         this.syncHostHeight(1.0);
         return;
       }
+
       const prevScale = this.scale;
-      let targetScrollY = window.scrollY;
+      const prevTy = this.ty;
+      let desiredScrollY = window.scrollY;
       if (this.hostEl && !silent) {
         const hostRect = this.hostEl.getBoundingClientRect();
-        const localY = Math.max(0, window.innerHeight * 0.35 - hostRect.top);
-        const contentY = (localY - this.ty) / prevScale;
-        targetScrollY = Math.max(0, window.scrollY + (contentY - localY));
+        const hostDocTop = hostRect.top + window.scrollY;
+        const anchorScreenY = anchorClientY !== null ? anchorClientY : (window.innerHeight * 0.5);
+        const localY = anchorScreenY - hostRect.top;
+        const contentY = (localY - prevTy) / prevScale;
+        desiredScrollY = hostDocTop + contentY - anchorScreenY;
       }
+
       this.scale = 1.0;
       this.tx = 0;
       this.ty = 0;
       this.gesture = null;
-      this.applyTransform({ animate });
+      // Atomic zero-jump handoff: remove transform with transition:none so CSS transition never fights window.scrollTo
+      this.applyTransform({ animate: false });
       this.syncHostHeight(1.0);
       if (!silent) {
+        const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        const targetScrollY = clamp(Math.round(desiredScrollY), 0, maxScrollY);
         window.scrollTo(0, targetScrollY);
+        // iPadOS Safari guard: WebKit may clamp scrollY asynchronously after host height shrinks or touchend finishes
+        requestAnimationFrame(() => {
+          if (this.scale <= 1.001 && !this.gesture && Math.abs(window.scrollY - targetScrollY) > 4) {
+            window.scrollTo(0, targetScrollY);
+          }
+        });
         this.onZoomChange(1.0);
         this.scheduleSettle();
       }
@@ -276,7 +276,7 @@
       if (!this.hostEl) return;
 
       if (this.resetPillEl) {
-        this.resetPillEl.addEventListener("click", () => this.resetZoom({ animate: true }));
+        this.resetPillEl.addEventListener("click", () => this.resetZoom({ animate: false }));
       }
 
       // Touch gestures on document host (strictly ignore Apple Pencil stylus!)
@@ -301,6 +301,7 @@
             startBaseLeft: bounds.baseLeft,
             startBaseW: bounds.baseW,
             startViewW: bounds.viewW,
+            lastMidY: midY,
             contentX: ((midX - hostRect.left) - bounds.baseLeft - this.tx) / this.scale,
             contentY: ((midY - hostRect.top) - this.ty) / this.scale
           };
@@ -308,6 +309,7 @@
         }
 
         if (fingers.length === 1 && this.scale > 1.01) {
+          if (this.gesture?.type === "pinch_ending") return;
           if (this.isFingerDrawOn() || this.isLassoDragging()) return;
           if (e.target.closest("button, a, input, textarea, select, label, .lasso-menu")) return;
           const t = fingers[0];
@@ -326,6 +328,12 @@
         if (!this.gesture || !this.hostEl || !this.contentEl) return;
         const fingers = getFingerTouches(e.touches);
 
+        if (this.gesture.type === "pinch_ending") {
+          // Swallow residual single-finger movement while the second pinch finger finishes lifting
+          e.preventDefault();
+          return;
+        }
+
         if (this.gesture.type === "pinch" && fingers.length >= 2) {
           e.preventDefault();
           const [t1, t2] = fingers;
@@ -333,6 +341,7 @@
           const midX = (t1.clientX + t2.clientX) / 2;
           const midY = (t1.clientY + t2.clientY) / 2;
           const g = this.gesture;
+          g.lastMidY = midY;
 
           const nextScale = clamp(g.startScale * (dist / g.startDist), MIN_SCALE, MAX_SCALE);
           const scaledW = g.startBaseW * nextScale;
@@ -373,20 +382,34 @@
         }
       }, { passive: false });
 
+      const finishPinchCommit = (anchorY) => {
+        this.gesture = null;
+        if (this.scale < 1.06) {
+          this.resetZoom({ animate: false, anchorClientY: anchorY ?? null });
+        } else {
+          // Single atomic ty -> scrollY handoff when fingers lift
+          this.commitVerticalOffset();
+          this.scheduleSettle();
+        }
+      };
+
       const onTouchEnd = (e) => {
         if (!this.gesture) return;
         const fingers = getFingerTouches(e.touches);
         const prevGesture = this.gesture;
 
         if (prevGesture.type === "pinch" && fingers.length < 2) {
-          this.gesture = null;
-          if (this.scale < 1.06) {
-            this.resetZoom({ animate: true });
-          } else {
-            // Single atomic ty -> scrollY handoff when fingers lift
-            this.commitVerticalOffset();
-            this.scheduleSettle();
+          if (fingers.length > 0) {
+            // Wait until the remaining finger lifts so iPadOS Safari does not fight window.scrollTo during active touch
+            this.gesture = { type: "pinch_ending", lastMidY: prevGesture.lastMidY };
+            return;
           }
+          finishPinchCommit(prevGesture.lastMidY);
+          return;
+        }
+
+        if (prevGesture.type === "pinch_ending" && fingers.length === 0) {
+          finishPinchCommit(prevGesture.lastMidY);
           return;
         }
 
