@@ -441,10 +441,11 @@
         <div class="ws-dots-wrap" id="examPageDots" role="tablist" aria-label="考卷題號進度"></div>
 
         <div class="topbar-actions ws-topbar-actions">
-          <div class="clock-pill" id="examClockPill" title="測驗剩餘時間">
+          <button type="button" class="clock-pill exam-clock-btn" id="examClockPill" title="點擊暫停測驗並遮蔽試卷">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
             <span id="examClockText">40:00</span>
-          </div>
+            <span class="exam-pause-chip" id="examPauseChip">暫停</span>
+          </button>
           <button type="button" class="btn primary sm" id="examSubmitBtn">交卷核對</button>
           <button type="button" class="btn icon-only theme-toggle-btn" title="切換亮／暗色模式" aria-label="切換主題"></button>
           <button type="button" class="status-pill sync-pill" title="點擊查看同步狀態" aria-label="同步狀態" aria-expanded="false"><span class="status-dot"></span></button>
@@ -548,6 +549,28 @@
         <div class="q-doc-stack" id="examDocStack"></div>
       </div>
     </main>
+
+    <!-- Full-Screen Opaque Exam Pause Curtain (shields all questions & figures while paused) -->
+    <div class="exam-pause-overlay hidden" id="examPauseOverlay" role="dialog" aria-modal="true" aria-labelledby="examPauseTitle">
+      <div class="exam-pause-card">
+        <div class="exam-pause-icon" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+            <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+          </svg>
+        </div>
+        <h2 class="exam-pause-title" id="examPauseTitle">測驗已暫停</h2>
+        <p class="exam-pause-desc">計時已暫停並自動儲存進度，試卷內容已完全遮蔽。</p>
+        <div class="exam-pause-stats">
+          <span class="badge" id="examPauseClockBadge">剩餘 40:00</span>
+          <span class="badge info" id="examPauseProgressBadge">已作答 0 / 12 題</span>
+        </div>
+        <div class="exam-pause-actions">
+          <button type="button" class="btn primary" id="examResumeBtn">繼續作答</button>
+          <button type="button" class="btn" id="examPauseExitBtn">暫存並返回列表</button>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- ======================================================================
