@@ -226,7 +226,10 @@
       this.stageEl = opts.stageEl;
       this.sizerEl = opts.sizerEl || null;
       this.canvas = opts.canvasEl;
-      this.padEl = opts.padEl;
+      this.padEl = opts.padEl || null;
+      this.defaultPadHeight = typeof opts.defaultPadHeight === "number" ? opts.defaultPadHeight : DEFAULT_PAD_HEIGHT;
+      this.minPadHeight = typeof opts.minPadHeight === "number" ? opts.minPadHeight : 160;
+      this.ignoreButtonsForPen = Boolean(opts.ignoreButtonsForPen);
       this.ctx = this.canvas.getContext("2d");
       this.getToolState = opts.getToolState;
       this.getScale = opts.getScale || (() => 1);
@@ -237,7 +240,7 @@
 
       this.strokes = [];
       this.undoStack = [];
-      this.padHeight = DEFAULT_PAD_HEIGHT;
+      this.padHeight = this.defaultPadHeight;
       this.activePointerId = null;
       this.currentStroke = null;
       this.previewMode = false;
@@ -303,12 +306,14 @@
     loadState(data, opts = {}) {
       this.clearSelection(false);
       this.strokes = Array.isArray(data?.strokes) ? deepCloneStrokes(data.strokes) : [];
-      this.padHeight = typeof data?.pad_height === "number" && data.pad_height >= 160
+      this.padHeight = typeof data?.pad_height === "number" && data.pad_height >= this.minPadHeight
         ? data.pad_height
-        : DEFAULT_PAD_HEIGHT;
+        : this.defaultPadHeight;
       this.previewMode = !!opts.previewMode;
       if (!opts.preserveUndo) this.undoStack = [];
-      this.padEl.style.height = `${this.padHeight}px`;
+      if (this.padEl) {
+        this.padEl.style.height = `${this.padHeight}px`;
+      }
       this.stageEl.classList.toggle("revision-preview-mode", this.previewMode);
       this.syncCanvasSize();
     }
@@ -368,7 +373,10 @@
         }
       }
 
-      if (e.pointerType === "pen") return true;
+      if (e.pointerType === "pen") {
+        if (this.ignoreButtonsForPen && this.isInteractiveTarget(e.target)) return false;
+        return true;
+      }
       if (e.pointerType === "touch") {
         if (!tool.fingerDraw) return false;
         if (this.isInteractiveTarget(e.target)) return false;
@@ -879,7 +887,7 @@
     }
 
     expandPad() {
-      if (this.previewMode || this.isReadOnly()) return false;
+      if (this.previewMode || this.isReadOnly() || !this.padEl) return false;
       const prev = this.padHeight;
       const next = Math.min(MAX_PAD_HEIGHT, prev + EXPAND_STEP);
       if (next === prev) return false;
@@ -916,7 +924,7 @@
         this.strokes = deepCloneStrokes(action.prevStrokes);
       } else if (action.type === "expand") {
         this.padHeight = action.prevHeight;
-        this.padEl.style.height = `${this.padHeight}px`;
+        if (this.padEl) this.padEl.style.height = `${this.padHeight}px`;
         this.syncCanvasSize();
       }
       this.redrawAll();
@@ -1027,6 +1035,36 @@
       if (this.lassoMenuEl?.parentNode) this.lassoMenuEl.parentNode.removeChild(this.lassoMenuEl);
     }
   }
+
+  QuestionInkController.splitLayers = function (allStrokes) {
+    const list = Array.isArray(allStrokes) ? allStrokes : [];
+    const qStrokes = [];
+    const solStrokes = [];
+    for (const s of list) {
+      if (!s) continue;
+      if (s.layer === "sol") solStrokes.push(s);
+      else qStrokes.push(s);
+    }
+    return { qStrokes, solStrokes };
+  };
+
+  QuestionInkController.mergeLayers = function (qStrokes, solStrokes) {
+    const out = [];
+    for (const s of qStrokes || []) {
+      if (!s) continue;
+      const { layer, ...clean } = s;
+      out.push(clean);
+    }
+    for (const s of solStrokes || []) {
+      if (!s) continue;
+      out.push({ ...s, layer: "sol" });
+    }
+    return out;
+  };
+
+  QuestionInkController.hasClipboard = function () {
+    return Boolean(window.__INK_CLIPBOARD__ && window.__INK_CLIPBOARD__.strokes?.length > 0);
+  };
 
   window.QuestionInkController = QuestionInkController;
 })();
