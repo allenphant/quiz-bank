@@ -181,12 +181,14 @@
     }
 
     bindStaticEvents() {
-      document.getElementById("examsBackBtn")?.addEventListener("click", () => {
-        this.onReturnHome(this.lobbyOriginView, this.lobbySubjectId);
+      const examsBackBtn = document.getElementById("examsBackBtn");
+      examsBackBtn?.addEventListener("click", () => {
+        window.withButtonLoading(examsBackBtn, () => this.onReturnHome(this.lobbyOriginView, this.lobbySubjectId));
       });
 
-      document.getElementById("examPaperBackBtn")?.addEventListener("click", () => {
-        this.exitExamPaper();
+      const examPaperBackBtn = document.getElementById("examPaperBackBtn");
+      examPaperBackBtn?.addEventListener("click", () => {
+        window.withButtonLoading(examPaperBackBtn, () => this.exitExamPaper());
       });
 
       document.getElementById("examClockPill")?.addEventListener("click", () => {
@@ -199,9 +201,12 @@
         this.resumeExam();
       });
 
-      document.getElementById("examPauseExitBtn")?.addEventListener("click", () => {
-        this.resumeExam({ silent: true });
-        this.exitExamPaper({ skipConfirm: true });
+      const examPauseExitBtn = document.getElementById("examPauseExitBtn");
+      examPauseExitBtn?.addEventListener("click", () => {
+        window.withButtonLoading(examPauseExitBtn, async () => {
+          this.resumeExam({ silent: true });
+          await this.exitExamPaper({ skipConfirm: true });
+        });
       });
 
       document.addEventListener("keydown", (e) => {
@@ -210,17 +215,22 @@
         }
       });
 
-      document.getElementById("examSubmitBtn")?.addEventListener("click", () => {
-        this.confirmAndSubmit();
+      const examSubmitBtn = document.getElementById("examSubmitBtn");
+      examSubmitBtn?.addEventListener("click", () => {
+        window.withButtonLoading(examSubmitBtn, () => this.confirmAndSubmit());
       });
 
-      document.getElementById("examReturnAdminBtn")?.addEventListener("click", () => {
-        this.cleanupPaper();
-        this.onReturnHome("admin", null);
+      const examReturnAdminBtn = document.getElementById("examReturnAdminBtn");
+      examReturnAdminBtn?.addEventListener("click", () => {
+        window.withButtonLoading(examReturnAdminBtn, async () => {
+          this.cleanupPaper();
+          await this.onReturnHome("admin", null);
+        });
       });
 
-      document.getElementById("examsReturnAdminBtn")?.addEventListener("click", () => {
-        this.onReturnHome("admin", null);
+      const examsReturnAdminBtn = document.getElementById("examsReturnAdminBtn");
+      examsReturnAdminBtn?.addEventListener("click", () => {
+        window.withButtonLoading(examsReturnAdminBtn, () => this.onReturnHome("admin", null));
       });
 
       // Sticky Pencil Toolbar bindings for Exam Paper
@@ -548,18 +558,18 @@
       }).join("");
 
       grid.querySelectorAll("[data-start-exam]").forEach((btn) => {
-        btn.addEventListener("click", () => this.startNewExam(btn.dataset.startExam));
+        btn.addEventListener("click", () => window.withButtonLoading(btn, () => this.startNewExam(btn.dataset.startExam)));
       });
       grid.querySelectorAll("[data-resume-session]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const s = this.sessions.find((x) => x.client_session_id === btn.dataset.resumeSession);
-          if (s) this.openExamSession(btn.dataset.examId, s, { readOnly: false });
+          if (s) window.withButtonLoading(btn, () => this.openExamSession(btn.dataset.examId, s, { readOnly: false }));
         });
       });
       grid.querySelectorAll("[data-review-session]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const s = this.sessions.find((x) => x.client_session_id === btn.dataset.reviewSession);
-          if (s) this.openExamSession(btn.dataset.examId, s, { readOnly: this.sync.isViewingStudent() });
+          if (s) window.withButtonLoading(btn, () => this.openExamSession(btn.dataset.examId, s, { readOnly: this.sync.isViewingStudent() }));
         });
       });
     }
@@ -861,7 +871,8 @@
 
       // Bind summary actions
       this.bindScoreSummaryEvents();
-      document.getElementById("examBottomSubmitBtn")?.addEventListener("click", () => this.confirmAndSubmit());
+      const bottomSubmitBtn = document.getElementById("examBottomSubmitBtn");
+      bottomSubmitBtn?.addEventListener("click", () => window.withButtonLoading(bottomSubmitBtn, () => this.confirmAndSubmit()));
 
       // Mount InkControllers & card interaction handlers
       const cardEls = [...stack.querySelectorAll(".exam-q-slide")];
@@ -978,13 +989,17 @@
         }
       });
 
-      document.getElementById("examGoMistakeBtn")?.addEventListener("click", () => {
-        this.cleanupPaper();
-        this.openMistakeBook(this.currentExam?.subject_id || null);
+      const goMistakeBtn = document.getElementById("examGoMistakeBtn");
+      goMistakeBtn?.addEventListener("click", () => {
+        window.withButtonLoading(goMistakeBtn, async () => {
+          this.cleanupPaper();
+          await this.openMistakeBook(this.currentExam?.subject_id || null);
+        });
       });
 
-      document.getElementById("examBackLobbyBtn")?.addEventListener("click", () => {
-        this.exitExamPaper();
+      const backLobbyBtn = document.getElementById("examBackLobbyBtn");
+      backLobbyBtn?.addEventListener("click", () => {
+        window.withButtonLoading(backLobbyBtn, () => this.exitExamPaper());
       });
     }
 

@@ -2922,3 +2922,99 @@ body.app-is-offline [data-action="save-note"] {
 .laser-dot-el.visible {
   opacity: 1;
 }
+
+/* ----------------------------------------------------------------------------
+   Zero-Layout-Shift Inline Button Loading Spinners (.is-loading)
+   ---------------------------------------------------------------------------- */
+@keyframes btnInlineSpin {
+  to { transform: rotate(360deg); }
+}
+.btn.is-loading {
+  position: relative;
+  pointer-events: none;
+  cursor: wait;
+  color: transparent !important;
+}
+.btn.is-loading > * {
+  visibility: hidden !important;
+}
+.btn.is-loading::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 15px;
+  height: 15px;
+  margin: -7.5px 0 0 -7.5px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--fg) 22%, transparent);
+  border-top-color: var(--fg);
+  animation: btnInlineSpin 0.65s linear infinite;
+}
+.btn.sm.is-loading::after {
+  width: 13px;
+  height: 13px;
+  margin: -6.5px 0 0 -6.5px;
+}
+.btn.primary.is-loading::after {
+  border-color: color-mix(in srgb, var(--primary-fg) 28%, transparent);
+  border-top-color: var(--primary-fg);
+}
+.btn.danger.is-loading::after {
+  border-color: color-mix(in srgb, var(--err) 25%, transparent);
+  border-top-color: var(--err);
+}
+.btn.ok.is-loading::after {
+  border-color: color-mix(in srgb, var(--ok) 25%, transparent);
+  border-top-color: var(--ok);
+}
+
+/* Quick action cards: replace right-side counter with centered spinner */
+.quick-card.is-loading {
+  pointer-events: none;
+  cursor: wait;
+}
+.quick-card.is-loading .quick-count {
+  position: relative;
+  color: transparent !important;
+}
+.quick-card.is-loading .quick-count::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--fg) 20%, transparent);
+  border-top-color: var(--fg);
+  animation: btnInlineSpin 0.65s linear infinite;
+}
+
+/* Resume shortcut card: replace right-side CTA pill text with spinner */
+.resume-card.is-loading {
+  pointer-events: none;
+  cursor: wait;
+}
+.resume-card.is-loading .resume-cta {
+  position: relative;
+  color: transparent !important;
+}
+.resume-card.is-loading .resume-cta > * {
+  visibility: hidden !important;
+}
+.resume-card.is-loading .resume-cta::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 15px;
+  height: 15px;
+  margin: -7.5px 0 0 -7.5px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--primary-fg) 28%, transparent);
+  border-top-color: var(--primary-fg);
+  animation: btnInlineSpin 0.65s linear infinite;
+}
+

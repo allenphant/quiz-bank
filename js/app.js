@@ -794,8 +794,9 @@
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
             </span>
           </button>`;
-        document.getElementById("resumeProgressBtn")?.addEventListener("click", () => {
-          jumpToLastProgress(lastTarget);
+        const resumeBtn = document.getElementById("resumeProgressBtn");
+        resumeBtn?.addEventListener("click", () => {
+          window.withButtonLoading(resumeBtn, () => jumpToLastProgress(lastTarget));
         });
       } else {
         resumeWrap.classList.add("hidden");
@@ -840,14 +841,17 @@
       </button>
     `;
 
-    document.getElementById("subMistakeCard").addEventListener("click", () => {
-      openFilterExplorer({ originView: "subjects", scopeSubjectId: null, presetMistakes: true });
+    const subMistakeEl = document.getElementById("subMistakeCard");
+    subMistakeEl.addEventListener("click", () => {
+      window.withButtonLoading(subMistakeEl, () => openFilterExplorer({ originView: "subjects", scopeSubjectId: null, presetMistakes: true }));
     });
-    document.getElementById("subExamsCard").addEventListener("click", () => {
-      mockExam?.openLobby({ originView: "subjects", subjectId: null });
+    const subExamsEl = document.getElementById("subExamsCard");
+    subExamsEl.addEventListener("click", () => {
+      window.withButtonLoading(subExamsEl, () => mockExam?.openLobby({ originView: "subjects", subjectId: null }));
     });
-    document.getElementById("subFilterCard").addEventListener("click", () => {
-      openFilterExplorer({ originView: "subjects", scopeSubjectId: null, presetMistakes: false });
+    const subFilterEl = document.getElementById("subFilterCard");
+    subFilterEl.addEventListener("click", () => {
+      window.withButtonLoading(subFilterEl, () => openFilterExplorer({ originView: "subjects", scopeSubjectId: null, presetMistakes: false }));
     });
 
     const grid = document.getElementById("subjectGrid");
@@ -883,7 +887,7 @@
     }).join("");
 
     grid.querySelectorAll(".enter-sub-btn").forEach((btn) => {
-      btn.addEventListener("click", () => openChapterHub(btn.dataset.sub));
+      btn.addEventListener("click", () => window.withButtonLoading(btn, () => openChapterHub(btn.dataset.sub)));
     });
   }
 
@@ -950,14 +954,17 @@
       </button>
     `;
 
-    document.getElementById("chMistakeCard").addEventListener("click", () => {
-      openFilterExplorer({ originView: "chapters", scopeSubjectId: sub.id, presetMistakes: true });
+    const chMistakeEl = document.getElementById("chMistakeCard");
+    chMistakeEl.addEventListener("click", () => {
+      window.withButtonLoading(chMistakeEl, () => openFilterExplorer({ originView: "chapters", scopeSubjectId: sub.id, presetMistakes: true }));
     });
-    document.getElementById("chExamsCard").addEventListener("click", () => {
-      mockExam?.openLobby({ originView: "chapters", subjectId: sub.id });
+    const chExamsEl = document.getElementById("chExamsCard");
+    chExamsEl.addEventListener("click", () => {
+      window.withButtonLoading(chExamsEl, () => mockExam?.openLobby({ originView: "chapters", subjectId: sub.id }));
     });
-    document.getElementById("chFilterCard").addEventListener("click", () => {
-      openFilterExplorer({ originView: "chapters", scopeSubjectId: sub.id, presetMistakes: false });
+    const chFilterEl = document.getElementById("chFilterCard");
+    chFilterEl.addEventListener("click", () => {
+      window.withButtonLoading(chFilterEl, () => openFilterExplorer({ originView: "chapters", scopeSubjectId: sub.id, presetMistakes: false }));
     });
 
     const grid = document.getElementById("chapterGrid");
@@ -989,7 +996,7 @@
     }).join("");
 
     grid.querySelectorAll(".enter-ch-btn").forEach((btn) => {
-      btn.addEventListener("click", () => openChapterWorkspace(btn.dataset.ch, 0, 0));
+      btn.addEventListener("click", () => window.withButtonLoading(btn, () => openChapterWorkspace(btn.dataset.ch, 0, 0)));
     });
   }
 
@@ -1188,7 +1195,7 @@
     listEl.querySelectorAll("[data-open-idx]").forEach((el) => {
       el.addEventListener("click", () => {
         const startIdx = Number(el.dataset.openIdx) || 0;
-        launchFilteredPlaylist(matches, startIdx);
+        window.withButtonLoading(el, () => launchFilteredPlaylist(matches, startIdx));
       });
     });
 
@@ -2386,8 +2393,10 @@
       }).join("");
       body.querySelectorAll("[data-jump-row]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          document.getElementById("conceptDrawer").classList.remove("open");
-          openChapterWorkspace(state.currentChapterId, Number(btn.dataset.jumpRow), 0, state.wsReturnView);
+          window.withButtonLoading(btn, async () => {
+            await openChapterWorkspace(state.currentChapterId, Number(btn.dataset.jumpRow), 0, state.wsReturnView);
+            document.getElementById("conceptDrawer").classList.remove("open");
+          });
         });
       });
     } else {
@@ -2432,53 +2441,63 @@
       }
 
       msgEl.className = "form-msg";
-      btn.disabled = true;
-      btn.textContent = "登入中...";
-      try {
-        await sync.signIn(rawEmail, pw);
-        await routeAfterAuth();
-      } catch (err) {
-        msgEl.textContent = "登入失敗：" + (err.message || "請確認帳號與密碼");
-        msgEl.className = "form-msg show err";
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "登入";
-      }
+      await window.withButtonLoading(btn, async () => {
+        try {
+          await sync.signIn(rawEmail, pw);
+          await routeAfterAuth();
+        } catch (err) {
+          msgEl.textContent = "登入失敗：" + (err.message || "請確認帳號與密碼");
+          msgEl.className = "form-msg show err";
+        }
+      });
     });
 
     // Logout buttons (blocked when offline so unsynced local work is never lost)
     document.querySelectorAll(".logout-btn").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const ok = await sync.signOut();
-        if (!ok) return;
-        state.attempts = {};
-        showView("login");
+      btn.addEventListener("click", () => {
+        window.withButtonLoading(btn, async () => {
+          const ok = await sync.signOut();
+          if (!ok) return;
+          state.attempts = {};
+          showView("login");
+        });
       });
     });
 
     // Admin entry / return buttons (online-only)
     document.querySelectorAll(".admin-entry-btn").forEach((btn) => {
-      btn.addEventListener("click", async () => {
+      btn.addEventListener("click", () => {
         if (!sync.requireOnline("開啟管理儀表板")) return;
-        sync.viewingStudentId = null;
-        showView("admin");
-        await admin.open();
+        window.withButtonLoading(btn, async () => {
+          sync.viewingStudentId = null;
+          showView("admin");
+          await admin.open();
+        });
       });
     });
     ["subReturnAdminBtn", "chReturnAdminBtn", "wsReturnAdminBtn"].forEach((id) => {
-      document.getElementById(id)?.addEventListener("click", async () => {
+      const btn = document.getElementById(id);
+      btn?.addEventListener("click", () => {
         if (!sync.requireOnline("返回管理儀表板")) return;
-        sync.viewingStudentId = null;
-        showView("admin");
-        await admin.open();
+        window.withButtonLoading(btn, async () => {
+          sync.viewingStudentId = null;
+          showView("admin");
+          await admin.open();
+        });
       });
     });
 
     // Navigation back buttons
-    document.getElementById("backToSubjectsBtn").addEventListener("click", () => openSubjectHub());
-    document.getElementById("filterBackBtn").addEventListener("click", () => {
-      if (state.filterOriginView === "chapters" && state.currentSubjectId) openChapterHub(state.currentSubjectId);
-      else openSubjectHub();
+    const backToSubjectsBtn = document.getElementById("backToSubjectsBtn");
+    backToSubjectsBtn.addEventListener("click", () => {
+      window.withButtonLoading(backToSubjectsBtn, () => openSubjectHub());
+    });
+    const filterBackBtn = document.getElementById("filterBackBtn");
+    filterBackBtn.addEventListener("click", () => {
+      window.withButtonLoading(filterBackBtn, () => {
+        if (state.filterOriginView === "chapters" && state.currentSubjectId) return openChapterHub(state.currentSubjectId);
+        return openSubjectHub();
+      });
     });
     document.getElementById("filterResetBtn").addEventListener("click", () => {
       Object.values(state.filter).forEach((s) => s.clear());
@@ -2500,27 +2519,31 @@
     optChk.addEventListener("change", syncTimerInputs);
     optMode.addEventListener("change", syncTimerInputs);
 
-    document.getElementById("startFilteredPracticeBtn").addEventListener("click", () => {
-      launchFilteredPlaylist(getFilteredQuestions(), 0);
+    const startFilteredBtn = document.getElementById("startFilteredPracticeBtn");
+    startFilteredBtn.addEventListener("click", () => {
+      window.withButtonLoading(startFilteredBtn, () => launchFilteredPlaylist(getFilteredQuestions(), 0));
     });
 
     // Workspace back & navigation
-    document.getElementById("wsBackBtn").addEventListener("click", async () => {
-      if (state.wsReturnView === "admin") {
-        if (!sync.requireOnline("返回管理儀表板")) return;
-        sync.viewingStudentId = null;
-        showView("admin");
-        await admin.open("review");
-      } else if (state.wsReturnView === "filter") {
-        renderFilterExplorer();
-        showView("filter");
-      } else if (state.wsReturnView === "subjects") {
-        await openSubjectHub();
-      } else if (state.currentSubjectId) {
-        openChapterHub(state.currentSubjectId);
-      } else {
-        openSubjectHub();
-      }
+    const wsBackBtn = document.getElementById("wsBackBtn");
+    wsBackBtn.addEventListener("click", () => {
+      window.withButtonLoading(wsBackBtn, async () => {
+        if (state.wsReturnView === "admin") {
+          if (!sync.requireOnline("返回管理儀表板")) return;
+          sync.viewingStudentId = null;
+          showView("admin");
+          await admin.open("review");
+        } else if (state.wsReturnView === "filter") {
+          renderFilterExplorer();
+          showView("filter");
+        } else if (state.wsReturnView === "subjects") {
+          await openSubjectHub();
+        } else if (state.currentSubjectId) {
+          await openChapterHub(state.currentSubjectId);
+        } else {
+          await openSubjectHub();
+        }
+      });
     });
 
     // Vertical document scroll-spy: tracks which question card is in view and updates topbar dots immediately
