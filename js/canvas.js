@@ -232,8 +232,8 @@
    *   - All strokes in the batch are merged into 1 path per color and rendered in just 3 GPU vector strokes total!
    * - Underlying QuestionInkController canvases (student/teacher strokes) are NEVER redrawn during laser use.
    */
-  const LASER_BATCH_HOLD_MS = 650;
-  const LASER_BATCH_FADE_MS = 600;
+  const LASER_BATCH_HOLD_MS = 1200;
+  const LASER_BATCH_FADE_MS = 700;
   const LASER_BATCH_TOTAL_MS = LASER_BATCH_HOLD_MS + LASER_BATCH_FADE_MS;
 
   const LaserOverlay = {
@@ -246,6 +246,7 @@
     trails: [],
     activeTrail: null,
     batchEndedAt: 0,
+    lastScrollY: 0,
     dotVisible: false,
     dotColor: "#ef4444",
     rafId: 0,
@@ -277,9 +278,11 @@
         this.boundGlobal = true;
         window.addEventListener("resize", () => this.syncSize(), { passive: true });
         window.addEventListener("scroll", () => {
-          // If page scrolls while a residual batch is fading, clear immediately so beams don't drift
-          if (!this.activeTrail && this.trails.length > 0) this.clear();
-        }, { passive: true, capture: true });
+          // Only clear on real window scroll (> 16px), ignoring iPadOS rubber-band/child micro-scrolls
+          if (!this.activeTrail && this.trails.length > 0 && Math.abs(window.scrollY - this.lastScrollY) > 16) {
+            this.clear();
+          }
+        }, { passive: true });
       }
       return this.canvas;
     },
@@ -329,6 +332,7 @@
         return;
       }
       this.ensureCanvas();
+      this.lastScrollY = window.scrollY;
       const now = performance.now();
 
       // If previous batch already finished disappearing, start a brand-new batch;
