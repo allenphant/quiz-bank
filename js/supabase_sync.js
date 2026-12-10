@@ -855,6 +855,7 @@
           const detail = {
             attemptId: stored?.attemptId || null,
             strokes: pendingAtt.strokes,
+            teacher_strokes: Array.isArray(stored?.teacher_strokes) ? stored.teacher_strokes : [],
             pad_height: pendingAtt.pad_height || stored?.pad_height || 260,
             revisions: Array.isArray(stored?.revisions) ? stored.revisions : [],
             _explicitEmpty: pendingAtt.strokes.length === 0
@@ -865,13 +866,30 @@
       }
 
       try {
-        const [attRes, revRes] = await Promise.all([
-          this.client
+        const fetchAttemptRow = async () => {
+          const cols = this._teacherInkMissing
+            ? "id, strokes, pad_height, teacher_note"
+            : "id, strokes, pad_height, teacher_note, teacher_strokes";
+          const res = await this.client
             .from("question_attempts")
-            .select("id, strokes, pad_height, teacher_note")
+            .select(cols)
             .eq("user_id", targetUserId)
             .eq("question_id", questionId)
-            .maybeSingle(),
+            .maybeSingle();
+          if (res.error && !this._teacherInkMissing && /teacher_strokes|42703/i.test(String(res.error.message || "") + String(res.error.code || ""))) {
+            this._teacherInkMissing = true;
+            return this.client
+              .from("question_attempts")
+              .select("id, strokes, pad_height, teacher_note")
+              .eq("user_id", targetUserId)
+              .eq("question_id", questionId)
+              .maybeSingle();
+          }
+          return res;
+        };
+
+        const [attRes, revRes] = await Promise.all([
+          fetchAttemptRow(),
           this.client
             .from("attempt_revisions")
             .select("id, revision_no, mode, selected_options, is_correct, duration_seconds, opened_concept, opened_hint, strokes, pad_height, created_at")
@@ -885,9 +903,11 @@
         }
 
         const fetchedStrokes = Array.isArray(attRes.data?.strokes) ? attRes.data.strokes : [];
+        const fetchedTeacherStrokes = Array.isArray(attRes.data?.teacher_strokes) ? attRes.data.teacher_strokes : [];
         const detail = {
           attemptId: attRes.data?.id || null,
           strokes: fetchedStrokes,
+          teacher_strokes: fetchedTeacherStrokes,
           pad_height: attRes.data?.pad_height || 260,
           revisions: Array.isArray(revRes.data) ? revRes.data : [],
           _explicitEmpty: fetchedStrokes.length === 0
@@ -905,9 +925,9 @@
         // Fallback to IndexedDB without caching an unverified empty placeholder into detailCache
         const stored = await this.store?.getDetail(targetUserId, questionId);
         if (stored) {
-          return stored;
+          return { teacher_strokes: [], ...stored };
         }
-        return { strokes: [], pad_height: 260, revisions: [] };
+        return { strokes: [], teacher_strokes: [], pad_height: 260, revisions: [] };
       }
     }
 
@@ -1635,6 +1655,94 @@
       }
       this.onStatusChange("synced", "已儲存批註");
       return true;
+    }
+
+    scheduleSaveTeacherStrokes(studentId, questionId, strokes, { immediate = false } = {}) {
+      if (!this.isTeacher() || !studentId || !questionId) return;
+      const list = Array.isArray(strokes) ? strokes : [];
+      const cacheKey = `${studentId}::${questionId}`;
+      const cached = this.detailCache.get(cacheKey);
+      if (cached) cached.teacher_strokes = list;
+
+      if (!this._teacherInkTimers) this._teacherInkTimers = new Map();
+      const prevTimer = this._teacherInkTimers.get(cacheKey);
+      if (prevTimer) clearTimeout(prevTimer);
+
+      const runSave = async () => {
+        this._teacherInkTimers.delete(cacheKey);
+        if (this.mockMode) {
+          const arr = window.__QUIZ_MOCK__.attempts || [];
+          const existing = arr.find((a) => a.user_id === studentId && a.question_id === questionId);
+          if (existing) existing.teacher_strokes = list;
+          this.onStatusChange("synced", "已儲存紅筆批改");
+          return true;
+        }
+        if (!this.requireOnline("儲存紅筆批改")) return false;
+        this.onStatusChange("saving", "儲存紅筆批改中...");
+        const { error } = await this.client.rpc("save_teacher_strokes", {
+          p_user_id: studentId,
+          p_question_id: questionId,
+          p_strokes: list
+        });
+        if (error) {
+          const msg = String(error.message || "");
+          if (/save_teacher_strokes|PGRST202|42883/i.test(msg + String(error.code || ""))) {
+            this.onStatusChange("error", "請先於 Supabase SQL Editor 執行 schema_teacher_ink.sql");
+          } else {
+            this.onStatusChange("error", "紅筆批改儲存失敗：" + msg);
+          }
+          return false;
+        }
+        this.onStatusChange("synced", "已儲存紅筆批改");
+        return true;
+      };
+
+      if (immediate) {
+        return runSave();
+      }
+      this._teacherInkTimers.set(cacheKey, setTimeout(runSave, 650));
+    }
+
+    scheduleSaveExamTeacherStrokes(sessionId, teacherStrokesByQ, { immediate = false } = {}) {
+      if (!this.isTeacher() || !sessionId) return;
+      const payload = teacherStrokesByQ && typeof teacherStrokesByQ === "object" ? teacherStrokesByQ : {};
+
+      if (!this._examTeacherInkTimers) this._examTeacherInkTimers = new Map();
+      const prevTimer = this._examTeacherInkTimers.get(sessionId);
+      if (prevTimer) clearTimeout(prevTimer);
+
+      const runSave = async () => {
+        this._examTeacherInkTimers.delete(sessionId);
+        if (this.mockMode) {
+          const arr = window.__QUIZ_MOCK__.examSessions || [];
+          const existing = arr.find((s) => s.id === sessionId);
+          if (existing) existing.teacher_strokes_by_question = payload;
+          this.onStatusChange("synced", "已儲存考卷紅筆批改");
+          return true;
+        }
+        if (!this.requireOnline("儲存考卷紅筆批改")) return false;
+        this.onStatusChange("saving", "儲存考卷紅筆批改中...");
+        const { error } = await this.client.rpc("save_exam_teacher_strokes", {
+          p_session_id: sessionId,
+          p_teacher_strokes: payload
+        });
+        if (error) {
+          const msg = String(error.message || "");
+          if (/save_exam_teacher_strokes|PGRST202|42883/i.test(msg + String(error.code || ""))) {
+            this.onStatusChange("error", "請先於 Supabase SQL Editor 執行 schema_teacher_ink.sql");
+          } else {
+            this.onStatusChange("error", "考卷紅筆批改儲存失敗：" + msg);
+          }
+          return false;
+        }
+        this.onStatusChange("synced", "已儲存考卷紅筆批改");
+        return true;
+      };
+
+      if (immediate) {
+        return runSave();
+      }
+      this._examTeacherInkTimers.set(sessionId, setTimeout(runSave, 650));
     }
 
     async fetchStudents() {

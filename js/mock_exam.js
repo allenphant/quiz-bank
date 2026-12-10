@@ -149,12 +149,13 @@
       this.currentSession = null;
       this.flatItems = [];
       this.readOnlyMode = false;
+      this.teacherAnnotateMode = false;
       this.returnToAdminOnExit = false;
 
       this.timerHandle = null;
       this.isPaused = false;
       this.overtimeNotified = false;
-      this.tool = { mode: "pen", eraserMode: "stroke", color: "#18181b", width: 2.4, fingerDraw: false };
+      this.tool = { mode: "pen", eraserMode: "stroke", laserMode: "trail", color: "#18181b", width: 2.4, fingerDraw: false };
       this.inkControllers = new Map();
       this.solInkControllers = new Map();
       this.assistInkControllers = new Map();
@@ -225,18 +226,30 @@
       // Sticky Pencil Toolbar bindings for Exam Paper
       const dock = document.getElementById("examPencilDock");
       const examEraserPop = document.getElementById("examEraserModePopover");
+      const examLaserPop = document.getElementById("examLaserModePopover");
       const closeExamEraserPop = () => {
         examEraserPop?.classList.add("hidden");
       };
-      const openExamEraserPop = (anchorBtn) => {
-        if (!examEraserPop || !anchorBtn) return;
-        examEraserPop.classList.remove("hidden");
+      const closeExamLaserPop = () => {
+        examLaserPop?.classList.add("hidden");
+      };
+      const positionExamPopover = (pop, anchorBtn) => {
+        if (!pop || !anchorBtn) return;
+        pop.classList.remove("hidden");
         const rect = anchorBtn.getBoundingClientRect();
-        const popW = examEraserPop.offsetWidth || 210;
+        const popW = pop.offsetWidth || 210;
         const left = Math.max(10, Math.min(window.innerWidth - popW - 10, rect.left + rect.width / 2 - popW / 2));
         const top = Math.min(window.innerHeight - 130, rect.bottom + 8);
-        examEraserPop.style.left = `${Math.round(left)}px`;
-        examEraserPop.style.top = `${Math.round(top)}px`;
+        pop.style.left = `${Math.round(left)}px`;
+        pop.style.top = `${Math.round(top)}px`;
+      };
+      const openExamEraserPop = (anchorBtn) => {
+        closeExamLaserPop();
+        positionExamPopover(examEraserPop, anchorBtn);
+      };
+      const openExamLaserPop = (anchorBtn) => {
+        closeExamEraserPop();
+        positionExamPopover(examLaserPop, anchorBtn);
       };
 
       if (dock) {
@@ -280,6 +293,7 @@
 
         suppressStylusGesturesOnDock(dock);
         suppressStylusGesturesOnDock(examEraserPop);
+        suppressStylusGesturesOnDock(examLaserPop);
 
         dock.querySelectorAll("[data-tool]").forEach((btn) => {
           bindInstantDockAction(btn, (e) => {
@@ -293,8 +307,21 @@
               }
               return;
             }
+            if (nextMode === "laser" && this.tool.mode === "laser") {
+              e.stopPropagation();
+              if (examLaserPop && !examLaserPop.classList.contains("hidden")) {
+                closeExamLaserPop();
+              } else {
+                openExamLaserPop(btn);
+              }
+              return;
+            }
             this.tool.mode = nextMode;
             closeExamEraserPop();
+            closeExamLaserPop();
+            if (nextMode !== "laser") {
+              this.forEachInkController((c) => c.clearLaser?.());
+            }
             this.syncToolbarUI();
           });
         });
@@ -305,20 +332,41 @@
             closeExamEraserPop();
           });
         });
+        examLaserPop?.querySelectorAll("[data-laser-mode]").forEach((btn) => {
+          bindInstantDockAction(btn, () => {
+            this.tool.laserMode = btn.dataset.laserMode;
+            this.syncToolbarUI();
+            closeExamLaserPop();
+          });
+        });
         document.addEventListener("pointerdown", (e) => {
-          if (!examEraserPop || examEraserPop.classList.contains("hidden")) return;
-          if (e.target.closest("#examEraserModePopover") || e.target.closest('#examPencilDock [data-tool="eraser"]')) return;
-          closeExamEraserPop();
+          if (examEraserPop && !examEraserPop.classList.contains("hidden")) {
+            if (!e.target.closest("#examEraserModePopover") && !e.target.closest('#examPencilDock [data-tool="eraser"]')) {
+              closeExamEraserPop();
+            }
+          }
+          if (examLaserPop && !examLaserPop.classList.contains("hidden")) {
+            if (!e.target.closest("#examLaserModePopover") && !e.target.closest('#examPencilDock [data-tool="laser"]')) {
+              closeExamLaserPop();
+            }
+          }
         });
         document.addEventListener("keydown", (e) => {
-          if (e.key === "Escape") closeExamEraserPop();
+          if (e.key === "Escape") {
+            closeExamEraserPop();
+            closeExamLaserPop();
+          }
         });
-        window.addEventListener("resize", closeExamEraserPop);
+        window.addEventListener("resize", () => {
+          closeExamEraserPop();
+          closeExamLaserPop();
+        });
         dock.querySelectorAll("[data-color]").forEach((btn) => {
           bindInstantDockAction(btn, () => {
             this.tool.color = btn.dataset.color;
             if (this.tool.mode === "eraser") this.tool.mode = "pen";
             closeExamEraserPop();
+            closeExamLaserPop();
             this.syncToolbarUI();
           });
         });
@@ -365,7 +413,7 @@
         bindInstantDockAction(document.getElementById("examDockClear"), (e) => {
           if (!this.activeInk) return;
           const runClear = () => {
-            if (confirm("確定要清除目前這題的手寫筆跡嗎？")) {
+            if (confirm(this.teacherAnnotateMode ? "確定要清除您在這題的紅筆批改筆跡嗎？（學員原筆跡不受影響）" : "確定要清除目前這題的手寫筆跡嗎？")) {
               this.activeInk.clearInk();
             }
           };
@@ -391,6 +439,15 @@
         if (this.tool.mode !== "eraser") pop.classList.add("hidden");
         pop.querySelectorAll("[data-eraser-mode]").forEach((b) => {
           const isAct = b.dataset.eraserMode === this.tool.eraserMode;
+          b.classList.toggle("active", isAct);
+          b.setAttribute("aria-checked", String(isAct));
+        });
+      }
+      const lPop = document.getElementById("examLaserModePopover");
+      if (lPop) {
+        if (this.tool.mode !== "laser") lPop.classList.add("hidden");
+        lPop.querySelectorAll("[data-laser-mode]").forEach((b) => {
+          const isAct = b.dataset.laserMode === this.tool.laserMode;
           b.classList.toggle("active", isAct);
           b.setAttribute("aria-checked", String(isAct));
         });
@@ -562,9 +619,12 @@
       this.currentSession = {
         ...session,
         item_results: { ...(session.item_results || {}) },
-        strokes_by_question: { ...(session.strokes_by_question || {}) }
+        strokes_by_question: { ...(session.strokes_by_question || {}) },
+        teacher_strokes_by_question: { ...(session.teacher_strokes_by_question || {}) }
       };
       this.readOnlyMode = Boolean(readOnly || this.sync.isViewingStudent());
+      this.teacherAnnotateMode = Boolean(this.sync.isTeacher() && this.sync.isViewingStudent());
+      this.tool.color = this.teacherAnnotateMode ? "#dc2626" : "#18181b";
       this.flatItems = flattenExamItems(exam, this.sync.catalog.byQuestionId);
       this.overtimeNotified = false;
       this.allSolutionsExpanded = false;
@@ -756,7 +816,7 @@
 
       const pencilBar = document.getElementById("examPencilBarWrap");
       if (pencilBar) {
-        pencilBar.classList.toggle("hidden", this.readOnlyMode);
+        pencilBar.classList.toggle("hidden", this.readOnlyMode && !this.teacherAnnotateMode);
       }
 
       this.syncToolbarUI();
@@ -1129,6 +1189,12 @@
                 ${scorePillHtml}
               </div>
               <div class="q-meta-right">
+                ${this.teacherAnnotateMode
+                  ? `<span class="badge err" style="font-size:11.5px;">紅筆批改圖層啟用中</span>`
+                  : `<button type="button" class="teacher-ink-toggle-btn ${(this.currentSession.teacher_strokes_by_question?.[q.id]?.length || 0) > 0 ? "" : "hidden"}" data-exam-toggle-teacher-ink aria-pressed="true" title="顯示或隱藏老師的紅筆手寫批改">
+                       <span class="teacher-ink-dot"></span>
+                       <span data-teacher-ink-label>老師批改：顯示</span>
+                     </button>`}
                 ${isSubmitted && !this.readOnlyMode ? `
                   <button type="button" class="star-btn ${starred ? "active" : ""}" data-exam-star>
                     ${starred ? STAR_FILLED : STAR_OUTLINE}
@@ -1266,11 +1332,30 @@
           concept: cExp.strokes,
           hint: hExp.strokes
         });
+
+        if (this.teacherAnnotateMode) {
+          if (!this.currentSession.teacher_strokes_by_question) {
+            this.currentSession.teacher_strokes_by_question = {};
+          }
+          this.currentSession.teacher_strokes_by_question[q.id] = merged;
+          updateExamAssistDots(
+            (conceptInk?.bgStrokes?.length || 0) + cExp.strokes.length,
+            (hintInk?.bgStrokes?.length || 0) + hExp.strokes.length
+          );
+          if (this.currentSession.id) {
+            this.sync.scheduleSaveExamTeacherStrokes(this.currentSession.id, this.currentSession.teacher_strokes_by_question);
+          }
+          return;
+        }
+
         this.currentSession.strokes_by_question[q.id] = {
           strokes: merged,
           pad_height: qExp.pad_height
         };
-        updateExamAssistDots(cExp.strokes.length, hExp.strokes.length);
+        updateExamAssistDots(
+          cExp.strokes.length + (conceptInk?.overlayStrokes?.length || 0),
+          hExp.strokes.length + (hintInk?.overlayStrokes?.length || 0)
+        );
         this.sync.saveMockExamSession(this.currentSession, { immediate: false });
         this.renderExamDots();
       };
@@ -1278,7 +1363,7 @@
       const sharedExamInkHooks = {
         getToolState: () => this.tool,
         getScale: () => (this.zoomPan ? this.zoomPan.getScale() : 1),
-        isReadOnly: () => this.readOnlyMode,
+        isReadOnly: () => this.readOnlyMode && !this.teacherAnnotateMode,
         onActivate: (ctrl) => {
           this.activeInk = ctrl;
           this.syncToolbarUI();
@@ -1301,15 +1386,20 @@
       this.inkControllers.set(q.id, ink);
       if (!this.activeInk) this.activeInk = ink;
 
-      // Hydrate saved exam strokes (split into question, solution, and assist layers)
+      // Hydrate saved student + teacher exam strokes into independent layers
       const savedInk = this.currentSession.strokes_by_question[q.id];
+      const savedTeacherRaw = this.currentSession.teacher_strokes_by_question?.[q.id] || [];
       const defaultPadH = q.question_type === "free_response" ? 320 : 220;
-      const { qStrokes, solStrokes, assistBarStrokes, conceptStrokes, hintStrokes } =
-        window.QuestionInkController.splitLayers(savedInk?.strokes || []);
-      ink.loadState({
-        strokes: qStrokes,
-        pad_height: savedInk?.pad_height || defaultPadH
-      });
+      const stuLayers = window.QuestionInkController.splitLayers(savedInk?.strokes || []);
+      const teaLayers = window.QuestionInkController.splitLayers(savedTeacherRaw);
+
+      if (this.teacherAnnotateMode) {
+        ink.loadState({ strokes: teaLayers.qStrokes, pad_height: savedInk?.pad_height || defaultPadH });
+        ink.setBackgroundStrokes(stuLayers.qStrokes);
+      } else {
+        ink.loadState({ strokes: stuLayers.qStrokes, pad_height: savedInk?.pad_height || defaultPadH });
+        ink.setOverlayStrokes(teaLayers.qStrokes);
+      }
       ink.setFingerDrawMode(this.tool.fingerDraw);
 
       // Option buttons (interactive during in_progress)
@@ -1354,9 +1444,22 @@
         });
       }
 
+      // Student toggle for showing/hiding Teacher Red-Pen Ink overlay on exam question
+      const examTeacherToggle = slideEl.querySelector("[data-exam-toggle-teacher-ink]");
+      if (examTeacherToggle) {
+        examTeacherToggle.addEventListener("click", () => {
+          const nextVis = examTeacherToggle.getAttribute("aria-pressed") !== "true";
+          examTeacherToggle.setAttribute("aria-pressed", String(nextVis));
+          examTeacherToggle.classList.toggle("off", !nextVis);
+          const lbl = examTeacherToggle.querySelector("[data-teacher-ink-label]");
+          if (lbl) lbl.textContent = nextVis ? "老師批改：顯示" : "老師批改：已隱藏";
+          [ink, solInk, assistBarInk, conceptInk, hintInk].forEach((c) => c?.setOverlayVisible?.(nextVis));
+        });
+      }
+
       // Post-submit interactions (including solution + assist ink annotations!)
       if (isSubmitted) {
-        const mountExamAssistInk = (selector, suffix, initialStrokes) => {
+        const mountExamAssistInk = (selector, suffix, stuInit, teaInit) => {
           const el = slideEl.querySelector(selector);
           const cvs = el?.querySelector(".assist-canvas");
           if (!el || !cvs) return null;
@@ -1368,15 +1471,24 @@
             ignoreButtonsForPen: true,
             ...sharedExamInkHooks
           });
-          ctrl.loadState({ strokes: initialStrokes });
+          if (this.teacherAnnotateMode) {
+            ctrl.loadState({ strokes: teaInit });
+            ctrl.setBackgroundStrokes(stuInit);
+          } else {
+            ctrl.loadState({ strokes: stuInit });
+            ctrl.setOverlayStrokes(teaInit);
+          }
           ctrl.setFingerDrawMode(this.tool.fingerDraw);
           return ctrl;
         };
-        assistBarInk = mountExamAssistInk("[data-assist-bar-ink]", "assist_bar", assistBarStrokes);
-        conceptInk = mountExamAssistInk('[data-assist-ink="concept"]', "concept", conceptStrokes);
-        hintInk = mountExamAssistInk('[data-assist-ink="hint"]', "hint", hintStrokes);
+        assistBarInk = mountExamAssistInk("[data-assist-bar-ink]", "assist_bar", stuLayers.assistBarStrokes, teaLayers.assistBarStrokes);
+        conceptInk = mountExamAssistInk('[data-assist-ink="concept"]', "concept", stuLayers.conceptStrokes, teaLayers.conceptStrokes);
+        hintInk = mountExamAssistInk('[data-assist-ink="hint"]', "hint", stuLayers.hintStrokes, teaLayers.hintStrokes);
         this.assistInkControllers.set(q.id, { bar: assistBarInk, concept: conceptInk, hint: hintInk });
-        updateExamAssistDots(conceptStrokes.length, hintStrokes.length);
+        updateExamAssistDots(
+          stuLayers.conceptStrokes.length + teaLayers.conceptStrokes.length,
+          stuLayers.hintStrokes.length + teaLayers.hintStrokes.length
+        );
 
         const solStageEl = slideEl.querySelector(".sol-ink-stage");
         const solCanvasEl = solStageEl?.querySelector(".sol-canvas");
@@ -1392,7 +1504,13 @@
             ignoreButtonsForPen: true,
             ...sharedExamInkHooks
           });
-          solInk.loadState({ strokes: solStrokes, pad_height: 88 });
+          if (this.teacherAnnotateMode) {
+            solInk.loadState({ strokes: teaLayers.solStrokes, pad_height: 88 });
+            solInk.setBackgroundStrokes(stuLayers.solStrokes);
+          } else {
+            solInk.loadState({ strokes: stuLayers.solStrokes, pad_height: 88 });
+            solInk.setOverlayStrokes(teaLayers.solStrokes);
+          }
           solInk.setFingerDrawMode(this.tool.fingerDraw);
           this.solInkControllers.set(q.id, solInk);
         }

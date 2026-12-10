@@ -2839,6 +2839,52 @@ body.app-is-offline [data-action="save-note"] {
   margin-top: 4px;
 }
 
+/* Teacher Red-Pen Annotation Layer Toggle Pill (Student View) */
+.teacher-ink-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.12s;
+}
+.teacher-ink-toggle-btn:hover {
+  background: #fee2e2;
+}
+.teacher-ink-toggle-btn.off {
+  border-color: var(--border);
+  background: var(--surface-muted);
+  color: var(--fg-muted);
+}
+[data-theme="dark"] .teacher-ink-toggle-btn {
+  border-color: rgba(248, 113, 113, 0.35);
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+}
+[data-theme="dark"] .teacher-ink-toggle-btn.off {
+  border-color: var(--border);
+  background: var(--surface-muted);
+  color: var(--fg-muted);
+}
+.teacher-ink-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #dc2626;
+  flex-shrink: 0;
+}
+.teacher-ink-toggle-btn.off .teacher-ink-dot {
+  background: var(--fg-subtle);
+}
+
+
 
 
 
