@@ -191,8 +191,49 @@
       };
 
       if (dock) {
+        const suppressStylusGesturesOnDock = (el) => {
+          if (!el) return;
+          el.addEventListener("touchstart", (e) => {
+            const t = e.touches && e.touches[0];
+            if (t && t.touchType === "stylus") {
+              e.preventDefault();
+            }
+          }, { passive: false });
+        };
+        const bindInstantDockAction = (el, handler) => {
+          if (!el) return;
+          let lastPenAt = 0;
+          let pressTimer = null;
+          const clearPressed = () => {
+            if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+            el.classList.remove("is-pressed");
+          };
+          el.addEventListener("pointerdown", (e) => {
+            if (e.pointerType !== "pen") return;
+            if (typeof e.button === "number" && e.button !== 0) return;
+            e.preventDefault();
+            lastPenAt = performance.now();
+            el.classList.add("is-pressed");
+            if (pressTimer) clearTimeout(pressTimer);
+            pressTimer = setTimeout(clearPressed, 110);
+            handler(e);
+          });
+          el.addEventListener("pointerup", clearPressed);
+          el.addEventListener("pointercancel", clearPressed);
+          el.addEventListener("click", (e) => {
+            if (lastPenAt && performance.now() - lastPenAt < 450) {
+              e.preventDefault();
+              return;
+            }
+            handler(e);
+          });
+        };
+
+        suppressStylusGesturesOnDock(dock);
+        suppressStylusGesturesOnDock(examEraserPop);
+
         dock.querySelectorAll("[data-tool]").forEach((btn) => {
-          btn.addEventListener("click", (e) => {
+          bindInstantDockAction(btn, (e) => {
             const nextMode = btn.dataset.tool;
             if (nextMode === "eraser" && this.tool.mode === "eraser") {
               e.stopPropagation();
@@ -209,7 +250,7 @@
           });
         });
         examEraserPop?.querySelectorAll("[data-eraser-mode]").forEach((btn) => {
-          btn.addEventListener("click", () => {
+          bindInstantDockAction(btn, () => {
             this.tool.eraserMode = btn.dataset.eraserMode;
             this.syncToolbarUI();
             closeExamEraserPop();
@@ -225,7 +266,7 @@
         });
         window.addEventListener("resize", closeExamEraserPop);
         dock.querySelectorAll("[data-color]").forEach((btn) => {
-          btn.addEventListener("click", () => {
+          bindInstantDockAction(btn, () => {
             this.tool.color = btn.dataset.color;
             if (this.tool.mode === "eraser") this.tool.mode = "pen";
             closeExamEraserPop();
@@ -233,20 +274,20 @@
           });
         });
         dock.querySelectorAll("[data-width]").forEach((btn) => {
-          btn.addEventListener("click", () => {
+          bindInstantDockAction(btn, () => {
             this.tool.width = Number(btn.dataset.width) || 2.4;
             this.syncToolbarUI();
           });
         });
-        document.getElementById("examDockFinger")?.addEventListener("click", () => {
+        bindInstantDockAction(document.getElementById("examDockFinger"), () => {
           this.tool.fingerDraw = !this.tool.fingerDraw;
           this.forEachInkController((ctrl) => ctrl.setFingerDrawMode?.(this.tool.fingerDraw));
           this.syncToolbarUI();
         });
-        document.getElementById("examDockPaste")?.addEventListener("click", () => {
+        bindInstantDockAction(document.getElementById("examDockPaste"), () => {
           this.activeInk?.pasteFromClipboard?.();
         });
-        document.getElementById("examDockUndo")?.addEventListener("click", () => {
+        bindInstantDockAction(document.getElementById("examDockUndo"), () => {
           while (this.undoHistory.length > 0) {
             const ctrl = this.undoHistory.pop();
             if (ctrl && ctrl.undo()) {
@@ -267,15 +308,22 @@
             }
           }
         });
-        document.getElementById("examDockExpand")?.addEventListener("click", () => {
+        bindInstantDockAction(document.getElementById("examDockExpand"), () => {
           if (this.activeInk?.expandPad?.()) return;
           const entry = this.flatItems[this.activeDotIndex];
           if (entry) this.inkControllers.get(entry.question.id)?.expandPad?.();
         });
-        document.getElementById("examDockClear")?.addEventListener("click", () => {
+        bindInstantDockAction(document.getElementById("examDockClear"), (e) => {
           if (!this.activeInk) return;
-          if (confirm("確定要清除目前這題的手寫筆跡嗎？")) {
-            this.activeInk.clearInk();
+          const runClear = () => {
+            if (confirm("確定要清除目前這題的手寫筆跡嗎？")) {
+              this.activeInk.clearInk();
+            }
+          };
+          if (e && e.pointerType === "pen") {
+            requestAnimationFrame(runClear);
+          } else {
+            runClear();
           }
         });
       }
