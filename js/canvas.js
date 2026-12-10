@@ -235,12 +235,14 @@
       this.getScale = opts.getScale || (() => 1);
       this.onActivate = opts.onActivate;
       this.onChange = opts.onChange;
+      this.onUndoPush = opts.onUndoPush || (() => {});
       this.onClipboardChange = opts.onClipboardChange || (() => {});
       this.isReadOnly = opts.isReadOnly || (() => false);
 
       this.strokes = [];
       this.undoStack = [];
       this.undoCommitTimer = null;
+      this._suppressNextClick = false;
       this.padHeight = this.defaultPadHeight;
       this.activePointerId = null;
       this.currentStroke = null;
@@ -373,6 +375,11 @@
       return lx >= b.minX && lx <= b.maxX && ly >= b.minY && ly <= b.maxY;
     }
 
+    pushUndo(entry) {
+      this.undoStack.push(entry);
+      this.onUndoPush(this);
+    }
+
     shouldCapturePointer(e) {
       if (this.previewMode || this.isReadOnly()) return false;
       if (e.target.closest(".lasso-menu")) return false;
@@ -388,18 +395,22 @@
         }
       }
 
+      // When actively erasing on a layer that has strokes, allow erasing even over pills/buttons
+      // (so strokes drawn over 基礎觀念 / 解題思路 buttons can be erased without accidentally clicking them!)
+      const eraseOverButton = tool.mode === "eraser" && this.strokes.length > 0;
+
       if (e.pointerType === "pen") {
-        if (this.ignoreButtonsForPen && this.isInteractiveTarget(e.target)) return false;
+        if (!eraseOverButton && this.ignoreButtonsForPen && this.isInteractiveTarget(e.target)) return false;
         return true;
       }
       if (e.pointerType === "touch") {
         if (!tool.fingerDraw) return false;
-        if (this.isInteractiveTarget(e.target)) return false;
+        if (!eraseOverButton && this.isInteractiveTarget(e.target)) return false;
         return true;
       }
       if (e.pointerType === "mouse") {
         if (e.button !== 0) return false;
-        if (this.isInteractiveTarget(e.target)) return false;
+        if (!eraseOverButton && this.isInteractiveTarget(e.target)) return false;
         return true;
       }
       return false;
@@ -453,6 +464,9 @@
         }
 
         if (!this.shouldCapturePointer(e)) return;
+        if (this.isInteractiveTarget(e.target)) {
+          this._suppressNextClick = true;
+        }
         e.preventDefault();
         this.onActivate(this);
         this.activePointerId = e.pointerId;
@@ -514,7 +528,7 @@
           pts: [pt]
         };
         this.strokes.push(this.currentStroke);
-        this.undoStack.push({ type: "stroke", stroke: this.currentStroke });
+        this.pushUndo({ type: "stroke", stroke: this.currentStroke });
         this.redrawAll();
       }, { passive: false });
 
@@ -609,7 +623,7 @@
           this.recomputeSelectionBox();
           this.positionLassoMenu();
           if (drag.moved) {
-            this.undoStack.push({ type: "replaceAll", prevStrokes: drag.prevStrokes });
+            this.pushUndo({ type: "replaceAll", prevStrokes: drag.prevStrokes });
             this.onChange(this);
           }
           this.redrawAll();
@@ -629,14 +643,14 @@
         this.currentStroke = null;
         if (finished && finished.mode === "eraser_stroke") {
           if (finished.erased.length > 0) {
-            this.undoStack.push({ type: "erase", items: finished.erased });
+            this.pushUndo({ type: "erase", items: finished.erased });
             this.onChange(this);
           }
           return;
         }
         if (finished && finished.mode === "eraser_partial") {
           if (finished.changed) {
-            this.undoStack.push({ type: "replaceAll", prevStrokes: finished.prevStrokes });
+            this.pushUndo({ type: "replaceAll", prevStrokes: finished.prevStrokes });
             this.onChange(this);
           }
           return;
@@ -651,10 +665,23 @@
       this.stageEl.addEventListener("pointerup", endStroke);
       this.stageEl.addEventListener("pointercancel", endStroke);
 
+      // Suppress accidental button click right after erasing/drawing over an interactive button
+      this.stageEl.addEventListener("click", (e) => {
+        if (!this._suppressNextClick) return;
+        this._suppressNextClick = false;
+        e.preventDefault();
+        e.stopPropagation();
+      }, true);
+
       this.stageEl.addEventListener("touchstart", (e) => {
         if (this.previewMode || this.isReadOnly()) return;
         const t = e.touches && e.touches[0];
-        if (t && t.touchType === "stylus") e.preventDefault();
+        if (t && t.touchType === "stylus") {
+          const tool = this.getToolState();
+          const eraseOverButton = tool.mode === "eraser" && this.strokes.length > 0;
+          if (!eraseOverButton && this.ignoreButtonsForPen && this.isInteractiveTarget(e.target)) return;
+          e.preventDefault();
+        }
       }, { passive: false });
     }
 
@@ -832,7 +859,7 @@
         this.strokes.push(s);
       }
 
-      this.undoStack.push({ type: "replaceAll", prevStrokes });
+      this.pushUndo({ type: "replaceAll", prevStrokes });
       this.selectedIndices = newIndices;
       this.recomputeSelectionBox();
       this.positionLassoMenu();
@@ -868,7 +895,7 @@
         this.strokes.push(s);
       }
 
-      this.undoStack.push({ type: "replaceAll", prevStrokes });
+      this.pushUndo({ type: "replaceAll", prevStrokes });
       this.selectedIndices = newIndices;
       this.recomputeSelectionBox();
       this.positionLassoMenu();
@@ -883,7 +910,7 @@
       for (const idx of this.selectedIndices) {
         if (this.strokes[idx]) this.strokes[idx].color = newColor;
       }
-      this.undoStack.push({ type: "replaceAll", prevStrokes });
+      this.pushUndo({ type: "replaceAll", prevStrokes });
       this.redrawAll();
       this.onChange(this);
       return true;
@@ -894,7 +921,7 @@
       const prevStrokes = deepCloneStrokes(this.strokes);
       const toRemove = new Set(this.selectedIndices);
       this.strokes = this.strokes.filter((_, idx) => !toRemove.has(idx));
-      this.undoStack.push({ type: "replaceAll", prevStrokes });
+      this.pushUndo({ type: "replaceAll", prevStrokes });
       this.clearSelection(false);
       this.redrawAll();
       this.onChange(this);
@@ -908,7 +935,7 @@
       if (next === prev) return false;
       this.padHeight = next;
       this.padEl.style.height = `${this.padHeight}px`;
-      this.undoStack.push({ type: "expand", prevHeight: prev, nextHeight: next });
+      this.pushUndo({ type: "expand", prevHeight: prev, nextHeight: next });
       this.syncCanvasSize();
       this.onChange(this);
       return true;
@@ -971,7 +998,7 @@
         this.undoCommitTimer = null;
       }
       this.clearSelection(false);
-      this.undoStack.push({ type: "clear", prevStrokes: deepCloneStrokes(this.strokes) });
+      this.pushUndo({ type: "clear", prevStrokes: deepCloneStrokes(this.strokes) });
       this.strokes = [];
       this.redrawAll();
       this.onChange(this);

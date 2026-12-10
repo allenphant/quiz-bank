@@ -130,6 +130,7 @@
       this.inkControllers = new Map();
       this.solInkControllers = new Map();
       this.assistInkControllers = new Map();
+      this.undoHistory = [];
       this.activeInk = null;
       this.zoomPan = null;
       this.scrollSpyRaf = 0;
@@ -246,7 +247,25 @@
           this.activeInk?.pasteFromClipboard?.();
         });
         document.getElementById("examDockUndo")?.addEventListener("click", () => {
-          this.activeInk?.undo();
+          while (this.undoHistory.length > 0) {
+            const ctrl = this.undoHistory.pop();
+            if (ctrl && ctrl.undo()) {
+              this.activeInk = ctrl;
+              return;
+            }
+          }
+          if (this.activeInk?.undo?.()) return;
+          const entry = this.flatItems[this.activeDotIndex];
+          if (!entry) return;
+          const qid = entry.question.id;
+          const ag = this.assistInkControllers.get(qid) || {};
+          const fallbacks = [this.inkControllers.get(qid), ag.bar, ag.concept, ag.hint, this.solInkControllers.get(qid)];
+          for (const c of fallbacks) {
+            if (c && c !== this.activeInk && c.undo()) {
+              this.activeInk = c;
+              return;
+            }
+          }
         });
         document.getElementById("examDockExpand")?.addEventListener("click", () => {
           if (this.activeInk?.expandPad?.()) return;
@@ -473,6 +492,7 @@
       this.inkControllers.clear();
       this.solInkControllers.clear();
       this.assistInkControllers.clear();
+      this.undoHistory = [];
       this.activeInk = null;
       this.zoomPan?.resetZoom({ silent: true, animate: false });
     }
@@ -1047,6 +1067,10 @@
         onActivate: (ctrl) => {
           this.activeInk = ctrl;
           this.syncToolbarUI();
+        },
+        onUndoPush: (ctrl) => {
+          this.undoHistory.push(ctrl);
+          if (this.undoHistory.length > 300) this.undoHistory.shift();
         },
         onChange: () => commitExamStrokes()
       };
