@@ -221,13 +221,21 @@
   }
 
   /**
-   * GoodNotes-Style Lightweight Viewport Laser Pointer Engine
+   * GoodNotes-Style Lightweight Viewport Laser Pointer Engine (Batch-Stroke Formula Mode)
    * - Dot mode: pure GPU-composited DOM element (transform: translate3d), ZERO canvas draws & ZERO rAF.
    * - Trail mode: dedicated viewport overlay canvas (DPR capped at 1.5, dirty-rect clearing, ZERO shadowBlur).
-   *   Keeps stroke bright while drawing (so circles/arrows don't vanish mid-gesture), then holds 280ms
-   *   and fades out smoothly over 650ms using only 3 batched concentric vector strokes (outer halo, neon mid, white core).
+   *   All strokes written before the previous batch vanishes are grouped into ONE unified batch:
+   *   - While writing any stroke in the batch, EVERY earlier stroke in the batch stays 100% solid.
+   *   - Lifting the pen starts a shared grace hold (650ms) + smooth unison fadeout (600ms).
+   *   - Touching down again anytime before the batch vanishes revives the ENTIRE batch to alpha=1
+   *     and appends the new stroke to the same batch (ideal for writing multi-stroke formulas like PV = nRT).
+   *   - All strokes in the batch are merged into 1 path per color and rendered in just 3 GPU vector strokes total!
    * - Underlying QuestionInkController canvases (student/teacher strokes) are NEVER redrawn during laser use.
    */
+  const LASER_BATCH_HOLD_MS = 650;
+  const LASER_BATCH_FADE_MS = 600;
+  const LASER_BATCH_TOTAL_MS = LASER_BATCH_HOLD_MS + LASER_BATCH_FADE_MS;
+
   const LaserOverlay = {
     canvas: null,
     ctx: null,
@@ -237,6 +245,7 @@
     viewH: 0,
     trails: [],
     activeTrail: null,
+    batchEndedAt: 0,
     dotVisible: false,
     dotColor: "#ef4444",
     rafId: 0,
@@ -268,7 +277,7 @@
         this.boundGlobal = true;
         window.addEventListener("resize", () => this.syncSize(), { passive: true });
         window.addEventListener("scroll", () => {
-          // If page scrolls while a residual trail is fading, clear immediately so beams don't drift
+          // If page scrolls while a residual batch is fading, clear immediately so beams don't drift
           if (!this.activeTrail && this.trails.length > 0) this.clear();
         }, { passive: true, capture: true });
       }
@@ -321,16 +330,22 @@
       }
       this.ensureCanvas();
       const now = performance.now();
+
+      // If previous batch already finished disappearing, start a brand-new batch;
+      // otherwise revive & keep ALL previous strokes in the same batch at full brightness!
+      if (!this.activeTrail && this.batchEndedAt > 0 && (now - this.batchEndedAt) >= LASER_BATCH_TOTAL_MS) {
+        this.trails = [];
+      }
+      this.batchEndedAt = 0;
+
       const tr = {
         color: c,
-        pts: [{ x, y, t: now }],
-        active: true,
-        endedAt: 0
+        pts: [{ x, y }]
       };
       this.activeTrail = tr;
       this.trails.push(tr);
-      // Keep trail list bounded even during rapid flicks
-      if (this.trails.length > 8) this.trails.shift();
+      // Generous upper bound for long multi-line formulas while guaranteeing O(1) memory
+      if (this.trails.length > 48) this.trails.shift();
       this.needsRender = true;
       this.scheduleFrame();
     },
@@ -345,16 +360,11 @@
       const prev = pts[pts.length - 1];
       const dx = x - prev.x;
       const dy = y - prev.y;
-      // 6px decimation eliminates 240Hz micro-jitter and slashes vertex count
-      if (dx * dx + dy * dy < 36) return;
-      const now = performance.now();
-      pts.push({ x, y, t: now });
-      // Bound very long continuous drags to keep memory and path length O(1)
-      if (pts.length > 160) {
-        pts.splice(0, pts.length - 160);
-      }
-      while (pts.length > 24 && now - pts[0].t > 2400) {
-        pts.shift();
+      // 4.5px decimation keeps formula letters/subscripts sharp while eliminating 240Hz micro-jitter
+      if (dx * dx + dy * dy < 20) return;
+      pts.push({ x, y });
+      if (pts.length > 240) {
+        pts.splice(0, pts.length - 240);
       }
       this.needsRender = true;
       this.scheduleFrame();
@@ -363,9 +373,9 @@
     end() {
       this.hideDot();
       if (this.activeTrail) {
-        this.activeTrail.active = false;
-        this.activeTrail.endedAt = performance.now();
         this.activeTrail = null;
+        // Start shared grace hold + unison fadeout for the ENTIRE batch of strokes
+        this.batchEndedAt = performance.now();
         this.needsRender = true;
         this.scheduleFrame();
       }
@@ -374,6 +384,7 @@
     clear() {
       this.hideDot();
       this.activeTrail = null;
+      this.batchEndedAt = 0;
       this.trails = [];
       this.needsRender = false;
       if (this.rafId) {
@@ -395,8 +406,13 @@
       });
     },
 
-    buildSmoothPath(ctx, pts) {
-      ctx.beginPath();
+    appendSmoothSubpath(ctx, pts) {
+      if (pts.length === 1) {
+        // Render single taps (decimal points, multiplication dots, i-dots) crisply
+        ctx.moveTo(pts[0].x, pts[0].y);
+        ctx.lineTo(pts[0].x + 0.1, pts[0].y);
+        return;
+      }
       ctx.moveTo(pts[0].x, pts[0].y);
       if (pts.length === 2) {
         ctx.lineTo(pts[1].x, pts[1].y);
@@ -415,9 +431,6 @@
       if (!this.ctx || !this.canvas) return;
       const ctx = this.ctx;
       const dpr = this.dpr || 1;
-      const HOLD_MS = 280;
-      const FADE_MS = 650;
-      const TOTAL_MS = HOLD_MS + FADE_MS;
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -433,30 +446,33 @@
         return;
       }
 
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      // Compute shared batch alpha:
+      // - While pen is down (activeTrail !== null): ENTIRE batch stays 100% solid (alpha = 1).
+      // - After pen lifts: ENTIRE batch holds together for LASER_BATCH_HOLD_MS, then fades in unison.
+      let batchAlpha = 1;
       let hasAnimating = false;
-      const alive = [];
+      if (!this.activeTrail && this.batchEndedAt > 0) {
+        const elapsed = now - this.batchEndedAt;
+        if (elapsed >= LASER_BATCH_TOTAL_MS) {
+          this.trails = [];
+          this.batchEndedAt = 0;
+          this.needsRender = false;
+          return;
+        }
+        hasAnimating = true;
+        if (elapsed > LASER_BATCH_HOLD_MS) {
+          const u = (elapsed - LASER_BATCH_HOLD_MS) / LASER_BATCH_FADE_MS;
+          batchAlpha = (1 - u) * (1 - u);
+        }
+      }
 
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      const byColor = new Map();
 
       for (let i = 0; i < this.trails.length; i++) {
         const tr = this.trails[i];
-        let alpha = 1;
-        if (!tr.active) {
-          const elapsed = now - tr.endedAt;
-          if (elapsed >= TOTAL_MS) continue;
-          hasAnimating = true;
-          if (elapsed > HOLD_MS) {
-            const u = (elapsed - HOLD_MS) / FADE_MS;
-            alpha = (1 - u) * (1 - u);
-          }
-        }
-        alive.push(tr);
-
         const pts = tr.pts;
-        if (pts.length < 2) continue;
-
+        if (!pts || pts.length === 0) continue;
         for (let j = 0; j < pts.length; j++) {
           const p = pts[j];
           if (p.x < minX) minX = p.x;
@@ -464,26 +480,49 @@
           if (p.x > maxX) maxX = p.x;
           if (p.y > maxY) maxY = p.y;
         }
-
-        // GoodNotes 3-pass concentric neon glow (ZERO shadowBlur — pure GPU vector strokes!)
-        this.buildSmoothPath(ctx, pts);
-        ctx.strokeStyle = tr.color;
-        ctx.globalAlpha = 0.16 * alpha;
-        ctx.lineWidth = 15;
-        ctx.stroke();
-
-        ctx.globalAlpha = 0.54 * alpha;
-        ctx.lineWidth = 7.5;
-        ctx.stroke();
-
-        ctx.strokeStyle = "#ffffff";
-        ctx.globalAlpha = 0.96 * alpha;
-        ctx.lineWidth = 2.8;
-        ctx.stroke();
+        let list = byColor.get(tr.color);
+        if (!list) {
+          list = [];
+          byColor.set(tr.color, list);
+        }
+        list.push(pts);
       }
 
-      ctx.globalAlpha = 1;
-      this.trails = alive;
+      if (byColor.size > 0) {
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+
+        // Pass 1 & 2: Outer halo + vivid neon aura merged into ONE path per color (ZERO shadowBlur!)
+        for (const [color, strokeLists] of byColor.entries()) {
+          ctx.beginPath();
+          for (let i = 0; i < strokeLists.length; i++) {
+            this.appendSmoothSubpath(ctx, strokeLists[i]);
+          }
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = 0.16 * batchAlpha;
+          ctx.lineWidth = 14;
+          ctx.stroke();
+
+          ctx.globalAlpha = 0.54 * batchAlpha;
+          ctx.lineWidth = 6.8;
+          ctx.stroke();
+        }
+
+        // Pass 3: ALL white-hot cores across the entire formula in ONE single stroke call!
+        // Drawing all white cores on top also makes intersecting strokes (+, =, T) merge cleanly.
+        ctx.beginPath();
+        for (const strokeLists of byColor.values()) {
+          for (let i = 0; i < strokeLists.length; i++) {
+            this.appendSmoothSubpath(ctx, strokeLists[i]);
+          }
+        }
+        ctx.strokeStyle = "#ffffff";
+        ctx.globalAlpha = 0.96 * batchAlpha;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
       this.needsRender = false;
 
       if (minX <= maxX && minY <= maxY) {
@@ -496,7 +535,7 @@
         };
       }
 
-      // Only keep rAF alive when a trail is actively fading; idle or still-held pen sleeps at 0% CPU!
+      // Only keep rAF alive during post-lift hold/fade; idle or paused pen sleeps at 0% CPU!
       if (hasAnimating) {
         this.scheduleFrame();
       }
