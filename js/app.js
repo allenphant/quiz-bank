@@ -2518,8 +2518,51 @@
       }
     };
 
+    // Apple Pencil toolbar instant-tap: bypass iPadOS Safari's Scribble / text-select / micro-drag
+    // click disambiguation on the drawing toolbar so rapid stylus taps (especially Undo) execute at 0ms.
+    const suppressStylusGesturesOnDock = (el) => {
+      if (!el) return;
+      el.addEventListener("touchstart", (e) => {
+        const t = e.touches && e.touches[0];
+        if (t && t.touchType === "stylus") {
+          e.preventDefault();
+        }
+      }, { passive: false });
+    };
+    const bindInstantDockAction = (el, handler) => {
+      if (!el) return;
+      let lastPenAt = 0;
+      let pressTimer = null;
+      const clearPressed = () => {
+        if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+        el.classList.remove("is-pressed");
+      };
+      el.addEventListener("pointerdown", (e) => {
+        if (e.pointerType !== "pen") return;
+        if (typeof e.button === "number" && e.button !== 0) return;
+        e.preventDefault();
+        lastPenAt = performance.now();
+        el.classList.add("is-pressed");
+        if (pressTimer) clearTimeout(pressTimer);
+        pressTimer = setTimeout(clearPressed, 110);
+        handler(e);
+      });
+      el.addEventListener("pointerup", clearPressed);
+      el.addEventListener("pointercancel", clearPressed);
+      el.addEventListener("click", (e) => {
+        if (lastPenAt && performance.now() - lastPenAt < 450) {
+          e.preventDefault();
+          return;
+        }
+        handler(e);
+      });
+    };
+
+    suppressStylusGesturesOnDock(document.getElementById("pencilDock"));
+    suppressStylusGesturesOnDock(eraserPopover);
+
     document.querySelectorAll("#pencilDock [data-tool]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
+      bindInstantDockAction(btn, (e) => {
         const nextMode = btn.dataset.tool;
         if (nextMode === "eraser" && state.tool.mode === "eraser") {
           e.stopPropagation();
@@ -2535,7 +2578,7 @@
     });
 
     document.querySelectorAll("#eraserModePopover [data-eraser-mode]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      bindInstantDockAction(btn, () => {
         state.tool.eraserMode = btn.dataset.eraserMode;
         document.querySelectorAll("#eraserModePopover [data-eraser-mode]").forEach((b) => {
           const isAct = b === btn;
@@ -2557,7 +2600,7 @@
     window.addEventListener("resize", closeEraserPopover);
 
     document.querySelectorAll("#pencilDock [data-color]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      bindInstantDockAction(btn, () => {
         state.tool.color = btn.dataset.color;
         if (state.tool.mode === "lasso" && state.activeInk?.selectedIndices?.length > 0) {
           state.activeInk.recolorSelected(state.tool.color);
@@ -2569,13 +2612,13 @@
     });
 
     document.querySelectorAll("#pencilDock [data-width]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      bindInstantDockAction(btn, () => {
         state.tool.width = Number(btn.dataset.width);
         document.querySelectorAll("#pencilDock [data-width]").forEach((b) => b.classList.toggle("active", b === btn));
       });
     });
 
-    document.getElementById("dockPaste")?.addEventListener("click", () => {
+    bindInstantDockAction(document.getElementById("dockPaste"), () => {
       if (!state.activeInk) return;
       setActiveToolMode("lasso");
       if (state.activeInk.pasteFromClipboard()) {
@@ -2583,7 +2626,7 @@
       }
     });
 
-    document.getElementById("dockUndo").addEventListener("click", () => {
+    bindInstantDockAction(document.getElementById("dockUndo"), () => {
       while (state.undoHistory.length > 0) {
         const ctrl = state.undoHistory.pop();
         if (ctrl && ctrl.undo()) {
@@ -2609,13 +2652,13 @@
         }
       }
     });
-    document.getElementById("dockExpand").addEventListener("click", () => {
+    bindInstantDockAction(document.getElementById("dockExpand"), () => {
       if (state.activeInk?.expandPad?.()) return;
       const activeQ = getActiveQuestion();
       if (activeQ) state.inkControllers.get(activeQ.id)?.expandPad?.();
     });
-    document.getElementById("dockClear").addEventListener("click", () => state.activeInk?.clearInk());
-    document.getElementById("dockFinger").addEventListener("click", () => {
+    bindInstantDockAction(document.getElementById("dockClear"), () => state.activeInk?.clearInk());
+    bindInstantDockAction(document.getElementById("dockFinger"), () => {
       state.tool.fingerDraw = !state.tool.fingerDraw;
       document.getElementById("dockFinger").classList.toggle("active", state.tool.fingerDraw);
       document.getElementById("dockFingerText").textContent = state.tool.fingerDraw ? "指繪開" : "僅筆繪";
