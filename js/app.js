@@ -91,8 +91,147 @@
   }
 
   // --------------------------------------------------------------------------
-  // Answer Feedback Animation (Correct Spring-Pop / Wrong Soft Shake)
+  // Answer Feedback Animation (Celebratory Falling Ribbons & Confetti + Pill)
   // --------------------------------------------------------------------------
+  let confettiRafId = 0;
+  let confettiCanvasEl = null;
+
+  function launchConfettiRibbons() {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    if (confettiRafId) {
+      cancelAnimationFrame(confettiRafId);
+      confettiRafId = 0;
+    }
+    if (confettiCanvasEl?.parentNode) {
+      confettiCanvasEl.width = 0;
+      confettiCanvasEl.height = 0;
+      confettiCanvasEl.parentNode.removeChild(confettiCanvasEl);
+      confettiCanvasEl = null;
+    }
+
+    const vw = window.innerWidth || 1024;
+    const vh = window.innerHeight || 768;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const canvas = document.createElement("canvas");
+    canvas.id = "confettiOverlayCanvas";
+    canvas.setAttribute("aria-hidden", "true");
+    canvas.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:999;";
+    canvas.width = Math.round(vw * dpr);
+    canvas.height = Math.round(vh * dpr);
+    document.body.appendChild(canvas);
+    confettiCanvasEl = canvas;
+
+    const ctx = canvas.getContext("2d");
+    const colors = ["#10b981", "#3b82f6", "#f59e0b", "#f43f5e", "#8b5cf6", "#14b8a6", "#fbbf24"];
+    const particles = [];
+
+    const spawnRibbon = (x, y, vx, vy, isLongRibbon) => {
+      particles.push({
+        x,
+        y,
+        vx,
+        vy,
+        w: isLongRibbon ? (6 + Math.random() * 4) : (7 + Math.random() * 5),
+        h: isLongRibbon ? (18 + Math.random() * 14) : (7 + Math.random() * 6),
+        isRibbon: isLongRibbon,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        rot: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 0.16,
+        tilt: Math.random() * Math.PI * 2,
+        tiltSpeed: 0.08 + Math.random() * 0.12,
+        swayPhase: Math.random() * Math.PI * 2,
+        swayAmp: 0.7 + Math.random() * 1.4,
+        gravity: isLongRibbon ? (0.11 + Math.random() * 0.06) : (0.14 + Math.random() * 0.08),
+        drag: 0.985
+      });
+    };
+
+    // Dual celebratory bursts from upper-left & upper-right
+    for (let i = 0; i < 24; i++) {
+      const fromLeft = i % 2 === 0;
+      const ox = fromLeft ? vw * 0.16 : vw * 0.84;
+      const oy = vh * 0.24;
+      const angle = fromLeft
+        ? (-Math.PI * 0.36 + (Math.random() - 0.5) * 0.7)
+        : (-Math.PI * 0.64 + (Math.random() - 0.5) * 0.7);
+      const speed = 5.5 + Math.random() * 7.5;
+      spawnRibbon(ox, oy, Math.cos(angle) * speed, Math.sin(angle) * speed, i % 3 !== 0);
+    }
+
+    // Gentle full-width top ribbon shower drifting down
+    for (let i = 0; i < 58; i++) {
+      const ox = Math.random() * vw;
+      const oy = -16 - Math.random() * (vh * 0.28);
+      spawnRibbon(ox, oy, (Math.random() - 0.5) * 2.2, 1.8 + Math.random() * 3.4, i % 2 === 0);
+    }
+
+    const startTime = performance.now();
+    const duration = 2450;
+
+    const tick = (now) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(1, elapsed / duration);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, vw, vh);
+
+      const fadeAlpha = progress > 0.72 ? Math.max(0, 1 - (progress - 0.72) / 0.28) : 1;
+      let alive = 0;
+
+      for (const p of particles) {
+        p.vx *= p.drag;
+        p.vy = p.vy * p.drag + p.gravity;
+        p.swayPhase += 0.06;
+        p.x += p.vx + Math.sin(p.swayPhase) * p.swayAmp;
+        p.y += p.vy;
+        p.rot += p.rotSpeed;
+        p.tilt += p.tiltSpeed;
+
+        if (p.y > vh + 40) continue;
+        alive++;
+
+        const flipScale = Math.cos(p.tilt);
+        ctx.save();
+        ctx.globalAlpha = fadeAlpha * 0.92;
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.scale(1, Math.max(0.18, Math.abs(flipScale)));
+        ctx.fillStyle = p.color;
+
+        if (p.isRibbon) {
+          // Gently curved festive ribbon strip
+          ctx.beginPath();
+          const hw = p.w / 2;
+          const hh = p.h / 2;
+          ctx.moveTo(-hw, -hh);
+          ctx.quadraticCurveTo(hw * 1.4, 0, -hw * 0.6, hh);
+          ctx.lineTo(hw, hh);
+          ctx.quadraticCurveTo(hw * 2.2, 0, hw * 0.8, -hh);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        }
+        ctx.restore();
+      }
+
+      if (progress < 1 && alive > 0) {
+        confettiRafId = requestAnimationFrame(tick);
+      } else {
+        confettiRafId = 0;
+        if (canvas.parentNode) {
+          canvas.width = 0;
+          canvas.height = 0;
+          canvas.parentNode.removeChild(canvas);
+        }
+        if (confettiCanvasEl === canvas) confettiCanvasEl = null;
+      }
+    };
+
+    confettiRafId = requestAnimationFrame(tick);
+  }
+
   function triggerAnswerFeedback(slideEl, isCorrect, inMistakeBook) {
     if (typeof isCorrect !== "boolean") return;
 
@@ -109,6 +248,7 @@
     if (feedbackTimer) clearTimeout(feedbackTimer);
 
     if (isCorrect) {
+      launchConfettiRibbons();
       const dots = [
         [-22, -18], [0, -24], [22, -18], [26, 0],
         [20, 18], [0, 22], [-20, 18], [-26, 0]
