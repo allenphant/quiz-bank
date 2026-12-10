@@ -240,6 +240,10 @@
       this.isReadOnly = opts.isReadOnly || (() => false);
 
       this.strokes = [];
+      this.bgStrokes = [];
+      this.bgVisible = true;
+      this.overlayStrokes = [];
+      this.overlayVisible = true;
       this.undoStack = [];
       this.undoCommitTimer = null;
       this._suppressNextClick = false;
@@ -247,6 +251,12 @@
       this.activePointerId = null;
       this.currentStroke = null;
       this.previewMode = false;
+
+      // Ephemeral presentation Laser Pointer state (never saved, never pushed to undo)
+      this.laserTrails = []; // [{ color, pts: [{ x, y, t }] }]
+      this.laserActiveTrail = null;
+      this.laserDot = null; // { x, y, color }
+      this.laserRaf = 0;
 
       // Lasso selection state
       this.lassoPath = null; // [{ x, y }] in logical coords while drawing loop
@@ -380,10 +390,67 @@
       this.onUndoPush(this);
     }
 
+    setBackgroundStrokes(strokes) {
+      this.bgStrokes = deepCloneStrokes(strokes || []);
+      this.redrawAll();
+    }
+
+    setOverlayStrokes(strokes) {
+      this.overlayStrokes = deepCloneStrokes(strokes || []);
+      this.redrawAll();
+    }
+
+    setOverlayVisible(visible) {
+      this.overlayVisible = Boolean(visible);
+      this.redrawAll();
+    }
+
+    getLaserColor(tool) {
+      const c = tool?.color;
+      // Default bright presentation laser red when using black pen; otherwise honor explicit accent color
+      if (!c || c === "#18181b" || c === "#1e293b" || c === "#0f172a") return "#ef4444";
+      return c;
+    }
+
+    clearLaser() {
+      if (this.laserRaf) {
+        cancelAnimationFrame(this.laserRaf);
+        this.laserRaf = 0;
+      }
+      const had = Boolean(this.laserDot || this.laserTrails.length > 0);
+      this.laserDot = null;
+      this.laserActiveTrail = null;
+      this.laserTrails = [];
+      if (had) this.redrawAll();
+    }
+
+    ensureLaserLoop() {
+      if (this.laserRaf) return;
+      const tick = () => {
+        this.laserRaf = 0;
+        const now = performance.now();
+        const LIFETIME = 950;
+        if (this.laserTrails.length > 0) {
+          for (const tr of this.laserTrails) {
+            tr.pts = tr.pts.filter((p) => now - p.t < LIFETIME);
+          }
+          this.laserTrails = this.laserTrails.filter((tr) => tr.pts.length > 0 || tr === this.laserActiveTrail);
+        }
+        this.redrawAll();
+        if (this.laserDot || this.laserTrails.length > 0) {
+          this.laserRaf = requestAnimationFrame(tick);
+        }
+      };
+      this.laserRaf = requestAnimationFrame(tick);
+    }
+
     shouldCapturePointer(e) {
-      if (this.previewMode || this.isReadOnly()) return false;
       if (e.target.closest(".lasso-menu")) return false;
       const tool = this.getToolState();
+      const isLaser = tool.mode === "laser";
+
+      // Laser pointer is ephemeral presentation ink: allow even in preview/read-only mode!
+      if (!isLaser && (this.previewMode || this.isReadOnly())) return false;
 
       // In lasso mode, if an active selection box exists and user drags INSIDE it with touch/pen/mouse, capture!
       if (tool.mode === "lasso" && this.selectionBox) {
@@ -400,7 +467,8 @@
       const eraseOverButton = tool.mode === "eraser" && this.strokes.length > 0;
 
       if (e.pointerType === "pen") {
-        if (!eraseOverButton && this.ignoreButtonsForPen && this.isInteractiveTarget(e.target)) return false;
+        if (!eraseOverButton && !isLaser && this.ignoreButtonsForPen && this.isInteractiveTarget(e.target)) return false;
+        if (isLaser && this.ignoreButtonsForPen && this.isInteractiveTarget(e.target)) return false;
         return true;
       }
       if (e.pointerType === "touch") {
@@ -468,7 +536,6 @@
           this._suppressNextClick = true;
         }
         e.preventDefault();
-        this.onActivate(this);
         this.activePointerId = e.pointerId;
         try { this.stageEl.setPointerCapture(e.pointerId); } catch (_) {}
 
@@ -476,6 +543,25 @@
         const w = this.logicalWidth || 1;
         const lx = pt.nx * w;
         const ly = pt.y;
+
+        // 0. LASER POINTER MODE (ephemeral: trail or dot — never saves, never pushes undo!)
+        if (tool.mode === "laser") {
+          const laserMode = tool.laserMode || "trail";
+          const laserColor = this.getLaserColor(tool);
+          if (laserMode === "dot") {
+            this.laserDot = { x: lx, y: ly, color: laserColor };
+            this.laserActiveTrail = null;
+          } else {
+            this.laserDot = { x: lx, y: ly, color: laserColor };
+            this.laserActiveTrail = { color: laserColor, pts: [{ x: lx, y: ly, t: performance.now() }] };
+            this.laserTrails.push(this.laserActiveTrail);
+          }
+          this.redrawAll();
+          this.ensureLaserLoop();
+          return;
+        }
+
+        this.onActivate(this);
 
         // 1. LASSO MODE
         if (tool.mode === "lasso") {
@@ -547,6 +633,32 @@
 
         const w = this.logicalWidth || 1;
 
+        // Laser Pointer tracking (dot or fading comet trail)
+        if (tool.mode === "laser") {
+          const rawCoalesced = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : null;
+          const events = rawCoalesced && rawCoalesced.length > 0 ? rawCoalesced : [e];
+          const now = performance.now();
+          for (const ev of events) {
+            const pt = this.getLocalPoint(ev);
+            const lx = pt.nx * w;
+            const ly = pt.y;
+            if (this.laserDot) {
+              this.laserDot.x = lx;
+              this.laserDot.y = ly;
+            }
+            if (this.laserActiveTrail) {
+              const pts = this.laserActiveTrail.pts;
+              const prev = pts[pts.length - 1];
+              if (!prev || (lx - prev.x) * (lx - prev.x) + (ly - prev.y) * (ly - prev.y) >= 3) {
+                pts.push({ x: lx, y: ly, t: now });
+              }
+            }
+          }
+          this.redrawAll();
+          this.ensureLaserLoop();
+          return;
+        }
+
         // Lasso dragging selected strokes
         if (this.lassoDrag) {
           const pt = this.getLocalPoint(e);
@@ -578,7 +690,8 @@
         }
 
         if (!this.currentStroke) return;
-        const events = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [e];
+        const rawCoalesced = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : null;
+        const events = rawCoalesced && rawCoalesced.length > 0 ? rawCoalesced : [e];
         if (this.currentStroke.mode === "eraser_stroke" || this.currentStroke.mode === "eraser_partial") {
           for (const ev of events) {
             const pt = this.getLocalPoint(ev);
@@ -614,6 +727,15 @@
 
         if (e.pointerType !== "mouse") {
           this.hideEraserCursor();
+        }
+
+        // End Laser Pointer cleanly (dot disappears immediately; trail keeps fading smoothly via rAF)
+        if (this.laserDot || this.laserActiveTrail) {
+          this.laserDot = null;
+          this.laserActiveTrail = null;
+          this.redrawAll();
+          if (this.laserTrails.length > 0) this.ensureLaserLoop();
+          return;
         }
 
         // Finish Lasso Drag-Move
@@ -674,10 +796,11 @@
       }, true);
 
       this.stageEl.addEventListener("touchstart", (e) => {
-        if (this.previewMode || this.isReadOnly()) return;
+        const tool = this.getToolState();
+        const isLaser = tool.mode === "laser";
+        if (!isLaser && (this.previewMode || this.isReadOnly())) return;
         const t = e.touches && e.touches[0];
         if (t && t.touchType === "stylus") {
-          const tool = this.getToolState();
           const eraseOverButton = tool.mode === "eraser" && this.strokes.length > 0;
           if (!eraseOverButton && this.ignoreButtonsForPen && this.isInteractiveTarget(e.target)) return;
           e.preventDefault();
@@ -1005,19 +1128,11 @@
       return true;
     }
 
-    redrawAll() {
-      const ctx = this.ctx;
-      const dpr = this.dpr || 1;
-      const w = this.logicalWidth || 1;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, this.logicalHeight || 1);
-
-      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-      const selectedSet = new Set(this.selectedIndices);
-
-      for (let idx = 0; idx < this.strokes.length; idx++) {
-        const s = this.strokes[idx];
-        if (!s.pts || s.pts.length === 0) continue;
+    drawStrokeList(ctx, list, w, isDark, selectedSet) {
+      if (!Array.isArray(list) || list.length === 0) return;
+      for (let idx = 0; idx < list.length; idx++) {
+        const s = list[idx];
+        if (!s || !s.pts || s.pts.length === 0) continue;
         ctx.save();
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
@@ -1033,7 +1148,7 @@
         } else {
           ctx.globalAlpha = this.previewMode ? 0.88 : 1;
         }
-        if (selectedSet.has(idx)) {
+        if (selectedSet && selectedSet.has(idx)) {
           ctx.shadowColor = "rgba(37, 99, 235, 0.35)";
           ctx.shadowBlur = 4;
         }
@@ -1057,6 +1172,105 @@
           ctx.stroke();
         }
         ctx.restore();
+      }
+    }
+
+    drawLaserLayer(ctx) {
+      if (!this.laserDot && this.laserTrails.length === 0) return;
+      const now = performance.now();
+      const LIFETIME = 950;
+
+      // 1. Fading glowing comet trails (trail mode)
+      for (const tr of this.laserTrails) {
+        const pts = tr.pts;
+        if (!pts || pts.length < 2) continue;
+        for (let i = 1; i < pts.length; i++) {
+          const p0 = pts[i - 1];
+          const p1 = pts[i];
+          const age = now - p1.t;
+          if (age >= LIFETIME) continue;
+          const life = Math.max(0, 1 - age / LIFETIME);
+          const alpha = life * life;
+          // Outer colored neon glow
+          ctx.save();
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.strokeStyle = tr.color || "#ef4444";
+          ctx.shadowColor = tr.color || "#ef4444";
+          ctx.shadowBlur = 12 * life;
+          ctx.globalAlpha = 0.85 * alpha;
+          ctx.lineWidth = 2.5 + 5.5 * life;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+          // Crisp white-hot core beam
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = "#ffffff";
+          ctx.globalAlpha = 0.92 * alpha;
+          ctx.lineWidth = Math.max(1, 2.6 * life);
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 2. Focused glowing laser dot at tip (dot mode & leading tip of trail mode)
+      if (this.laserDot) {
+        const { x, y, color } = this.laserDot;
+        const c = color || "#ef4444";
+        ctx.save();
+        // Soft radial halo
+        const grad = ctx.createRadialGradient(x, y, 2, x, y, 16);
+        grad.addColorStop(0, c);
+        grad.addColorStop(0.45, c);
+        grad.addColorStop(1, "rgba(239, 68, 68, 0)");
+        ctx.globalAlpha = 0.38;
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, 16, 0, Math.PI * 2);
+        ctx.fill();
+        // Vivid outer dot
+        ctx.globalAlpha = 0.95;
+        ctx.fillStyle = c;
+        ctx.shadowColor = c;
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(x, y, 6.2, 0, Math.PI * 2);
+        ctx.fill();
+        // White-hot center core
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(x, y, 2.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    redrawAll() {
+      const ctx = this.ctx;
+      const dpr = this.dpr || 1;
+      const w = this.logicalWidth || 1;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, this.logicalHeight || 1);
+
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      const selectedSet = new Set(this.selectedIndices);
+
+      // Layer 1: Read-only background strokes (e.g., student ink while teacher annotates on top)
+      if (this.bgVisible && this.bgStrokes.length > 0) {
+        this.drawStrokeList(ctx, this.bgStrokes, w, isDark, null);
+      }
+
+      // Layer 2: Active user's editable strokes
+      this.drawStrokeList(ctx, this.strokes, w, isDark, selectedSet);
+
+      // Layer 3: Read-only top overlay strokes (e.g., teacher red-pen ink viewed by student)
+      if (this.overlayVisible && this.overlayStrokes.length > 0) {
+        this.drawStrokeList(ctx, this.overlayStrokes, w, isDark, null);
       }
 
       // Draw active freehand Lasso loop
@@ -1089,9 +1303,16 @@
         ctx.strokeRect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY);
         ctx.restore();
       }
+
+      // Layer 4: Ephemeral Laser Pointer overlay (always on top)
+      this.drawLaserLayer(ctx);
     }
 
     destroy() {
+      if (this.laserRaf) {
+        cancelAnimationFrame(this.laserRaf);
+        this.laserRaf = 0;
+      }
       this.flushPendingUndoCommit();
       if (this.resizeObserver) this.resizeObserver.disconnect();
       if (this.eraserCursorEl?.parentNode) this.eraserCursorEl.parentNode.removeChild(this.eraserCursorEl);

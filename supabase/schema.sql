@@ -617,3 +617,72 @@ create policy "mock_exam_sessions_update_own"
 --    where email = 'your-admin-email@example.com';
 -- ============================================================================
 
+
+-- ============================================================================
+-- 6c. 老師紅筆手寫批改獨立圖層 (Teacher Ink Overlay)
+-- ============================================================================
+alter table public.question_attempts
+  add column if not exists teacher_strokes jsonb not null default '[]'::jsonb;
+
+alter table public.mock_exam_sessions
+  add column if not exists teacher_strokes_by_question jsonb not null default '{}'::jsonb;
+
+create or replace function public.save_teacher_strokes(
+  p_user_id uuid,
+  p_question_id text,
+  p_strokes jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_subject_id text;
+  v_chapter_id text;
+begin
+  if not public.is_teacher() then
+    raise exception '僅管理員帳號可進行紅筆批改';
+  end if;
+
+  select subject_id, chapter_id into v_subject_id, v_chapter_id
+  from public.questions
+  where id = p_question_id;
+
+  if v_subject_id is null then
+    raise exception '找不到指定題目';
+  end if;
+
+  insert into public.question_attempts (user_id, subject_id, chapter_id, question_id, teacher_strokes)
+  values (p_user_id, v_subject_id, v_chapter_id, p_question_id, coalesce(p_strokes, '[]'::jsonb))
+  on conflict (user_id, question_id)
+  do update set
+    teacher_strokes = excluded.teacher_strokes,
+    updated_at = now();
+end;
+$$;
+
+create or replace function public.save_exam_teacher_strokes(
+  p_session_id uuid,
+  p_teacher_strokes jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_teacher() then
+    raise exception '僅管理員帳號可批改模擬考卷';
+  end if;
+
+  update public.mock_exam_sessions
+  set
+    teacher_strokes_by_question = coalesce(p_teacher_strokes, '{}'::jsonb),
+    updated_at = now()
+  where id = p_session_id;
+end;
+$$;
+
+grant execute on function public.save_teacher_strokes(uuid, text, jsonb) to authenticated;
+grant execute on function public.save_exam_teacher_strokes(uuid, jsonb) to authenticated;

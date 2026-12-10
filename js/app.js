@@ -42,7 +42,7 @@
     activeRevisionByQid: new Map(), // qid -> revision index | null (null = live attempt)
 
     zoom: 1,
-    tool: { mode: "pen", eraserMode: "stroke", color: "#18181b", width: 2.4, fingerDraw: false },
+    tool: { mode: "pen", eraserMode: "stroke", laserMode: "trail", color: "#18181b", width: 2.4, fingerDraw: false },
     inkControllers: new Map(),
     solInkControllers: new Map(),
     assistInkControllers: new Map(), // qid -> { bar, concept, hint }
@@ -510,6 +510,7 @@
     }
   }
 
+  let _wasInspectingStudent = false;
   function updateTeacherBanners() {
     const isTeacher = sync.isTeacher();
     document.querySelectorAll(".admin-entry-btn").forEach((btn) => {
@@ -517,9 +518,18 @@
     });
 
     const inspecting = sync.isViewingStudent();
+    if (inspecting !== _wasInspectingStudent) {
+      _wasInspectingStudent = inspecting;
+      const defaultColor = inspecting ? "#dc2626" : "#18181b";
+      state.tool.color = defaultColor;
+      document.querySelectorAll("#pencilDock [data-color]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.color === defaultColor);
+      });
+    }
+
     const stu = inspecting ? sync.students.find((s) => s.id === sync.viewingStudentId) : null;
     const label = inspecting
-      ? `正在檢視學員：${stu?.display_name || stu?.email || "學員"}（唯讀檢視筆跡，可於題目下方撰寫批註）`
+      ? `正在批改學員：${stu?.display_name || stu?.email || "學員"}（紅筆畫記獨立儲存於批改圖層，絕不覆蓋學員筆跡）`
       : "";
 
     ["subTeacherBanner", "chTeacherBanner", "wsTeacherBanner", "examsTeacherBanner", "examTeacherBanner"].forEach((id) => {
@@ -1496,10 +1506,14 @@
           </div>
           <div class="q-meta-right">
             ${!sync.isViewingStudent() ? `
+              <button type="button" class="teacher-ink-toggle-btn hidden" data-action="toggle-teacher-ink" aria-pressed="true" title="顯示或隱藏老師的紅筆手寫批改">
+                <span class="teacher-ink-dot"></span>
+                <span data-teacher-ink-label>老師批改：顯示</span>
+              </button>
               <button type="button" class="star-btn ${starred ? "active" : ""}" data-action="star">
                 ${starred ? STAR_FILLED : STAR_OUTLINE}
                 <span>${starred ? "已在錯題本" : "加入錯題本"}</span>
-              </button>` : ""}
+              </button>` : `<span class="badge err" style="font-size:11.5px;">紅筆批改圖層啟用中</span>`}
           </div>
         </div>
 
@@ -1741,7 +1755,6 @@
     let hintInk = null;
 
     const commitCombinedStrokes = () => {
-      timeTracker.markInteraction();
       const qExp = ink.exportState();
       const sExp = solInk ? solInk.exportState() : { strokes: [] };
       const barExp = assistBarInk ? assistBarInk.exportState() : { strokes: [] };
@@ -1752,11 +1765,26 @@
         concept: cExp.strokes,
         hint: hExp.strokes
       });
+
+      // Teacher Inspection Mode: save strictly to independent teacher_strokes overlay — NEVER touch student strokes!
+      if (sync.isViewingStudent()) {
+        att.teacher_strokes = merged;
+        const cTotal = (conceptInk?.bgStrokes?.length || 0) + cExp.strokes.length;
+        const hTotal = (hintInk?.bgStrokes?.length || 0) + hExp.strokes.length;
+        updateAssistNoteDots(slideEl, { concept: cTotal, hint: hTotal });
+        sync.scheduleSaveTeacherStrokes(sync.viewingStudentId, q.id, merged);
+        return;
+      }
+
+      timeTracker.markInteraction();
       att.strokes = merged;
       att.has_strokes = merged.length > 0;
       att.stroke_count = merged.length;
       att.pad_height = qExp.pad_height;
-      updateAssistNoteDots(slideEl, { concept: cExp.strokes.length, hint: hExp.strokes.length });
+      updateAssistNoteDots(slideEl, {
+        concept: cExp.strokes.length + (conceptInk?.overlayStrokes?.length || 0),
+        hint: hExp.strokes.length + (hintInk?.overlayStrokes?.length || 0)
+      });
       updateCardStatusUI(slideEl, att);
       sync.scheduleSaveAttempt(q, att);
     };
@@ -1764,12 +1792,12 @@
     const sharedInkHooks = {
       getToolState: () => state.tool,
       getScale: () => (cardZoomPan ? cardZoomPan.getScale() : 1),
-      isReadOnly: () => sync.isViewingStudent() || isQuestionRevisionPreview(q.id),
+      isReadOnly: () => isQuestionRevisionPreview(q.id),
       onActivate: (ctrl) => {
         state.activeInk = ctrl;
         const idx = Number(slideEl.dataset.qidx);
         if (!Number.isNaN(idx)) focusActiveQuestion(idx, { syncInk: false });
-        timeTracker.markInteraction();
+        if (!sync.isViewingStudent()) timeTracker.markInteraction();
       },
       onClipboardChange: (hasClip) => {
         document.getElementById("dockPaste")?.classList.toggle("hidden", !hasClip);
@@ -1830,6 +1858,19 @@
       });
       solInk.setFingerDrawMode(state.tool.fingerDraw);
       state.solInkControllers.set(q.id, solInk);
+    }
+
+    // Student toggle for showing/hiding Teacher Red-Pen Ink overlay
+    const teacherToggleBtn = slideEl.querySelector('[data-action="toggle-teacher-ink"]');
+    if (teacherToggleBtn) {
+      teacherToggleBtn.addEventListener("click", () => {
+        const nextVis = teacherToggleBtn.getAttribute("aria-pressed") !== "true";
+        teacherToggleBtn.setAttribute("aria-pressed", String(nextVis));
+        teacherToggleBtn.classList.toggle("off", !nextVis);
+        const lbl = teacherToggleBtn.querySelector("[data-teacher-ink-label]");
+        if (lbl) lbl.textContent = nextVis ? "老師批改：顯示" : "老師批改：已隱藏";
+        [ink, solInk, assistBarInk, conceptInk, hintInk].forEach((c) => c?.setOverlayVisible?.(nextVis));
+      });
     }
 
     // Apply current zoom to this stage
@@ -2081,15 +2122,55 @@
       return;
     }
 
-    const loadAllLayers = (allStrokes, padH, previewMode) => {
-      const { qStrokes, solStrokes, assistBarStrokes, conceptStrokes, hintStrokes } =
-        window.QuestionInkController.splitLayers(allStrokes);
-      ink?.loadState({ strokes: qStrokes, pad_height: padH }, { previewMode });
-      solInk?.loadState({ strokes: solStrokes, pad_height: 88 }, { previewMode });
-      assistGroup.bar?.loadState({ strokes: assistBarStrokes }, { previewMode });
-      assistGroup.concept?.loadState({ strokes: conceptStrokes }, { previewMode });
-      assistGroup.hint?.loadState({ strokes: hintStrokes }, { previewMode });
-      updateAssistNoteDots(itemEl, { concept: conceptStrokes.length, hint: hintStrokes.length });
+    const loadAllLayers = (studentStrokes, padH, previewMode, teacherStrokes = []) => {
+      const stu = window.QuestionInkController.splitLayers(studentStrokes);
+      const tea = window.QuestionInkController.splitLayers(teacherStrokes);
+      const inspecting = sync.isViewingStudent();
+
+      if (inspecting && !previewMode) {
+        // Teacher Mode: student ink goes to read-only bgStrokes; teacher ink goes to editable strokes
+        ink?.loadState({ strokes: tea.qStrokes, pad_height: padH }, { previewMode: false });
+        ink?.setBackgroundStrokes(stu.qStrokes);
+        solInk?.loadState({ strokes: tea.solStrokes, pad_height: 88 }, { previewMode: false });
+        solInk?.setBackgroundStrokes(stu.solStrokes);
+        assistGroup.bar?.loadState({ strokes: tea.assistBarStrokes }, { previewMode: false });
+        assistGroup.bar?.setBackgroundStrokes(stu.assistBarStrokes);
+        assistGroup.concept?.loadState({ strokes: tea.conceptStrokes }, { previewMode: false });
+        assistGroup.concept?.setBackgroundStrokes(stu.conceptStrokes);
+        assistGroup.hint?.loadState({ strokes: tea.hintStrokes }, { previewMode: false });
+        assistGroup.hint?.setBackgroundStrokes(stu.hintStrokes);
+      } else {
+        // Student Mode (or Archived Revision Preview): student ink is primary; teacher ink sits safely on top overlay
+        ink?.setBackgroundStrokes([]);
+        solInk?.setBackgroundStrokes([]);
+        assistGroup.bar?.setBackgroundStrokes([]);
+        assistGroup.concept?.setBackgroundStrokes([]);
+        assistGroup.hint?.setBackgroundStrokes([]);
+
+        ink?.loadState({ strokes: stu.qStrokes, pad_height: padH }, { previewMode });
+        solInk?.loadState({ strokes: stu.solStrokes, pad_height: 88 }, { previewMode });
+        assistGroup.bar?.loadState({ strokes: stu.assistBarStrokes }, { previewMode });
+        assistGroup.concept?.loadState({ strokes: stu.conceptStrokes }, { previewMode });
+        assistGroup.hint?.loadState({ strokes: stu.hintStrokes }, { previewMode });
+
+        const ov = previewMode ? window.QuestionInkController.splitLayers([]) : tea;
+        ink?.setOverlayStrokes(ov.qStrokes);
+        solInk?.setOverlayStrokes(ov.solStrokes);
+        assistGroup.bar?.setOverlayStrokes(ov.assistBarStrokes);
+        assistGroup.concept?.setOverlayStrokes(ov.conceptStrokes);
+        assistGroup.hint?.setOverlayStrokes(ov.hintStrokes);
+      }
+
+      updateAssistNoteDots(itemEl, {
+        concept: stu.conceptStrokes.length + (previewMode ? 0 : tea.conceptStrokes.length),
+        hint: stu.hintStrokes.length + (previewMode ? 0 : tea.hintStrokes.length)
+      });
+
+      const toggleBtn = itemEl.querySelector('[data-action="toggle-teacher-ink"]');
+      if (toggleBtn) {
+        const hasTeacherInk = !previewMode && Array.isArray(teacherStrokes) && teacherStrokes.length > 0;
+        toggleBtn.classList.toggle("hidden", !hasTeacherInk);
+      }
     };
 
     // Never clobber strokes that the user ALREADY drew on this card while async hydration was in flight!
@@ -2100,10 +2181,22 @@
       + (assistGroup.concept?.strokes?.length || 0)
       + (assistGroup.hint?.strokes?.length || 0);
 
+    const fetchedTeacherStrokes = Array.isArray(detail.teacher_strokes) ? detail.teacher_strokes : [];
+    att.teacher_strokes = fetchedTeacherStrokes;
+
     if (liveStrokeCount === 0) {
       att.strokes = detail.strokes;
       att.pad_height = detail.pad_height || att.pad_height || 260;
-      loadAllLayers(detail.strokes, att.pad_height, false);
+      loadAllLayers(detail.strokes, att.pad_height, false, fetchedTeacherStrokes);
+    } else if (!sync.isViewingStudent() && fetchedTeacherStrokes.length > 0) {
+      // Even if student already started drawing while hydrating, still mount teacher's red-pen overlay on top!
+      const tea = window.QuestionInkController.splitLayers(fetchedTeacherStrokes);
+      ink?.setOverlayStrokes(tea.qStrokes);
+      solInk?.setOverlayStrokes(tea.solStrokes);
+      assistGroup.bar?.setOverlayStrokes(tea.assistBarStrokes);
+      assistGroup.concept?.setOverlayStrokes(tea.conceptStrokes);
+      assistGroup.hint?.setOverlayStrokes(tea.hintStrokes);
+      itemEl.querySelector('[data-action="toggle-teacher-ink"]')?.classList.remove("hidden");
     }
 
     // Populate revision history timeline pills ONLY when archived history exists (avoid misleading "第 1 次" on fresh cards)
@@ -2130,14 +2223,14 @@
             btn.classList.add("active");
             if (btn.dataset.rev === "current") {
               state.activeRevisionByQid.delete(q.id);
-              loadAllLayers(att.strokes, att.pad_height, false);
+              loadAllLayers(att.strokes, att.pad_height, false, att.teacher_strokes || []);
               applyOptionVisuals(itemEl, q, att.selected_options || []);
             } else {
               const rIdx = Number(btn.dataset.rev);
               const rev = revs[rIdx];
               if (!rev) return;
               state.activeRevisionByQid.set(q.id, rIdx);
-              loadAllLayers(rev.strokes || [], rev.pad_height || 260, true);
+              loadAllLayers(rev.strokes || [], rev.pad_height || 260, true, []);
               applyOptionVisuals(itemEl, q, rev.selected_options || []);
             }
           });
@@ -2488,20 +2581,32 @@
     // Practice clock pill pause/resume
     document.getElementById("wsClockPill").addEventListener("click", () => practiceClock.togglePause());
 
-    // Top Sticky Pencil Dock (Pen / Highlighter / Dual Eraser / GoodNotes Lasso)
+    // Top Sticky Pencil Dock (Pen / Highlighter / Dual Eraser / GoodNotes Lasso / Dual Laser Pointer)
     const eraserPopover = document.getElementById("eraserModePopover");
+    const laserPopover = document.getElementById("laserModePopover");
     const closeEraserPopover = () => {
       eraserPopover?.classList.add("hidden");
     };
-    const openEraserPopover = (anchorBtn) => {
-      if (!eraserPopover || !anchorBtn) return;
-      eraserPopover.classList.remove("hidden");
+    const closeLaserPopover = () => {
+      laserPopover?.classList.add("hidden");
+    };
+    const positionToolPopover = (pop, anchorBtn) => {
+      if (!pop || !anchorBtn) return;
+      pop.classList.remove("hidden");
       const rect = anchorBtn.getBoundingClientRect();
-      const popW = eraserPopover.offsetWidth || 210;
+      const popW = pop.offsetWidth || 210;
       const left = Math.max(10, Math.min(window.innerWidth - popW - 10, rect.left + rect.width / 2 - popW / 2));
       const top = Math.min(window.innerHeight - 130, rect.bottom + 8);
-      eraserPopover.style.left = `${Math.round(left)}px`;
-      eraserPopover.style.top = `${Math.round(top)}px`;
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${Math.round(top)}px`;
+    };
+    const openEraserPopover = (anchorBtn) => {
+      closeLaserPopover();
+      positionToolPopover(eraserPopover, anchorBtn);
+    };
+    const openLaserPopover = (anchorBtn) => {
+      closeEraserPopover();
+      positionToolPopover(laserPopover, anchorBtn);
     };
 
     const setActiveToolMode = (mode) => {
@@ -2510,11 +2615,15 @@
         b.classList.toggle("active", b.dataset.tool === mode);
       });
       closeEraserPopover();
+      closeLaserPopover();
       if (mode !== "lasso") {
         forEachInkController((c) => c.clearSelection?.(true));
       }
       if (mode !== "eraser") {
         forEachInkController((c) => c.hideEraserCursor?.());
+      }
+      if (mode !== "laser") {
+        forEachInkController((c) => c.clearLaser?.());
       }
     };
 
@@ -2560,6 +2669,7 @@
 
     suppressStylusGesturesOnDock(document.getElementById("pencilDock"));
     suppressStylusGesturesOnDock(eraserPopover);
+    suppressStylusGesturesOnDock(laserPopover);
 
     document.querySelectorAll("#pencilDock [data-tool]").forEach((btn) => {
       bindInstantDockAction(btn, (e) => {
@@ -2570,6 +2680,15 @@
             closeEraserPopover();
           } else {
             openEraserPopover(btn);
+          }
+          return;
+        }
+        if (nextMode === "laser" && state.tool.mode === "laser") {
+          e.stopPropagation();
+          if (laserPopover && !laserPopover.classList.contains("hidden")) {
+            closeLaserPopover();
+          } else {
+            openLaserPopover(btn);
           }
           return;
         }
@@ -2589,15 +2708,40 @@
       });
     });
 
+    document.querySelectorAll("#laserModePopover [data-laser-mode]").forEach((btn) => {
+      bindInstantDockAction(btn, () => {
+        state.tool.laserMode = btn.dataset.laserMode;
+        document.querySelectorAll("#laserModePopover [data-laser-mode]").forEach((b) => {
+          const isAct = b === btn;
+          b.classList.toggle("active", isAct);
+          b.setAttribute("aria-checked", String(isAct));
+        });
+        closeLaserPopover();
+      });
+    });
+
     document.addEventListener("pointerdown", (e) => {
-      if (!eraserPopover || eraserPopover.classList.contains("hidden")) return;
-      if (e.target.closest("#eraserModePopover") || e.target.closest('#pencilDock [data-tool="eraser"]')) return;
-      closeEraserPopover();
+      if (eraserPopover && !eraserPopover.classList.contains("hidden")) {
+        if (!e.target.closest("#eraserModePopover") && !e.target.closest('#pencilDock [data-tool="eraser"]')) {
+          closeEraserPopover();
+        }
+      }
+      if (laserPopover && !laserPopover.classList.contains("hidden")) {
+        if (!e.target.closest("#laserModePopover") && !e.target.closest('#pencilDock [data-tool="laser"]')) {
+          closeLaserPopover();
+        }
+      }
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeEraserPopover();
+      if (e.key === "Escape") {
+        closeEraserPopover();
+        closeLaserPopover();
+      }
     });
-    window.addEventListener("resize", closeEraserPopover);
+    window.addEventListener("resize", () => {
+      closeEraserPopover();
+      closeLaserPopover();
+    });
 
     document.querySelectorAll("#pencilDock [data-color]").forEach((btn) => {
       bindInstantDockAction(btn, () => {
