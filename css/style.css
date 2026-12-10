@@ -270,18 +270,93 @@ html, body {
 .status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  padding: 0;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
-  background: var(--surface-muted);
-  font-size: 12px;
+  background: var(--surface);
   color: var(--fg-muted);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
 }
-.status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--fg-subtle); }
-.status-pill.synced .status-dot { background: #22c55e; }
-.status-pill.saving .status-dot { background: #f59e0b; }
-.status-pill.error .status-dot { background: #ef4444; }
+.status-pill:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-muted);
+}
+.status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--fg-subtle);
+  flex: 0 0 auto;
+  transition: background 0.2s, box-shadow 0.2s;
+}
+.status-pill.synced .status-dot,
+.status-dot.synced {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18);
+}
+.status-pill.saving .status-dot,
+.status-dot.saving {
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
+  animation: syncDotPulse 1.1s ease-in-out infinite;
+}
+.status-pill.offline .status-dot,
+.status-dot.offline {
+  background: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.22);
+}
+.status-pill.error .status-dot,
+.status-dot.error {
+  background: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22);
+}
+@keyframes syncDotPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.84); }
+}
+
+.sync-popover {
+  position: fixed;
+  z-index: 98;
+  width: 268px;
+  max-width: calc(100vw - 24px);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  padding: 12px 14px;
+  color: var(--fg);
+}
+.sync-popover-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13.5px;
+  margin-bottom: 6px;
+}
+.sync-popover-msg {
+  font-size: 13px;
+  color: var(--fg);
+  line-height: 1.5;
+  word-break: break-word;
+}
+.sync-popover-meta {
+  font-size: 11.5px;
+  color: var(--fg-muted);
+  margin-top: 6px;
+}
+.sync-popover-actions {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  gap: 8px;
+}
 
 .teacher-banner {
   background: var(--surface-muted);
