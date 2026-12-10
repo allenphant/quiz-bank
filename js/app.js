@@ -385,7 +385,9 @@
     status: "synced",
     text: "就緒",
     updatedAt: null,
-    anchorBtn: null
+    anchorBtn: null,
+    remoteVersion: null,
+    verChecking: false
   };
 
   function getSyncStatusHeading(status) {
@@ -403,7 +405,11 @@
     const title = document.getElementById("syncPopTitle");
     const msg = document.getElementById("syncPopMsg");
     const meta = document.getElementById("syncPopMeta");
+    const localVerEl = document.getElementById("syncPopLocalVer");
+    const verBadge = document.getElementById("syncPopVerBadge");
     const actions = document.getElementById("syncPopActions");
+    const retryBtn = document.getElementById("syncPopRetryBtn");
+    const updateBtn = document.getElementById("syncPopUpdateBtn");
 
     if (dot) {
       dot.className = "status-dot";
@@ -424,9 +430,61 @@
     if (timeStr) parts.push(`更新 ${timeStr}`);
     if (meta) meta.textContent = parts.join("・");
 
-    if (actions) {
-      actions.classList.toggle("hidden", !(online && pend > 0));
+    const localVer = window.CHEM_CONFIG?.APP_VERSION || "-";
+    const remoteVer = syncStatusState.remoteVersion;
+    const hasUpdate = Boolean(online && remoteVer && localVer && remoteVer !== localVer);
+    if (localVerEl) localVerEl.textContent = `v${localVer}`;
+    if (verBadge) {
+      verBadge.classList.remove("latest", "outdated");
+      if (!online) {
+        verBadge.textContent = "離線";
+      } else if (syncStatusState.verChecking && !remoteVer) {
+        verBadge.textContent = "檢查中";
+      } else if (hasUpdate) {
+        verBadge.textContent = `新版 v${remoteVer}`;
+        verBadge.classList.add("outdated");
+      } else if (remoteVer) {
+        verBadge.textContent = "已是最新";
+        verBadge.classList.add("latest");
+      } else {
+        verBadge.textContent = "本機版";
+      }
     }
+
+    const showRetry = online && pend > 0;
+    if (retryBtn) retryBtn.classList.toggle("hidden", !showRetry);
+    if (updateBtn) {
+      updateBtn.classList.toggle("hidden", !hasUpdate);
+      if (hasUpdate) updateBtn.textContent = `更新至 v${remoteVer}`;
+    }
+    if (actions) {
+      actions.classList.toggle("hidden", !(showRetry || hasUpdate));
+    }
+  }
+
+  async function probeSyncPopoverVersion() {
+    if (sync && !sync.checkOnline()) {
+      syncStatusState.verChecking = false;
+      renderSyncPopoverContent();
+      return;
+    }
+    syncStatusState.verChecking = true;
+    renderSyncPopoverContent();
+    try {
+      let rv = null;
+      if (window.__QUIZ_MOCK__) {
+        rv = window.__QUIZ_MOCK__.remoteVersion || window.CHEM_CONFIG?.APP_VERSION || null;
+      } else {
+        const res = await fetch(`./version.json?_=${Date.now()}`, { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          rv = data?.version || null;
+        }
+      }
+      if (rv) syncStatusState.remoteVersion = rv;
+    } catch (_) {}
+    syncStatusState.verChecking = false;
+    renderSyncPopoverContent();
   }
 
   function closeSyncPopover() {
@@ -451,9 +509,10 @@
     btn.setAttribute("aria-expanded", "true");
     pop.classList.remove("hidden");
     renderSyncPopoverContent();
+    probeSyncPopoverVersion();
 
     const rect = btn.getBoundingClientRect();
-    const top = Math.min(window.innerHeight - 160, rect.bottom + 8);
+    const top = Math.min(window.innerHeight - 190, rect.bottom + 8);
     const right = Math.max(12, window.innerWidth - rect.right);
     pop.style.top = `${Math.max(12, top)}px`;
     pop.style.right = `${right}px`;
@@ -2856,10 +2915,28 @@
         timeTracker?.flush();
         await sync?.flushAllPending();
       } catch (_) {}
+      try {
+        if ("caches" in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.filter((k) => k.startsWith("quiz-bank-shell-")).map((k) => caches.delete(k)));
+        }
+        if ("serviceWorker" in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg) {
+            await reg.update().catch(() => {});
+            reg.waiting?.postMessage({ type: "SKIP_WAITING" });
+          }
+        }
+      } catch (_) {}
       const url = new URL(window.location.href);
       url.searchParams.set("r", String(Date.now()));
       window.location.replace(url.toString());
     };
+
+    const syncPopUpdateBtn = document.getElementById("syncPopUpdateBtn");
+    syncPopUpdateBtn?.addEventListener("click", () => {
+      window.withButtonLoading(syncPopUpdateBtn, () => performHardReload());
+    });
 
     const fetchRemoteVersion = async () => {
       if (window.__QUIZ_MOCK__) {

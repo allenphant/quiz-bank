@@ -5,7 +5,7 @@
  * - Cache-First (with network fill) for immutable CDN assets (KaTeX, Supabase SDK, Google Fonts)
  * - NEVER caches version.json or Supabase API requests (handled by IndexedDB OfflineStore)
  */
-const SW_VERSION = "2026.12.08.28";
+const SW_VERSION = "2026.12.08.29";
 const SHELL_CACHE = `quiz-bank-shell-${SW_VERSION}`;
 const CDN_CACHE = "quiz-bank-cdn-v1";
 
@@ -125,7 +125,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Same-origin App Shell: Network-First with 4s lie-fi timeout & Cache Fallback
+  // Same-origin App Shell: Network-First (with HTTP ETag revalidation) + 4s lie-fi timeout & Cache Fallback
   if (url.origin === self.location.origin) {
     event.respondWith((async () => {
       const shell = await caches.open(SHELL_CACHE);
@@ -137,7 +137,7 @@ self.addEventListener("fetch", (event) => {
       );
 
       const cached = await lookupCached();
-      const netPromise = fetch(req).then((res) => {
+      const netPromise = fetch(req, { cache: "no-cache" }).then((res) => {
         if (res && res.ok) {
           shell.put(cleanUrl, res.clone());
           if (req.mode === "navigate") {
