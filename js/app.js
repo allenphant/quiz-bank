@@ -1467,7 +1467,7 @@
       : `<div style="color:var(--fg-muted);">先整理題幹已知條件與所求目標再列式。</div>`;
 
     const optsList = q.options || [];
-    const maxOptLen = optsList.reduce((m, o) => Math.max(m, F.stripHtml(o).length), 0);
+    const maxOptLen = optsList.reduce((m, o) => Math.max(m, F.visibleTextLength(o)), 0);
     const optLayoutCls = maxOptLen <= 16 ? "q-options compact" : "q-options stacked";
     const optionsHtml = optsList.length > 0
       ? `<div class="${optLayoutCls}">${optsList.map((opt, i) => {

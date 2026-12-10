@@ -119,9 +119,23 @@
 
   function sanitizeSvg(svg) {
     if (!svg) return "";
-    const s = String(svg).trim();
+    let s = sanitizeHtml(String(svg).trim());
     if (!s.startsWith("<svg")) return "";
-    return sanitizeHtml(s);
+    // Guarantee explicit width/height from viewBox so flex containers on Safari/WebKit never collapse SVG to 0px
+    s = s.replace(/<svg\b([^>]*)>/i, (full, attrs) => {
+      const hasW = /\bwidth\s*=/i.test(attrs);
+      const hasH = /\bheight\s*=/i.test(attrs);
+      if (hasW && hasH) return full;
+      const vb = attrs.match(/\bviewBox\s*=\s*["']\s*[\d.-]+\s+[\d.-]+\s+([\d.]+)\s+([\d.]+)\s*["']/i);
+      if (!vb) return full;
+      const vbW = Math.round(Number(vb[1]) || 340);
+      const vbH = Math.round(Number(vb[2]) || 210);
+      let extra = "";
+      if (!hasW) extra += ` width="${vbW}"`;
+      if (!hasH) extra += ` height="${vbH}"`;
+      return `<svg${extra}${attrs}>`;
+    });
+    return s;
   }
 
   function formatSeconds(sec) {
@@ -166,6 +180,16 @@
     return String(html || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   }
 
+  function visibleTextLength(raw) {
+    const plain = stripHtml(raw)
+      .replace(/\$\$?/g, "")
+      .replace(/\\(?:dfrac|frac|text|cdot|times|circ|Delta|approx|to|ge|le|propto|div)\b/g, " ")
+      .replace(/[{}_^\\]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    return plain.length;
+  }
+
   function getTypeLabel(type) {
     return TYPE_LABELS[type] || type || "單選題";
   }
@@ -185,6 +209,7 @@
     formatShortDate,
     formatMonthDay,
     stripHtml,
+    visibleTextLength,
     getTypeLabel,
     getReviewLabel
   };
