@@ -2713,10 +2713,14 @@
             if (q) {
               state.currentSubjectId = q.subject_id;
               const ch = sync.catalog.byChapterId.get(q.chapter_id);
-              const rIdx = ch ? ch.rows.findIndex((r) => r.id === q.row_id) : 0;
-              const row = ch?.rows?.[Math.max(0, rIdx)];
-              const vIdx = row ? row.questions.findIndex((x) => x.id === q.id) : 0;
-              await openChapterWorkspace(q.chapter_id, Math.max(0, rIdx), Math.max(0, vIdx), "admin");
+              const rIdx = ch ? ch.rows.findIndex((r) => r.id === q.row_id) : -1;
+              const row = rIdx >= 0 ? ch.rows[rIdx] : null;
+              const vIdx = row ? row.questions.findIndex((x) => x.id === q.id) : -1;
+              if (rIdx >= 0 && vIdx >= 0) {
+                await openChapterWorkspace(q.chapter_id, rIdx, vIdx, "admin");
+              } else {
+                await openPlaylistWorkspace([q], 0, "admin", false);
+              }
               return;
             }
           }
