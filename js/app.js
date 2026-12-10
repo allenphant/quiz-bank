@@ -71,6 +71,7 @@
   let feedbackTimer = null;
   let docLazyObserver = null;
   let hydratedQids = new Set();
+  let hydrateRenderSeq = 0;
   let loadingCount = 0;
 
   // --------------------------------------------------------------------------
@@ -1133,6 +1134,7 @@
   }
 
   function destroyInkControllers() {
+    hydrateRenderSeq += 1;
     if (docLazyObserver) {
       docLazyObserver.disconnect();
       docLazyObserver = null;
@@ -1275,8 +1277,15 @@
       if (itemEl) bindQuestionCard(itemEl, q);
     }
 
-    // Set up lazy ink hydration for long playlists beyond initial viewport
-    if (typeof IntersectionObserver !== "undefined" && slides.length > 6) {
+    const activeIdx = getActiveSlideIndex();
+    const initialBatch = slides.length <= 10
+      ? slides
+      : slides.slice(Math.max(0, activeIdx - 2), Math.min(slides.length, Math.max(8, activeIdx + 5)));
+
+    await hydrateQuestionsBatch(initialBatch);
+
+    // Set up lazy ink hydration for long playlists (> 10 items) AFTER initial batch so observer never races with batch seq
+    if (typeof IntersectionObserver !== "undefined" && slides.length > 10) {
       docLazyObserver = new IntersectionObserver((entries) => {
         entries.forEach((entry) => {
           if (!entry.isIntersecting) return;
@@ -1286,16 +1295,10 @@
             hydrateQuestionCard(q, entry.target);
           }
         });
-      }, { rootMargin: "900px 0px" });
+      }, { rootMargin: "1200px 0px" });
       docStack.querySelectorAll(".q-doc-item").forEach((el) => docLazyObserver.observe(el));
     }
 
-    const activeIdx = getActiveSlideIndex();
-    const initialStart = Math.max(0, activeIdx - 1);
-    const initialEnd = Math.min(slides.length, Math.max(6, activeIdx + 5));
-    const initialBatch = slides.slice(initialStart, initialEnd);
-
-    await hydrateQuestionsBatch(initialBatch);
     focusActiveQuestion(activeIdx);
 
     if (activeIdx > 0 && slides.length > 1) {
@@ -1903,8 +1906,6 @@
     });
   }
 
-  let hydrateRenderSeq = 0;
-
   async function hydrateQuestionCard(q, itemEl) {
     if (!q || !itemEl || hydratedQids.has(q.id)) return;
     hydratedQids.add(q.id);
@@ -1913,21 +1914,26 @@
     const solInk = state.solInkControllers.get(q.id);
     const assistGroup = state.assistInkControllers.get(q.id) || {};
     const targetUserId = sync.getTargetUserId?.();
-    const isCached = Boolean(targetUserId && sync.detailCache?.has(`${targetUserId}::${q.id}`));
+    const att = getAttempt(q);
+    const expectStrokes = Boolean(att.has_strokes || (att.stroke_count || 0) > 0);
+    const cachedDetail = targetUserId ? sync.detailCache?.get(`${targetUserId}::${q.id}`) : null;
+    const isCached = Boolean(cachedDetail && !(expectStrokes && (!cachedDetail.strokes || cachedDetail.strokes.length === 0) && !cachedDetail._explicitEmpty));
     const padEl = itemEl.querySelector(".q-pad");
     if (!isCached && padEl) padEl.classList.add("loading-ink");
 
     let detail = { strokes: [], pad_height: 260, revisions: [] };
     try {
-      detail = await sync.loadQuestionDetail(q.id);
+      detail = await sync.loadQuestionDetail(q.id, { expectStrokes });
+    } catch (_) {
+      hydratedQids.delete(q.id);
+      return;
     } finally {
       if (padEl) padEl.classList.remove("loading-ink");
     }
-    if (seq !== hydrateRenderSeq) return;
-
-    const att = getAttempt(q);
-    att.strokes = detail.strokes;
-    att.pad_height = detail.pad_height || att.pad_height || 260;
+    if (seq !== hydrateRenderSeq) {
+      hydratedQids.delete(q.id);
+      return;
+    }
 
     const loadAllLayers = (allStrokes, padH, previewMode) => {
       const { qStrokes, solStrokes, assistBarStrokes, conceptStrokes, hintStrokes } =
@@ -1940,7 +1946,19 @@
       updateAssistNoteDots(itemEl, { concept: conceptStrokes.length, hint: hintStrokes.length });
     };
 
-    loadAllLayers(detail.strokes, att.pad_height, false);
+    // Never clobber strokes that the user ALREADY drew on this card while async hydration was in flight!
+    const liveStrokeCount =
+      (ink?.strokes?.length || 0)
+      + (solInk?.strokes?.length || 0)
+      + (assistGroup.bar?.strokes?.length || 0)
+      + (assistGroup.concept?.strokes?.length || 0)
+      + (assistGroup.hint?.strokes?.length || 0);
+
+    if (liveStrokeCount === 0) {
+      att.strokes = detail.strokes;
+      att.pad_height = detail.pad_height || att.pad_height || 260;
+      loadAllLayers(detail.strokes, att.pad_height, false);
+    }
 
     // Populate revision history timeline pills ONLY when archived history exists (avoid misleading "第 1 次" on fresh cards)
     const revBar = itemEl.querySelector("[data-rev-bar]");
@@ -1986,7 +2004,7 @@
   }
 
   async function hydrateQuestionsBatch(questions) {
-    const seq = ++hydrateRenderSeq;
+    const seq = hydrateRenderSeq;
     const docStack = document.getElementById("questionDocStack");
     if (!docStack || !questions.length) return;
     const uncached = questions.some((q) => {
@@ -2020,6 +2038,11 @@
     if (syncInk && q) {
       const ink = state.inkControllers.get(q.id);
       if (ink) state.activeInk = ink;
+    }
+    // Safety net: ensure focused question is always hydrated even after rapid scrolling
+    if (q && !hydratedQids.has(q.id)) {
+      const el = document.querySelector(`#questionDocStack .q-doc-item[data-qid="${CSS.escape(q.id)}"]`);
+      if (el) hydrateQuestionCard(q, el);
     }
     updatePageDotsSelection(clamped);
 
@@ -2551,8 +2574,20 @@
       document.getElementById("updateBanner")?.classList.remove("show");
     });
 
+    const repaintVisibleCanvases = () => {
+      requestAnimationFrame(() => {
+        forEachInkController((c) => c.syncCanvasSize());
+        mockExam?.forEachInkController?.((c) => c.syncCanvasSize?.());
+      });
+    };
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) checkForUpdatesAndSync();
+      if (!document.hidden) {
+        repaintVisibleCanvases();
+        checkForUpdatesAndSync();
+      }
+    });
+    window.addEventListener("pageshow", () => {
+      repaintVisibleCanvases();
     });
     window.addEventListener("focus", () => {
       if (!document.hidden) checkForUpdatesAndSync();

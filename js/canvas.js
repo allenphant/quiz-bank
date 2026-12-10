@@ -332,18 +332,32 @@
     syncCanvasSize() {
       const baseW = this.stageEl.offsetWidth;
       const baseH = this.stageEl.offsetHeight;
-      if (!baseW || !baseH) return;
+      if (!baseW || !baseH) {
+        // Release GPU backing store when collapsed/hidden (e.g., closed solution/assist panels)
+        // so iPadOS WebKit never hits its total canvas memory ceiling and blanks visible canvases.
+        if (this.canvas.width !== 0 || this.canvas.height !== 0) {
+          this.canvas.width = 0;
+          this.canvas.height = 0;
+        }
+        return;
+      }
       const cardScale = Math.max(1, this.getScale() || 1);
-      const renderDpr = Math.min((window.devicePixelRatio || 1) * cardScale, 3.5);
-      const w = Math.round(baseW * renderDpr);
-      const h = Math.round(baseH * renderDpr);
+      let renderDpr = Math.min((window.devicePixelRatio || 1) * cardScale, 2.5);
+      // Cap total backing-store pixels per canvas (~18 MB max) for rock-solid iPadOS Safari stability
+      const MAX_CANVAS_PIXELS = 4500000;
+      const rawPixels = baseW * baseH * renderDpr * renderDpr;
+      if (rawPixels > MAX_CANVAS_PIXELS) {
+        renderDpr = Math.max(1, Math.sqrt(MAX_CANVAS_PIXELS / (baseW * baseH)));
+      }
+      const w = Math.max(1, Math.round(baseW * renderDpr));
+      const h = Math.max(1, Math.round(baseH * renderDpr));
       if (this.canvas.width !== w || this.canvas.height !== h) {
         this.canvas.width = w;
         this.canvas.height = h;
       }
       this.logicalWidth = baseW;
       this.logicalHeight = baseH;
-      this.dpr = renderDpr;
+      this.dpr = w / baseW;
       this.recomputeSelectionBox();
       this.redrawAll();
     }

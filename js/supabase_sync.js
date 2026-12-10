@@ -800,7 +800,9 @@
     }
 
     // Load strokes + attempt_revisions (memory cache -> IndexedDB offline -> Supabase online)
-    async loadQuestionDetail(questionId, force = false) {
+    async loadQuestionDetail(questionId, opts = false) {
+      const force = typeof opts === "boolean" ? opts : Boolean(opts?.force);
+      const expectStrokes = typeof opts === "object" && Boolean(opts?.expectStrokes);
       const targetUserId = this.getTargetUserId();
       if (!targetUserId || !questionId) {
         return { strokes: [], pad_height: 260, revisions: [] };
@@ -808,7 +810,11 @@
 
       const cacheKey = `${targetUserId}::${questionId}`;
       if (!force && this.detailCache.has(cacheKey)) {
-        return this.detailCache.get(cacheKey);
+        const cached = this.detailCache.get(cacheKey);
+        const staleEmpty = expectStrokes && (!cached?.strokes || cached.strokes.length === 0) && !cached?._explicitEmpty && this.checkOnline();
+        if (!staleEmpty) {
+          return cached;
+        }
       }
 
       if (this.mockMode) {
@@ -819,32 +825,39 @@
         const revs = (window.__QUIZ_MOCK__.revisions || []).filter(
           (r) => r.user_id === targetUserId && r.question_id === questionId
         );
-        const detail = stored || {
-          strokes: att?.strokes || [],
-          pad_height: att?.pad_height || 260,
-          revisions: revs
-        };
+        const storedHasStrokes = Array.isArray(stored?.strokes) && stored.strokes.length > 0;
+        const detail = (stored && (storedHasStrokes || stored._explicitEmpty || !(att?.strokes?.length > 0)))
+          ? stored
+          : {
+              strokes: att?.strokes || [],
+              pad_height: att?.pad_height || 260,
+              revisions: revs
+            };
         this.detailCache.set(cacheKey, detail);
         return detail;
       }
 
-      // If offline, read directly from IndexedDB (zero failed network calls!)
+      // If offline, read directly from IndexedDB (never poison detailCache if missing offline!)
       if (!this.checkOnline()) {
         const stored = await this.store?.getDetail(targetUserId, questionId);
-        const detail = stored || { strokes: [], pad_height: 260, revisions: [] };
-        this.detailCache.set(cacheKey, detail);
-        return detail;
+        if (stored) {
+          this.detailCache.set(cacheKey, stored);
+          return stored;
+        }
+        return { strokes: [], pad_height: 260, revisions: [] };
       }
 
       // Check if we have unsynced local work for this question; if so, prefer IndexedDB local state!
       if (!this.isViewingStudent() && this.store) {
         const pendingAtt = await this.store.get("pending_attempts", `${targetUserId}::${questionId}`);
-        if (pendingAtt) {
+        if (pendingAtt && Array.isArray(pendingAtt.strokes)) {
           const stored = await this.store.getDetail(targetUserId, questionId);
-          const detail = stored || {
-            strokes: Array.isArray(pendingAtt.strokes) ? pendingAtt.strokes : [],
-            pad_height: pendingAtt.pad_height || 260,
-            revisions: []
+          const detail = {
+            attemptId: stored?.attemptId || null,
+            strokes: pendingAtt.strokes,
+            pad_height: pendingAtt.pad_height || stored?.pad_height || 260,
+            revisions: Array.isArray(stored?.revisions) ? stored.revisions : [],
+            _explicitEmpty: pendingAtt.strokes.length === 0
           };
           this.detailCache.set(cacheKey, detail);
           return detail;
@@ -871,11 +884,13 @@
           throw attRes.error || revRes.error;
         }
 
+        const fetchedStrokes = Array.isArray(attRes.data?.strokes) ? attRes.data.strokes : [];
         const detail = {
           attemptId: attRes.data?.id || null,
-          strokes: Array.isArray(attRes.data?.strokes) ? attRes.data.strokes : [],
+          strokes: fetchedStrokes,
           pad_height: attRes.data?.pad_height || 260,
-          revisions: Array.isArray(revRes.data) ? revRes.data : []
+          revisions: Array.isArray(revRes.data) ? revRes.data : [],
+          _explicitEmpty: fetchedStrokes.length === 0
         };
         this.detailCache.set(cacheKey, detail);
         if (!this.isViewingStudent()) {
@@ -887,10 +902,12 @@
           this.isOnline = false;
           this.emitConnectivity();
         }
+        // Fallback to IndexedDB without caching an unverified empty placeholder into detailCache
         const stored = await this.store?.getDetail(targetUserId, questionId);
-        const detail = stored || { strokes: [], pad_height: 260, revisions: [] };
-        this.detailCache.set(cacheKey, detail);
-        return detail;
+        if (stored) {
+          return stored;
+        }
+        return { strokes: [], pad_height: 260, revisions: [] };
       }
     }
 
@@ -930,21 +947,26 @@
         payload.stroke_count = Number(record.stroke_count) || 0;
       }
 
-      // Immediately update memory detailCache AND durable IndexedDB detail + meta
+      // Only touch detailCache / IndexedDB detail store when strokes are actually provided!
+      // Otherwise a metadata-only save (e.g., timer tick or opening 基礎觀念 before hydration)
+      // would overwrite cached/local strokes with an empty array [].
       const cacheKey = `${uid}::${qId}`;
-      const prevDetail = this.detailCache.get(cacheKey) || { strokes: [], pad_height: 260, revisions: [] };
+      let detailToPersist = null;
       if (strokes !== undefined) {
+        const prevDetail = this.detailCache.get(cacheKey) || { strokes: [], pad_height: 260, revisions: [] };
         prevDetail.strokes = strokes;
         prevDetail.pad_height = payload.pad_height;
+        prevDetail._explicitEmpty = strokes.length === 0;
+        this.detailCache.set(cacheKey, prevDetail);
+        detailToPersist = prevDetail;
       }
-      this.detailCache.set(cacheKey, prevDetail);
 
       const seq = (this.attemptSeq.get(qId) || 0) + 1;
       this.attemptSeq.set(qId, seq);
       this.pendingPayloads.set(qId, { payload, seq });
 
       const onlineNow = this.checkOnline();
-      this.persistLocalAttemptSnapshot(uid, qId, payload, prevDetail, {
+      this.persistLocalAttemptSnapshot(uid, qId, payload, detailToPersist, {
         queuePending: !onlineNow,
         seq
       });
