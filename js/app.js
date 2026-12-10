@@ -46,6 +46,7 @@
     inkControllers: new Map(),
     solInkControllers: new Map(),
     assistInkControllers: new Map(), // qid -> { bar, concept, hint }
+    undoHistory: [],
     activeInk: null
   };
 
@@ -1144,6 +1145,7 @@
     state.inkControllers.clear();
     state.solInkControllers.clear();
     state.assistInkControllers.clear();
+    state.undoHistory = [];
     state.activeInk = null;
   }
 
@@ -1631,6 +1633,10 @@
       },
       onClipboardChange: (hasClip) => {
         document.getElementById("dockPaste")?.classList.toggle("hidden", !hasClip);
+      },
+      onUndoPush: (ctrl) => {
+        state.undoHistory.push(ctrl);
+        if (state.undoHistory.length > 300) state.undoHistory.shift();
       },
       onChange: () => commitCombinedStrokes()
     };
@@ -2437,7 +2443,32 @@
       }
     });
 
-    document.getElementById("dockUndo").addEventListener("click", () => state.activeInk?.undo());
+    document.getElementById("dockUndo").addEventListener("click", () => {
+      while (state.undoHistory.length > 0) {
+        const ctrl = state.undoHistory.pop();
+        if (ctrl && ctrl.undo()) {
+          state.activeInk = ctrl;
+          return;
+        }
+      }
+      if (state.activeInk?.undo?.()) return;
+      const activeQ = getActiveQuestion();
+      if (!activeQ) return;
+      const ag = state.assistInkControllers.get(activeQ.id) || {};
+      const fallbacks = [
+        state.inkControllers.get(activeQ.id),
+        ag.bar,
+        ag.concept,
+        ag.hint,
+        state.solInkControllers.get(activeQ.id)
+      ];
+      for (const c of fallbacks) {
+        if (c && c !== state.activeInk && c.undo()) {
+          state.activeInk = c;
+          return;
+        }
+      }
+    });
     document.getElementById("dockExpand").addEventListener("click", () => {
       if (state.activeInk?.expandPad?.()) return;
       const activeQ = getActiveQuestion();
