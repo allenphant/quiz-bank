@@ -120,15 +120,23 @@
       }
     }
 
-    applyTransform({ animate = false, visualTx = null, visualTy = null } = {}) {
+    applyTransform({ animate = false, visualTx = null, visualTy = null, crisp = false } = {}) {
       if (!this.contentEl) return;
       const drawTx = visualTx !== null ? visualTx : this.tx;
       const drawTy = visualTy !== null ? visualTy : this.ty;
       this.contentEl.style.transition = animate ? "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)" : "none";
       if (this.scale <= 1.001 && Math.abs(drawTx) < 0.5 && Math.abs(drawTy) < 0.5) {
+        this.contentEl.classList.remove("is-transforming");
         this.contentEl.style.transform = "";
         this.contentEl.style.transformOrigin = "";
+      } else if (crisp) {
+        // Settled idle state: drop will-change & 3D layer so WebKit/Blink silently re-rasterizes
+        // vector text, KaTeX math, and SVGs natively at full zoomed resolution with zero flash.
+        this.contentEl.classList.remove("is-transforming");
+        this.contentEl.style.transformOrigin = "0 0";
+        this.contentEl.style.transform = `translate(${drawTx.toFixed(1)}px, ${drawTy.toFixed(1)}px) scale(${this.scale.toFixed(4)})`;
       } else {
+        this.contentEl.classList.add("is-transforming");
         this.contentEl.style.transformOrigin = "0 0";
         this.contentEl.style.transform = `translate3d(${drawTx.toFixed(1)}px, ${drawTy.toFixed(1)}px, 0) scale(${this.scale.toFixed(4)})`;
       }
@@ -163,6 +171,9 @@
     scheduleSettle() {
       if (this.settleTimer) clearTimeout(this.settleTimer);
       this.settleTimer = setTimeout(() => {
+        if (!this.gesture) {
+          this.applyTransform({ animate: false, crisp: true });
+        }
         this.syncHostHeight();
         this.onZoomSettled(this.scale);
       }, 180);
@@ -270,6 +281,7 @@
 
     finishPan() {
       this.applyTransform({ animate: true });
+      this.scheduleSettle();
     }
 
     bindEvents() {

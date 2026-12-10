@@ -240,6 +240,7 @@
 
       this.strokes = [];
       this.undoStack = [];
+      this.undoCommitTimer = null;
       this.padHeight = this.defaultPadHeight;
       this.activePointerId = null;
       this.currentStroke = null;
@@ -913,6 +914,22 @@
       return true;
     }
 
+    flushPendingUndoCommit() {
+      if (this.undoCommitTimer) {
+        clearTimeout(this.undoCommitTimer);
+        this.undoCommitTimer = null;
+        this.onChange(this);
+      }
+    }
+
+    scheduleUndoCommit() {
+      if (this.undoCommitTimer) clearTimeout(this.undoCommitTimer);
+      this.undoCommitTimer = setTimeout(() => {
+        this.undoCommitTimer = null;
+        this.onChange(this);
+      }, 160);
+    }
+
     undo() {
       if (this.previewMode || this.isReadOnly()) return false;
       this.clearSelection(false);
@@ -920,7 +937,7 @@
         if (this.strokes.length > 0) {
           this.strokes.pop();
           this.redrawAll();
-          this.onChange(this);
+          this.scheduleUndoCommit();
           return true;
         }
         return false;
@@ -942,13 +959,17 @@
         this.syncCanvasSize();
       }
       this.redrawAll();
-      this.onChange(this);
+      this.scheduleUndoCommit();
       return true;
     }
 
     clearInk() {
       if (this.previewMode || this.isReadOnly()) return false;
       if (this.strokes.length === 0) return false;
+      if (this.undoCommitTimer) {
+        clearTimeout(this.undoCommitTimer);
+        this.undoCommitTimer = null;
+      }
       this.clearSelection(false);
       this.undoStack.push({ type: "clear", prevStrokes: deepCloneStrokes(this.strokes) });
       this.strokes = [];
@@ -1044,6 +1065,7 @@
     }
 
     destroy() {
+      this.flushPendingUndoCommit();
       if (this.resizeObserver) this.resizeObserver.disconnect();
       if (this.eraserCursorEl?.parentNode) this.eraserCursorEl.parentNode.removeChild(this.eraserCursorEl);
       if (this.lassoMenuEl?.parentNode) this.lassoMenuEl.parentNode.removeChild(this.lassoMenuEl);

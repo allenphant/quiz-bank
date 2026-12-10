@@ -30,7 +30,7 @@
 
       // Filter states per tab
       this.studentSearch = "";
-      this.reviewFilter = { studentId: "all", chapterId: "all", status: "needs_review", format: "all", assist: "all" };
+      this.reviewFilter = { studentId: "all", chapterId: "all", status: "all", format: "all", assist: "all" };
       this.qFilter = { chapterId: "all", tier: "all", search: "" };
       this.editingQuestion = null;
 
@@ -541,9 +541,9 @@
                         <div class="sub-perm-list">${subChecks || `<span style="color:var(--fg-muted); font-size:12px;">尚無科目</span>`}</div>
                       </td>
                       <td style="text-align:right; white-space:nowrap;">
-                        ${!isSystemRole
-                          ? `<button type="button" class="btn primary sm stu-inspect-btn" data-stu="${F.escapeHtml(stu.id)}">檢視作答</button>`
-                          : `<span style="font-size:12px; color:var(--fg-muted);">${isAdmin ? "管理帳號" : "僅限題庫維護"}</span>`}
+                        ${!isEditor
+                          ? `<button type="button" class="btn ${isAdmin ? "" : "primary "}sm stu-inspect-btn" data-stu="${F.escapeHtml(stu.id)}">${isAdmin ? "檢視自己作答" : "檢視作答"}</button>`
+                          : `<span style="font-size:12px; color:var(--fg-muted);">僅限題庫維護</span>`}
                       </td>
                     </tr>`;
                 }).join("")}
@@ -604,7 +604,7 @@
     // TAB 3: REVIEW QUEUE (Multi-Tag + Timing + Concept/Hint Diagnostics)
     // ------------------------------------------------------------------------
     buildReviewHtml() {
-      const students = this.getStudentOnlyList();
+      const students = (this.overviewData.students || []).filter((s) => s.role !== "editor");
       const studentMap = new Map(students.map((s) => [s.id, s]));
       const chapters = this.sync.catalog.chapters.filter((c) =>
         this.selectedSubjectId === "all" || c.subject_id === this.selectedSubjectId
@@ -630,27 +630,30 @@
         <div class="panel-card">
           <div class="panel-head">
             <div>
-              <h3>錯題、耗時與批註追蹤</h3>
-              <p>點擊任一筆紀錄即可直接開啟該生手寫畫布、切換歷次重練筆跡並撰寫批註</p>
+              <h3>作答紀錄、錯題與批註追蹤</h3>
+              <p>點擊任一筆紀錄即可直接開啟該題手寫畫布、切換歷次重練筆跡並撰寫批註</p>
             </div>
             <span class="badge dark">符合 ${rows.length} 筆</span>
           </div>
 
           <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
             <select id="rvStudentSel" class="select" style="width:auto; min-width:130px; font-size:13px;">
-              <option value="all">全部學員</option>
-              ${students.map((s) => `<option value="${F.escapeHtml(s.id)}" ${f.studentId === s.id ? "selected" : ""}>${F.escapeHtml(s.display_name || s.email)}</option>`).join("")}
+              <option value="all">全部帳號</option>
+              ${students.map((s) => {
+                const lbl = (s.display_name || s.email) + (s.role === "teacher" ? "（管理員）" : "");
+                return `<option value="${F.escapeHtml(s.id)}" ${f.studentId === s.id ? "selected" : ""}>${F.escapeHtml(lbl)}</option>`;
+              }).join("")}
             </select>
             <select id="rvChapterSel" class="select" style="width:auto; min-width:140px; font-size:13px;">
               <option value="all">全部章節</option>
               ${chapters.map((c) => `<option value="${F.escapeHtml(c.id)}" ${f.chapterId === c.id ? "selected" : ""}>${F.escapeHtml(c.code)} ${F.escapeHtml(c.title)}</option>`).join("")}
             </select>
             <select id="rvStatusSel" class="select" style="width:auto; min-width:135px; font-size:13px;">
+              <option value="all" ${f.status === "all" ? "selected" : ""}>全部作答紀錄</option>
               <option value="needs_review" ${f.status === "needs_review" ? "selected" : ""}>錯題本待複習</option>
               <option value="wrong" ${f.status === "wrong" ? "selected" : ""}>曾答錯</option>
               <option value="mastered" ${f.status === "mastered" ? "selected" : ""}>已攻克</option>
               <option value="with_note" ${f.status === "with_note" ? "selected" : ""}>已有老師批註</option>
-              <option value="all" ${f.status === "all" ? "selected" : ""}>全部作答紀錄</option>
             </select>
             <select id="rvFormatSel" class="select" style="width:auto; min-width:115px; font-size:13px;">
               <option value="all" ${f.format === "all" ? "selected" : ""}>全部題型</option>
