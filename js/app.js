@@ -44,6 +44,7 @@
     zoom: 1,
     tool: { mode: "pen", eraserMode: "stroke", color: "#18181b", width: 2.4, fingerDraw: false },
     inkControllers: new Map(),
+    solInkControllers: new Map(),
     activeInk: null
   };
 
@@ -161,6 +162,8 @@
     if (meta) meta.setAttribute("content", t === "dark" ? "#09090b" : "#ffffff");
     // Redraw visible ink canvases so dark ink adapts cleanly on dark mode
     state.inkControllers.forEach((ctrl) => ctrl.redrawAll());
+    state.solInkControllers.forEach((ctrl) => ctrl.redrawAll());
+    mockExam?.redrawAllInk?.();
   }
 
   function initTheme() {
@@ -995,6 +998,8 @@
     hydratedQids.clear();
     state.inkControllers.forEach((c) => c.destroy());
     state.inkControllers.clear();
+    state.solInkControllers.forEach((c) => c.destroy());
+    state.solInkControllers.clear();
     state.activeInk = null;
   }
 
@@ -1392,19 +1397,27 @@
       : "";
 
     return `
-      <div class="sol-answer-banner">
-        <div style="min-width:0; flex:1;">
-          <div class="sol-answer-label">標準答案</div>
-          <div class="sol-answer-val">${F.formatRichText(finalAns)}</div>
+      <div class="sol-ink-stage">
+        <canvas class="q-canvas sol-canvas"></canvas>
+        <div class="sol-ink-content">
+          <div class="sol-answer-banner">
+            <div style="min-width:0; flex:1;">
+              <div class="sol-answer-label">標準答案</div>
+              <div class="sol-answer-val">${F.formatRichText(finalAns)}</div>
+            </div>
+            ${selfGradeHtml}
+          </div>
+          ${storyHtml}
+          ${formulasHtml}
+          ${stepsHtml}
+          ${diagHtml}
+          ${trapsHtml}
+          ${takeawayHtml}
         </div>
-        ${selfGradeHtml}
+        <div class="sol-pad" style="height:88px;">
+          <span class="q-pad-label">詳解筆記區（支援 Apple Pencil 直接於詳解上畫重點與補充筆記）</span>
+        </div>
       </div>
-      ${storyHtml}
-      ${formulasHtml}
-      ${stepsHtml}
-      ${diagHtml}
-      ${trapsHtml}
-      ${takeawayHtml}
       <div class="sol-footer-collapse">
         <button type="button" class="btn sm" data-action="collapse-sol">收合詳解並回到題目</button>
       </div>
@@ -1417,6 +1430,20 @@
     const sizerEl = slideEl.querySelector(".q-stage-sizer");
     const canvasEl = slideEl.querySelector(".q-canvas");
     const padEl = slideEl.querySelector(".q-pad");
+
+    let solInk = null;
+    const commitCombinedStrokes = () => {
+      timeTracker.markInteraction();
+      const qExp = ink.exportState();
+      const sExp = solInk ? solInk.exportState() : { strokes: [] };
+      const merged = window.QuestionInkController.mergeLayers(qExp.strokes, sExp.strokes);
+      att.strokes = merged;
+      att.has_strokes = merged.length > 0;
+      att.stroke_count = merged.length;
+      att.pad_height = qExp.pad_height;
+      updateCardStatusUI(slideEl, att);
+      sync.scheduleSaveAttempt(q, att);
+    };
 
     const ink = new window.QuestionInkController({
       key: q.id,
@@ -1436,19 +1463,41 @@
       onClipboardChange: (hasClip) => {
         document.getElementById("dockPaste")?.classList.toggle("hidden", !hasClip);
       },
-      onChange: (ctrl) => {
-        timeTracker.markInteraction();
-        const exported = ctrl.exportState();
-        att.strokes = exported.strokes;
-        att.has_strokes = exported.strokes.length > 0;
-        att.stroke_count = exported.strokes.length;
-        att.pad_height = exported.pad_height;
-        updateCardStatusUI(slideEl, att);
-        sync.scheduleSaveAttempt(q, att);
-      }
+      onChange: () => commitCombinedStrokes()
     });
     ink.setFingerDrawMode(state.tool.fingerDraw);
     state.inkControllers.set(q.id, ink);
+
+    // Mount dedicated Solution Ink Layer so students can highlight & annotate directly on solutions!
+    const solStageEl = slideEl.querySelector(".sol-ink-stage");
+    const solCanvasEl = slideEl.querySelector(".sol-canvas");
+    const solPadEl = slideEl.querySelector(".sol-pad");
+    if (solStageEl && solCanvasEl) {
+      solInk = new window.QuestionInkController({
+        key: `${q.id}::sol`,
+        stageEl: solStageEl,
+        canvasEl: solCanvasEl,
+        padEl: solPadEl,
+        defaultPadHeight: 88,
+        minPadHeight: 64,
+        ignoreButtonsForPen: true,
+        getToolState: () => state.tool,
+        getScale: () => (cardZoomPan ? cardZoomPan.getScale() : 1),
+        isReadOnly: () => sync.isViewingStudent() || isQuestionRevisionPreview(q.id),
+        onActivate: (ctrl) => {
+          state.activeInk = ctrl;
+          const idx = Number(slideEl.dataset.qidx);
+          if (!Number.isNaN(idx)) focusActiveQuestion(idx, { syncInk: false });
+          timeTracker.markInteraction();
+        },
+        onClipboardChange: (hasClip) => {
+          document.getElementById("dockPaste")?.classList.toggle("hidden", !hasClip);
+        },
+        onChange: () => commitCombinedStrokes()
+      });
+      solInk.setFingerDrawMode(state.tool.fingerDraw);
+      state.solInkControllers.set(q.id, solInk);
+    }
 
     // Apply current zoom to this stage
     applyZoomToStage(stageEl, sizerEl, ink);
@@ -1535,7 +1584,11 @@
       });
     });
 
-    // Reveal / Hide Solution (No auto-grading on reveal; student self-grades calmly for all question types)
+    // Reveal / Hide Solution (preserves .sol-ink-stage DOM & redraws solution strokes cleanly on open!)
+    const syncSolCanvasOnOpen = () => {
+      requestAnimationFrame(() => solInk?.syncCanvasSize());
+    };
+
     const toggleSolutionPanel = (forceHide = false) => {
       const panel = slideEl.querySelector("[data-sol-panel]");
       if (!panel) return;
@@ -1549,6 +1602,7 @@
         panel.classList.toggle("hidden", willHide);
         const revBtn = slideEl.querySelector('[data-action="reveal"]');
         if (revBtn) revBtn.textContent = willHide ? "展開詳解" : "收合詳解";
+        if (!willHide) syncSolCanvasOnOpen();
         if (forceHide) scrollBackToCard();
         return;
       }
@@ -1558,10 +1612,10 @@
         timeTracker.setPhase("review");
         updateCardStatusUI(slideEl, att);
         sync.scheduleSaveAttempt(q, att, { immediate: true });
-        panel.innerHTML = buildSolutionPanelHtml(q, att);
         panel.classList.remove("hidden", "anim-reveal");
         void panel.offsetWidth;
         panel.classList.add("anim-reveal");
+        syncSolCanvasOnOpen();
         const revBtn = slideEl.querySelector('[data-action="reveal"]');
         if (revBtn) revBtn.textContent = "收合詳解";
       } else {
@@ -1571,6 +1625,7 @@
           panel.classList.remove("anim-reveal");
           void panel.offsetWidth;
           panel.classList.add("anim-reveal");
+          syncSolCanvasOnOpen();
         }
         const revBtn = slideEl.querySelector('[data-action="reveal"]');
         if (revBtn) revBtn.textContent = willHide ? "展開詳解" : "收合詳解";
@@ -1660,6 +1715,7 @@
     hydratedQids.add(q.id);
     const seq = hydrateRenderSeq;
     const ink = state.inkControllers.get(q.id);
+    const solInk = state.solInkControllers.get(q.id);
     const targetUserId = sync.getTargetUserId?.();
     const isCached = Boolean(targetUserId && sync.detailCache?.has(`${targetUserId}::${q.id}`));
     const padEl = itemEl.querySelector(".q-pad");
@@ -1677,9 +1733,13 @@
     att.strokes = detail.strokes;
     att.pad_height = detail.pad_height || att.pad_height || 260;
 
-    if (ink) {
-      ink.loadState({ strokes: detail.strokes, pad_height: att.pad_height }, { previewMode: false });
-    }
+    const loadBothLayers = (allStrokes, padH, previewMode) => {
+      const { qStrokes, solStrokes } = window.QuestionInkController.splitLayers(allStrokes);
+      ink?.loadState({ strokes: qStrokes, pad_height: padH }, { previewMode });
+      solInk?.loadState({ strokes: solStrokes, pad_height: 88 }, { previewMode });
+    };
+
+    loadBothLayers(detail.strokes, att.pad_height, false);
 
     // Populate revision history timeline pills ONLY when archived history exists (avoid misleading "第 1 次" on fresh cards)
     const revBar = itemEl.querySelector("[data-rev-bar]");
@@ -1705,14 +1765,14 @@
             btn.classList.add("active");
             if (btn.dataset.rev === "current") {
               state.activeRevisionByQid.delete(q.id);
-              ink?.loadState({ strokes: att.strokes, pad_height: att.pad_height }, { previewMode: false });
+              loadBothLayers(att.strokes, att.pad_height, false);
               applyOptionVisuals(itemEl, q, att.selected_options || []);
             } else {
               const rIdx = Number(btn.dataset.rev);
               const rev = revs[rIdx];
               if (!rev) return;
               state.activeRevisionByQid.set(q.id, rIdx);
-              ink?.loadState({ strokes: rev.strokes || [], pad_height: rev.pad_height || 260 }, { previewMode: true });
+              loadBothLayers(rev.strokes || [], rev.pad_height || 260, true);
               applyOptionVisuals(itemEl, q, rev.selected_options || []);
             }
           });
@@ -2048,6 +2108,7 @@
       isLassoDragging: () => Boolean(state.activeInk && state.activeInk.isLassoInteractionActive()),
       onZoomSettled: () => {
         state.inkControllers.forEach((ink) => ink.syncCanvasSize());
+        state.solInkControllers.forEach((ink) => ink.syncCanvasSize());
       }
     });
     window.__CARD_ZOOM__ = cardZoomPan;
@@ -2064,9 +2125,11 @@
       document.getElementById("eraserModeSeg")?.classList.toggle("hidden", mode !== "eraser");
       if (mode !== "lasso") {
         state.inkControllers.forEach((c) => c.clearSelection?.(true));
+        state.solInkControllers.forEach((c) => c.clearSelection?.(true));
       }
       if (mode !== "eraser") {
         state.inkControllers.forEach((c) => c.hideEraserCursor?.());
+        state.solInkControllers.forEach((c) => c.hideEraserCursor?.());
       }
     };
 
@@ -2118,6 +2181,7 @@
       document.getElementById("dockFinger").classList.toggle("active", state.tool.fingerDraw);
       document.getElementById("dockFingerText").textContent = state.tool.fingerDraw ? "指繪開" : "僅筆繪";
       state.inkControllers.forEach((c) => c.setFingerDrawMode(state.tool.fingerDraw));
+      state.solInkControllers.forEach((c) => c.setFingerDrawMode(state.tool.fingerDraw));
     });
 
     // Directory drawer modal

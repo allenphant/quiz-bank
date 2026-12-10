@@ -128,6 +128,7 @@
       this.overtimeNotified = false;
       this.tool = { mode: "pen", eraserMode: "stroke", color: "#18181b", width: 2.4, fingerDraw: false };
       this.inkControllers = new Map();
+      this.solInkControllers = new Map();
       this.activeInk = null;
       this.zoomPan = null;
       this.scrollSpyRaf = 0;
@@ -190,6 +191,7 @@
         document.getElementById("examDockFinger")?.addEventListener("click", () => {
           this.tool.fingerDraw = !this.tool.fingerDraw;
           this.inkControllers.forEach((ctrl) => ctrl.setFingerDrawMode?.(this.tool.fingerDraw));
+          this.solInkControllers.forEach((ctrl) => ctrl.setFingerDrawMode?.(this.tool.fingerDraw));
           this.syncToolbarUI();
         });
         document.getElementById("examDockPaste")?.addEventListener("click", () => {
@@ -421,8 +423,15 @@
       }
       this.inkControllers.forEach((ctrl) => ctrl.destroy?.());
       this.inkControllers.clear();
+      this.solInkControllers.forEach((ctrl) => ctrl.destroy?.());
+      this.solInkControllers.clear();
       this.activeInk = null;
       this.zoomPan?.resetZoom({ silent: true, animate: false });
+    }
+
+    redrawAllInk() {
+      this.inkControllers.forEach((ctrl) => ctrl.redrawAll?.());
+      this.solInkControllers.forEach((ctrl) => ctrl.redrawAll?.());
     }
 
     exitExamPaper() {
@@ -586,10 +595,14 @@
             for (const ctrl of this.inkControllers.values()) {
               if (ctrl.isLassoInteractionActive?.()) return true;
             }
+            for (const ctrl of this.solInkControllers.values()) {
+              if (ctrl.isLassoInteractionActive?.()) return true;
+            }
             return false;
           },
           onZoomSettled: () => {
             this.inkControllers.forEach((ctrl) => ctrl.syncCanvasSize?.());
+            this.solInkControllers.forEach((ctrl) => ctrl.syncCanvasSize?.());
           }
         });
       }
@@ -671,6 +684,11 @@
         });
         const btn = document.getElementById("examToggleAllSolBtn");
         if (btn) btn.textContent = this.allSolutionsExpanded ? "全部收合詳解" : "全部展開詳解";
+        if (this.allSolutionsExpanded) {
+          requestAnimationFrame(() => {
+            this.solInkControllers.forEach((ctrl) => ctrl.syncCanvasSize?.());
+          });
+        }
       });
 
       document.getElementById("examGoMistakeBtn")?.addEventListener("click", () => {
@@ -907,17 +925,25 @@
         : "";
 
       return `
-        <div class="sol-answer-banner">
-          <div style="min-width:0; flex:1;">
-            <div class="sol-answer-label">參考答案</div>
-            <div class="sol-answer-val">${F.formatRichText(finalAns)}</div>
+        <div class="sol-ink-stage">
+          <canvas class="q-canvas sol-canvas"></canvas>
+          <div class="sol-ink-content">
+            <div class="sol-answer-banner">
+              <div style="min-width:0; flex:1;">
+                <div class="sol-answer-label">參考答案</div>
+                <div class="sol-answer-val">${F.formatRichText(finalAns)}</div>
+              </div>
+            </div>
+            ${storyHtml}
+            ${formulasHtml}
+            ${stepsHtml}
+            ${trapsHtml}
+            ${takeawayHtml}
           </div>
-        </div>
-        ${storyHtml}
-        ${formulasHtml}
-        ${stepsHtml}
-        ${trapsHtml}
-        ${takeawayHtml}`;
+          <div class="sol-pad" style="height:88px;">
+            <span class="q-pad-label">詳解筆記區（支援 Apple Pencil 直接於詳解上畫重點與補充筆記）</span>
+          </div>
+        </div>`;
     }
 
     bindExamCard(slideEl, entry, isSubmitted) {
@@ -926,6 +952,19 @@
       const sizerEl = slideEl.querySelector(".q-stage-sizer");
       const canvasEl = slideEl.querySelector(".q-canvas");
       const padEl = slideEl.querySelector(".q-pad");
+
+      let solInk = null;
+      const commitExamStrokes = () => {
+        const qExp = ink.exportState();
+        const sExp = solInk ? solInk.exportState() : { strokes: [] };
+        const merged = window.QuestionInkController.mergeLayers(qExp.strokes, sExp.strokes);
+        this.currentSession.strokes_by_question[q.id] = {
+          strokes: merged,
+          pad_height: qExp.pad_height
+        };
+        this.sync.saveMockExamSession(this.currentSession, { immediate: false });
+        this.renderExamDots();
+      };
 
       const ink = new window.QuestionInkController({
         key: `exam::${this.currentSession.client_session_id}::${q.id}`,
@@ -940,24 +979,17 @@
           this.activeInk = ctrl;
           this.syncToolbarUI();
         },
-        onChange: (ctrl) => {
-          const exported = ctrl.exportState();
-          this.currentSession.strokes_by_question[q.id] = {
-            strokes: exported.strokes,
-            pad_height: exported.pad_height
-          };
-          this.sync.saveMockExamSession(this.currentSession, { immediate: false });
-          this.renderExamDots();
-        }
+        onChange: () => commitExamStrokes()
       });
       this.inkControllers.set(q.id, ink);
       if (!this.activeInk) this.activeInk = ink;
 
-      // Hydrate saved exam strokes
+      // Hydrate saved exam strokes (split into question layer + solution layer)
       const savedInk = this.currentSession.strokes_by_question[q.id];
       const defaultPadH = q.question_type === "free_response" ? 320 : 220;
+      const { qStrokes, solStrokes } = window.QuestionInkController.splitLayers(savedInk?.strokes || []);
       ink.loadState({
-        strokes: savedInk?.strokes || [],
+        strokes: qStrokes,
         pad_height: savedInk?.pad_height || defaultPadH
       });
       ink.setFingerDrawMode(this.tool.fingerDraw);
@@ -986,8 +1018,34 @@
         });
       }
 
-      // Post-submit interactions
+      // Post-submit interactions (including solution ink annotations!)
       if (isSubmitted) {
+        const solStageEl = slideEl.querySelector(".sol-ink-stage");
+        const solCanvasEl = slideEl.querySelector(".sol-canvas");
+        const solPadEl = slideEl.querySelector(".sol-pad");
+        if (solStageEl && solCanvasEl) {
+          solInk = new window.QuestionInkController({
+            key: `exam::${this.currentSession.client_session_id}::${q.id}::sol`,
+            stageEl: solStageEl,
+            canvasEl: solCanvasEl,
+            padEl: solPadEl,
+            defaultPadHeight: 88,
+            minPadHeight: 64,
+            ignoreButtonsForPen: true,
+            getToolState: () => this.tool,
+            getScale: () => (this.zoomPan ? this.zoomPan.getScale() : 1),
+            isReadOnly: () => this.readOnlyMode,
+            onActivate: (ctrl) => {
+              this.activeInk = ctrl;
+              this.syncToolbarUI();
+            },
+            onChange: () => commitExamStrokes()
+          });
+          solInk.loadState({ strokes: solStrokes, pad_height: 88 });
+          solInk.setFingerDrawMode(this.tool.fingerDraw);
+          this.solInkControllers.set(q.id, solInk);
+        }
+
         // Assist accordions
         const setAssist = (kind, open) => {
           const tBtn = slideEl.querySelector(`[data-assist-toggle="${kind}"]`);
@@ -1018,6 +1076,9 @@
             const opening = solPanel.classList.contains("hidden");
             solPanel.classList.toggle("hidden", !opening);
             solBtn.textContent = opening ? "收合詳解" : "展開詳解";
+            if (opening) {
+              requestAnimationFrame(() => solInk?.syncCanvasSize());
+            }
           });
         }
 
