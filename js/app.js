@@ -221,19 +221,103 @@
     Object.entries(map).forEach(([k, id]) => {
       document.getElementById(id)?.classList.toggle("active", k === viewName);
     });
+    closeSyncPopover();
     window.scrollTo(0, 0);
   }
 
+  const syncStatusState = {
+    status: "synced",
+    text: "就緒",
+    updatedAt: null,
+    anchorBtn: null
+  };
+
+  function getSyncStatusHeading(status) {
+    if (status === "synced") return "雲端已同步";
+    if (status === "saving") return "同步進行中";
+    if (status === "offline") return "離線模式";
+    if (status === "error") return "同步受阻";
+    return "尚未登入";
+  }
+
+  function renderSyncPopoverContent() {
+    const pop = document.getElementById("syncStatusPopover");
+    if (!pop || pop.classList.contains("hidden")) return;
+    const dot = document.getElementById("syncPopDot");
+    const title = document.getElementById("syncPopTitle");
+    const msg = document.getElementById("syncPopMsg");
+    const meta = document.getElementById("syncPopMeta");
+    const actions = document.getElementById("syncPopActions");
+
+    if (dot) {
+      dot.className = "status-dot";
+      if (["synced", "saving", "offline", "error"].includes(syncStatusState.status)) {
+        dot.classList.add(syncStatusState.status);
+      }
+    }
+    if (title) title.textContent = getSyncStatusHeading(syncStatusState.status);
+    if (msg) msg.textContent = syncStatusState.text || "就緒";
+
+    const pend = sync?.pendingCount || 0;
+    const online = sync ? sync.checkOnline() : true;
+    const timeStr = syncStatusState.updatedAt ? F.formatShortDate(syncStatusState.updatedAt) : "";
+    const parts = [
+      online ? "網路連線正常" : "目前離線（筆跡自動暫存本機）",
+      pend > 0 ? `待同步 ${pend} 筆` : "無待同步佇列"
+    ];
+    if (timeStr) parts.push(`更新 ${timeStr}`);
+    if (meta) meta.textContent = parts.join("・");
+
+    if (actions) {
+      actions.classList.toggle("hidden", !(online && pend > 0));
+    }
+  }
+
+  function closeSyncPopover() {
+    const pop = document.getElementById("syncStatusPopover");
+    if (pop) pop.classList.add("hidden");
+    if (syncStatusState.anchorBtn) {
+      syncStatusState.anchorBtn.setAttribute("aria-expanded", "false");
+      syncStatusState.anchorBtn = null;
+    }
+  }
+
+  function toggleSyncPopover(btn) {
+    const pop = document.getElementById("syncStatusPopover");
+    if (!pop || !btn) return;
+    const isSameOpen = !pop.classList.contains("hidden") && syncStatusState.anchorBtn === btn;
+    if (isSameOpen) {
+      closeSyncPopover();
+      return;
+    }
+    closeSyncPopover();
+    syncStatusState.anchorBtn = btn;
+    btn.setAttribute("aria-expanded", "true");
+    pop.classList.remove("hidden");
+    renderSyncPopoverContent();
+
+    const rect = btn.getBoundingClientRect();
+    const top = Math.min(window.innerHeight - 160, rect.bottom + 8);
+    const right = Math.max(12, window.innerWidth - rect.right);
+    pop.style.top = `${Math.max(12, top)}px`;
+    pop.style.right = `${right}px`;
+    pop.style.left = "auto";
+  }
+
   function updateSyncBadges(status, text) {
+    syncStatusState.status = status || "synced";
+    syncStatusState.text = text || "";
+    syncStatusState.updatedAt = new Date().toISOString();
+
     document.querySelectorAll(".sync-pill").forEach((p) => {
       p.classList.remove("synced", "saving", "error", "offline");
       if (status === "synced" || status === "saving" || status === "error" || status === "offline") {
         p.classList.add(status);
       }
+      p.setAttribute("title", text || "點擊查看同步狀態");
+      p.setAttribute("aria-label", text ? `同步狀態：${text}` : "同步狀態");
     });
-    document.querySelectorAll(".sync-text").forEach((el) => {
-      el.textContent = text;
-    });
+    renderSyncPopoverContent();
   }
 
   function updateOfflineUI({ online, pendingCount = 0, replaying = false, lastSyncError = null } = {}) {
@@ -2298,6 +2382,28 @@
           setTopLoading(false);
         }
       }
+    });
+
+    document.querySelectorAll(".sync-pill").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleSyncPopover(btn);
+      });
+    });
+    document.getElementById("syncPopRetryBtn")?.addEventListener("click", async () => {
+      await sync?.flushAllPending();
+      await sync?.replayOfflineQueue({ manual: true });
+      renderSyncPopoverContent();
+    });
+    document.addEventListener("click", (e) => {
+      const pop = document.getElementById("syncStatusPopover");
+      if (!pop || pop.classList.contains("hidden")) return;
+      if (!pop.contains(e.target) && !e.target.closest(".sync-pill")) {
+        closeSyncPopover();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeSyncPopover();
     });
 
     document.getElementById("offlineRetryBtn")?.addEventListener("click", async () => {

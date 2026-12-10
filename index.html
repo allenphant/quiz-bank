@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="./css/style.css?v=20261208.12">
+  <link rel="stylesheet" href="./css/style.css?v=20261208.13">
 </head>
 <body>
   <div class="pwa-status-shield" aria-hidden="true"></div>
@@ -116,7 +116,7 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"></path><path d="M21 3v5h-5"></path></svg>
           </button>
           <button type="button" class="btn icon-only theme-toggle-btn" title="切換亮／暗色模式" aria-label="切換主題"></button>
-          <div class="status-pill sync-pill"><span class="status-dot"></span><span class="sync-text">就緒</span></div>
+          <button type="button" class="status-pill sync-pill" title="點擊查看同步狀態" aria-label="同步狀態" aria-expanded="false"><span class="status-dot"></span></button>
           <button type="button" class="btn sm logout-btn">登出</button>
         </div>
       </div>
@@ -166,7 +166,7 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"></path><path d="M21 3v5h-5"></path></svg>
           </button>
           <button type="button" class="btn icon-only theme-toggle-btn" title="切換亮／暗色模式" aria-label="切換主題"></button>
-          <div class="status-pill sync-pill"><span class="status-dot"></span><span class="sync-text">就緒</span></div>
+          <button type="button" class="status-pill sync-pill" title="點擊查看同步狀態" aria-label="同步狀態" aria-expanded="false"><span class="status-dot"></span></button>
           <button type="button" class="btn sm logout-btn">登出</button>
         </div>
       </div>
@@ -273,7 +273,7 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"></path><path d="M21 3v5h-5"></path></svg>
           </button>
           <button type="button" class="btn icon-only theme-toggle-btn" title="切換亮／暗色模式" aria-label="切換主題"></button>
-          <div class="status-pill sync-pill"><span class="status-dot"></span><span class="sync-text">已同步</span></div>
+          <button type="button" class="status-pill sync-pill" title="點擊查看同步狀態" aria-label="同步狀態" aria-expanded="false"><span class="status-dot"></span></button>
         </div>
       </div>
     </header>
@@ -384,7 +384,7 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"></path><path d="M21 3v5h-5"></path></svg>
           </button>
           <button type="button" class="btn icon-only theme-toggle-btn" title="切換亮／暗色模式" aria-label="切換主題"></button>
-          <div class="status-pill sync-pill"><span class="status-dot"></span><span class="sync-text">就緒</span></div>
+          <button type="button" class="status-pill sync-pill" title="點擊查看同步狀態" aria-label="同步狀態" aria-expanded="false"><span class="status-dot"></span></button>
         </div>
       </div>
     </header>
@@ -433,7 +433,7 @@
           </div>
           <button type="button" class="btn primary sm" id="examSubmitBtn">交卷核對</button>
           <button type="button" class="btn icon-only theme-toggle-btn" title="切換亮／暗色模式" aria-label="切換主題"></button>
-          <div class="status-pill sync-pill"><span class="status-dot"></span><span class="sync-text">已同步</span></div>
+          <button type="button" class="status-pill sync-pill" title="點擊查看同步狀態" aria-label="同步狀態" aria-expanded="false"><span class="status-dot"></span></button>
         </div>
       </div>
     </header>
@@ -593,7 +593,7 @@
           <div class="topbar-actions">
             <button type="button" class="btn sm" id="adminRefreshBtn">重新整理</button>
             <button type="button" class="btn icon-only theme-toggle-btn" title="切換亮／暗色模式" aria-label="切換主題"></button>
-            <div class="status-pill sync-pill"><span class="status-dot"></span><span class="sync-text">就緒</span></div>
+            <button type="button" class="status-pill sync-pill" title="點擊查看同步狀態" aria-label="同步狀態" aria-expanded="false"><span class="status-dot"></span></button>
           </div>
         </header>
 
@@ -631,6 +631,19 @@
   <!-- Hidden file input for Admin JSON Seed Import -->
   <input type="file" id="seedImportFileInput" accept="application/json,.json" class="hidden">
 
+  <!-- Click-to-Reveal Sync Status Popover -->
+  <div class="sync-popover hidden" id="syncStatusPopover" role="dialog" aria-label="雲端同步狀態">
+    <div class="sync-popover-head">
+      <span class="status-dot" id="syncPopDot"></span>
+      <strong id="syncPopTitle">雲端已同步</strong>
+    </div>
+    <div class="sync-popover-msg" id="syncPopMsg">就緒</div>
+    <div class="sync-popover-meta" id="syncPopMeta"></div>
+    <div class="sync-popover-actions hidden" id="syncPopActions">
+      <button type="button" class="btn sm primary" id="syncPopRetryBtn">立即同步</button>
+    </div>
+  </div>
+
   <!-- Undoable Toast -->
   <div class="toast" id="appToast" role="status" aria-live="polite">
     <span id="toastText"></span>
@@ -647,15 +660,15 @@
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./js/config.js?v=20261208.12"></script>
-  <script src="./js/offline_store.js?v=20261208.12"></script>
-  <script src="./js/formatter.js?v=20261208.12"></script>
-  <script src="./js/canvas.js?v=20261208.12"></script>
-  <script src="./js/zoom_pan.js?v=20261208.12"></script>
-  <script src="./js/timer.js?v=20261208.12"></script>
-  <script src="./js/supabase_sync.js?v=20261208.12"></script>
-  <script src="./js/mock_exam.js?v=20261208.12"></script>
-  <script src="./js/admin.js?v=20261208.12"></script>
-  <script src="./js/app.js?v=20261208.12"></script>
+  <script src="./js/config.js?v=20261208.13"></script>
+  <script src="./js/offline_store.js?v=20261208.13"></script>
+  <script src="./js/formatter.js?v=20261208.13"></script>
+  <script src="./js/canvas.js?v=20261208.13"></script>
+  <script src="./js/zoom_pan.js?v=20261208.13"></script>
+  <script src="./js/timer.js?v=20261208.13"></script>
+  <script src="./js/supabase_sync.js?v=20261208.13"></script>
+  <script src="./js/mock_exam.js?v=20261208.13"></script>
+  <script src="./js/admin.js?v=20261208.13"></script>
+  <script src="./js/app.js?v=20261208.13"></script>
 </body>
 </html>
