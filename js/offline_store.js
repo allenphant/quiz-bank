@@ -191,12 +191,16 @@
 
     getDetail(userId, qId) { return this.get("details", `${userId}::${qId}`); }
     setDetail(userId, qId, detail) {
-      return this.set("details", `${userId}::${qId}`, {
+      const value = {
         strokes: Array.isArray(detail?.strokes) ? detail.strokes : [],
         pad_height: detail?.pad_height || 260,
         revisions: Array.isArray(detail?.revisions) ? detail.revisions : [],
         updatedAt: Date.now()
-      });
+      };
+      // Keep the teacher's red pen on the device too, so it still shows offline.
+      if (Array.isArray(detail?.teacher_strokes)) value.teacher_strokes = detail.teacher_strokes;
+      if (detail?.attemptId) value.attemptId = detail.attemptId;
+      return this.set("details", `${userId}::${qId}`, value);
     }
 
     putPendingAttempt(userId, qId, payload) {
