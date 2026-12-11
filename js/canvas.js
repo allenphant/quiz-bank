@@ -570,6 +570,10 @@
       this.onClipboardChange = opts.onClipboardChange || (() => {});
       this.onLaserEmit = opts.onLaserEmit || null;
       this.onLiveStroke = opts.onLiveStroke || null;
+      // Other ink stages on the same card (question, guide bar, concept/hint panels, solution).
+      // A pen stroke that leaves this stage and enters one of them carries on there.
+      this.getHandoffTargets = opts.getHandoffTargets || null;
+      this._lastClient = null;
       this.isReadOnly = opts.isReadOnly || (() => false);
 
       this.strokes = [];
@@ -970,6 +974,7 @@
         };
         this.strokes.push(this.currentStroke);
         this.pushUndo({ type: "stroke", stroke: this.currentStroke });
+        this._lastClient = { x: e.clientX, y: e.clientY };
         this.redrawAll();
         if (this.onLiveStroke && this.stageKey) {
           this._lastLiveEmitAt = performance.now();
@@ -1047,7 +1052,13 @@
           return;
         }
 
-        for (const ev of events) {
+        for (let i = 0; i < events.length; i++) {
+          const ev = events[i];
+          const next = this.findHandoffTarget(ev);
+          if (next) {
+            this.handOffStroke(next, ev, events.slice(i + 1), e.pointerId);
+            return;
+          }
           const pt = this.getLocalPoint(ev);
           const pts = this.currentStroke.pts;
           const prev = pts[pts.length - 1];
@@ -1056,6 +1067,7 @@
           if (dx * dx + dy * dy >= 2.2) {
             pts.push(pt);
           }
+          this._lastClient = { x: ev.clientX, y: ev.clientY };
         }
         this.redrawAll();
         if (this.onLiveStroke && this.stageKey) {
@@ -1160,6 +1172,98 @@
           e.preventDefault();
         }
       }, { passive: false });
+    }
+
+    // ------------------------------------------------------------------------
+    // Cross-stage stroke hand-off (question stage <-> guide bar / panels / solution)
+    // Each stage keeps its own canvas and its own saved strokes, so a stroke that
+    // crosses a boundary is saved as two pieces that meet exactly at the edge.
+    // ------------------------------------------------------------------------
+    stageAcceptsPen() {
+      if (this.previewMode || this.isReadOnly()) return false;
+      return this.stageEl.offsetWidth > 0 && this.stageEl.offsetHeight > 0;
+    }
+
+    findHandoffTarget(ev) {
+      if (!this.getHandoffTargets || !this.currentStroke || !this.currentStroke.pts) return null;
+      const rect = this.stageEl.getBoundingClientRect();
+      const x = ev.clientX;
+      const y = ev.clientY;
+      if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return null;
+      const targets = this.getHandoffTargets() || [];
+      for (const t of targets) {
+        if (!t || t === this || !t.stageEl || !t.stageAcceptsPen()) continue;
+        if (t.activePointerId !== null) continue;
+        const r = t.stageEl.getBoundingClientRect();
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return t;
+      }
+      return null;
+    }
+
+    // Point where the segment a->b crosses the horizontal line at clientY = edgeY.
+    static crossAtY(a, b, edgeY) {
+      const dy = b.y - a.y;
+      const t = Math.abs(dy) < 0.0001 ? 1 : Math.max(0, Math.min(1, (edgeY - a.y) / dy));
+      return { x: a.x + (b.x - a.x) * t, y: edgeY };
+    }
+
+    clampedLocalPoint(clientPt) {
+      const pt = this.getLocalPoint({ clientX: clientPt.x, clientY: clientPt.y });
+      const h = this.logicalHeight || this.stageEl.offsetHeight || 0;
+      pt.y = round1(Math.max(0, Math.min(h, pt.y)));
+      return pt;
+    }
+
+    handOffStroke(next, ev, restEvents, pointerId) {
+      const stroke = this.currentStroke;
+      const from = this._lastClient || { x: ev.clientX, y: ev.clientY };
+      const to = { x: ev.clientX, y: ev.clientY };
+      const myRect = this.stageEl.getBoundingClientRect();
+      const nextRect = next.stageEl.getBoundingClientRect();
+      const goingDown = nextRect.top >= myRect.top;
+      const exitPt = QuestionInkController.crossAtY(from, to, goingDown ? myRect.bottom : myRect.top);
+      const entryPt = QuestionInkController.crossAtY(from, to, goingDown ? nextRect.top : nextRect.bottom);
+
+      // 1. Finish this piece at the edge; drop any points that fell outside the stage.
+      const h = this.logicalHeight || this.stageEl.offsetHeight || 0;
+      stroke.pts = stroke.pts.filter((p) => p.y >= 0 && p.y <= h);
+      stroke.pts.push(this.clampedLocalPoint(exitPt));
+      this.currentStroke = null;
+      this.activePointerId = null;
+      this._lastClient = null;
+      try { this.stageEl.releasePointerCapture(pointerId); } catch (_) {}
+      stroke.pts = compressPoints(stroke.pts, this.logicalWidth);
+      this.redrawAll();
+      this.onChange(this);
+
+      // 2. Start the next piece on the other stage with the same pen settings.
+      next.beginHandoffStroke(stroke, entryPt, to, restEvents, pointerId);
+    }
+
+    beginHandoffStroke(fromStroke, entryClient, curClient, restEvents, pointerId) {
+      this.activePointerId = pointerId;
+      try { this.stageEl.setPointerCapture(pointerId); } catch (_) {}
+      if (this.selectedIndices.length > 0) this.clearSelection(false);
+      this.onActivate(this);
+      this.currentStroke = {
+        tool: fromStroke.tool,
+        color: fromStroke.color,
+        width: fromStroke.width,
+        pts: [this.clampedLocalPoint(entryClient), this.getLocalPoint({ clientX: curClient.x, clientY: curClient.y })]
+      };
+      this.strokes.push(this.currentStroke);
+      this.pushUndo({ type: "stroke", stroke: this.currentStroke });
+      this._lastClient = { x: curClient.x, y: curClient.y };
+      for (const ev of restEvents || []) {
+        const pt = this.getLocalPoint(ev);
+        this.currentStroke.pts.push(pt);
+        this._lastClient = { x: ev.clientX, y: ev.clientY };
+      }
+      this.redrawAll();
+      if (this.onLiveStroke && this.stageKey) {
+        this._lastLiveEmitAt = performance.now();
+        this.onLiveStroke(this.stageKey, this.currentStroke);
+      }
     }
 
     eraseAt(pt) {
