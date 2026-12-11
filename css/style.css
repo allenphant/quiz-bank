@@ -612,6 +612,54 @@ html, body {
 .quick-sub { font-size: 12.5px; color: var(--fg-muted); }
 .quick-count { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
+/* 代幣與成就 */
+.token-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  margin: -10px 0 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.token-balance { font-size: 15px; font-weight: 600; }
+.token-balance span { font-size: 28px; font-weight: 800; color: var(--ok); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.token-note { font-size: 13px; color: var(--fg-muted); margin-top: 2px; }
+.token-rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.token-rule {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  background: var(--surface-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.token-rule.earned { border-color: var(--ok-border); background: var(--ok-bg); }
+.token-rule-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
+.token-rule-desc { font-size: 12.5px; color: var(--fg-muted); line-height: 1.5; }
+.token-rule-count { font-size: 12.5px; font-weight: 600; }
+.token-history-title { font-size: 12.5px; font-weight: 600; color: var(--fg-muted); margin-bottom: 6px; }
+.token-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+  font-size: 13.5px;
+}
+.token-row-date { color: var(--fg-muted); font-variant-numeric: tabular-nums; min-width: 40px; }
+.token-row-main { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 2px 8px; }
+.token-row-main span { color: var(--fg-muted); font-size: 12.5px; }
+.token-row-amt { font-weight: 700; color: var(--ok); font-variant-numeric: tabular-nums; }
+.token-row-amt.neg { color: var(--err); }
+.token-empty { font-size: 13px; color: var(--fg-muted); }
+.token-admin-table td.num, .token-admin-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.token-adjust { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.token-adjust input[type="number"] { width: 90px; }
+.token-adjust input[type="text"] { flex: 1; min-width: 160px; }
+
 .section-label {
   font-size: 12.5px;
   font-weight: 600;
