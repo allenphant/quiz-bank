@@ -948,8 +948,12 @@ html, body {
   overflow: hidden;
 }
 
+/* Every question card is laid out at this one width and js/zoom_pan.js scales it to fill
+   the screen, so text wraps the same everywhere and saved ink stays on the words it marks.
+   792px is an iPad held upright (820pt wide, less the 28px margin), where most ink was
+   written. Don't change it: ink already saved would no longer line up. */
 .q-doc-stack {
-  width: min(1020px, calc(100% - 28px));
+  width: 792px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -1218,6 +1222,9 @@ html, body {
   align-items: flex-start;
   justify-content: space-between;
 }
+/* Inside the cards the picture always sits under the text, whatever the screen: the
+   cards have one fixed width (see .q-doc-stack), so their layout must not follow the screen. */
+.q-doc-stack .q-stem-grid { flex-direction: column; }
 .q-stem-text { flex: 1; min-width: 0; font-size: 15.5px; line-height: 1.75; }
 /* A wide picture in a question, option or solution shrinks to fit instead of running off the card. */
 .q-stem-text img, .opt-btn img, .sol-block img, .sol-step-body img { max-width: 100%; height: auto; }
