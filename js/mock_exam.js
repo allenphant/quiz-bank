@@ -5,7 +5,7 @@
  *   - Live countdown timer (with gentle overtime notice at 00:00, no forced lockout)
  *   - Strictly hides 基礎觀念, 解題思路, 核對詳解, and strategy hints (提示：) while in_progress
  *   - Full Apple Pencil canvas + Lasso + Dual Eraser + Full-Bleed CardZoomPanController
- *   - Instant post-submit auto-grading: Single-choice + Taiwan 108 分科測驗 5-option multi-choice partial credit
+ *   - Instant post-submit auto-grading: Single-choice + 分科測驗-style multi-choice partial credit (any option count)
  *   - Free-response self-scoring rubric controls (live total score recalculation)
  *   - Automatic Mistake Book collection for wrong/partial items (works 100% offline with reconnect auto-sync)
  */
@@ -23,7 +23,13 @@
     return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, "");
   }
 
-  // Taiwan 108 Curriculum 分科測驗 5-option multi-choice & single-choice scorer
+  // Single-choice: all or nothing. Multi-choice: 分科測驗-style partial credit,
+  // (n - 2k) / n of the points for k wrong choices, n = number of options (5 if unknown).
+  function multiChoiceOptionCount(q) {
+    const n = Array.isArray(q?.options) ? q.options.length : 0;
+    return n >= 2 ? n : 5;
+  }
+
   function scoreObjectiveQuestion(q, pickedArr, maxPoints) {
     const picked = [...new Set((pickedArr || []).map((x) => String(x).toUpperCase()))].sort();
     const keys = [...new Set((q.answer_keys || []).map((x) => String(x).toUpperCase()))].sort();
@@ -41,13 +47,14 @@
     }
 
     if (q.question_type === "multi_choice") {
+      const optCount = multiChoiceOptionCount(q);
       if (picked.length === 0) {
         return {
           selected: [],
           score: 0,
           max_points: maxPts,
           is_correct: false,
-          diff_count: 5
+          diff_count: optCount
         };
       }
       const pSet = new Set(picked);
@@ -55,7 +62,7 @@
       let diff = 0;
       for (const x of pSet) if (!kSet.has(x)) diff += 1;
       for (const x of kSet) if (!pSet.has(x)) diff += 1;
-      const earned = Math.max(0, roundScore((maxPts * (5 - 2 * diff)) / 5));
+      const earned = Math.max(0, roundScore((maxPts * (optCount - 2 * diff)) / optCount));
       return {
         selected: picked,
         score: earned,
@@ -987,7 +994,7 @@
 
       const pendingFreeNotice = freeGraded < freeTotal
         ? `<span class="badge warn">尚有 ${freeTotal - freeGraded} 題非選待對照詳解自填得分</span>`
-        : `<span class="badge ok">${allFreeAuto ? "全卷 12 題已完成自動計分" : "全部非選題已完成評分"}</span>`;
+        : `<span class="badge ok">${allFreeAuto ? `全卷 ${this.flatItems.length} 題已完成自動計分` : "全部非選題已完成評分"}</span>`;
 
       return `
         <section class="exam-score-card" id="examScoreCard">
