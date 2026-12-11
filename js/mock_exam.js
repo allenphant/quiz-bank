@@ -659,6 +659,14 @@
         clearInterval(this.timerHandle);
         this.timerHandle = null;
       }
+      this.disposeInk();
+      this.zoomPan?.resetZoom({ silent: true, animate: false });
+    }
+
+    // Tear down every canvas controller on the paper and forget its undo history.
+    // Needed before any re-render: an old controller left behind keeps its strokes
+    // and undo stack, so 復原/清除 would silently edit the saved paper.
+    disposeInk() {
       this.forEachInkController((ctrl) => ctrl.destroy?.());
       this.inkControllers.clear();
       this.realtimeResenders.clear();
@@ -666,7 +674,6 @@
       this.assistInkControllers.clear();
       this.undoHistory = [];
       this.activeInk = null;
-      this.zoomPan?.resetZoom({ silent: true, animate: false });
     }
 
     redrawAllInk() {
@@ -1812,6 +1819,7 @@
       else this.sessions.unshift({ ...this.currentSession });
 
       this.updateTimerDisplay();
+      this.disposeInk();
       this.renderExamPaper();
       window.scrollTo({ top: 0, behavior: "smooth" });
       const totalStr = `${formatScoreNum(this.currentSession.total_score)} / ${formatScoreNum(this.currentSession.max_score || this.currentExam?.total_points || 100)}`;
