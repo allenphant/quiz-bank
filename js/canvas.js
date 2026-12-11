@@ -842,16 +842,24 @@
       return false;
     }
 
-    getLocalPoint(e) {
+    getLocalPoint(e, opts = null) {
       const rect = this.stageEl.getBoundingClientRect();
       const baseW = this.stageEl.offsetWidth || rect.width || 1;
       const scale = rect.width / baseW || 1;
       const x = e.clientX - rect.left;
       const y = (e.clientY - rect.top) / scale;
+      // Pen points keep their real x when the pen goes past the left/right edge, so
+      // the canvas clips them like it clips y. Clamping made the ink slide along the edge.
+      const lo = opts?.unclampedX ? -1 : 0;
+      const hi = opts?.unclampedX ? 2 : 1;
       return {
-        nx: round4(Math.max(0, Math.min(1, x / (rect.width || 1)))),
+        nx: round4(Math.max(lo, Math.min(hi, x / (rect.width || 1)))),
         y: round1(y)
       };
+    }
+
+    penPoint(e) {
+      return this.getLocalPoint(e, { unclampedX: true });
     }
 
     showEraserCursor(pt) {
@@ -891,7 +899,7 @@
 
         if (!this.shouldCapturePointer(e)) return;
         if (this.isInteractiveTarget(e.target)) {
-          this._suppressNextClick = true;
+          this._suppressNextClick = Date.now();
         }
         e.preventDefault();
         this.activePointerId = e.pointerId;
@@ -970,7 +978,7 @@
           tool: tool.mode,
           color: tool.color,
           width: tool.mode === "highlighter" ? round1(tool.width * 5.2) : tool.width,
-          pts: [pt]
+          pts: [this.penPoint(e)]
         };
         this.strokes.push(this.currentStroke);
         this.pushUndo({ type: "stroke", stroke: this.currentStroke });
@@ -999,10 +1007,13 @@
         if (this.laserActive) {
           LaserOverlay.move(e.clientX, e.clientY);
           if (this.onLaserEmit && this.stageKey) {
+            // Anchor each point to the area it is over, so on the other device the laser
+            // lands on the same text even when the areas above it have different heights.
+            const over = this.stageUnderPoint(e) || this;
             this.onLaserEmit({
               action: "move",
-              stageKey: this.stageKey,
-              pt: this.getAnchorPoint(e)
+              stageKey: over.stageKey || this.stageKey,
+              pt: over.getAnchorPoint(e)
             });
           }
           return;
@@ -1044,7 +1055,13 @@
         const rawCoalesced = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : null;
         const events = rawCoalesced && rawCoalesced.length > 0 ? rawCoalesced : [e];
         if (this.currentStroke.mode === "eraser_stroke" || this.currentStroke.mode === "eraser_partial") {
-          for (const ev of events) {
+          for (let i = 0; i < events.length; i++) {
+            const ev = events[i];
+            const next = this.findHandoffTarget(ev);
+            if (next) {
+              this.handOffEraser(next, ev, events.slice(i + 1), e.pointerId);
+              return;
+            }
             const pt = this.getLocalPoint(ev);
             this.showEraserCursor(pt);
             this.eraseAt(pt);
@@ -1059,7 +1076,7 @@
             this.handOffStroke(next, ev, events.slice(i + 1), e.pointerId);
             return;
           }
-          const pt = this.getLocalPoint(ev);
+          const pt = this.penPoint(ev);
           const pts = this.currentStroke.pts;
           const prev = pts[pts.length - 1];
           const dx = (pt.nx - prev.nx) * w;
@@ -1129,18 +1146,8 @@
 
         const finished = this.currentStroke;
         this.currentStroke = null;
-        if (finished && finished.mode === "eraser_stroke") {
-          if (finished.erased.length > 0) {
-            this.pushUndo({ type: "erase", items: finished.erased });
-            this.onChange(this);
-          }
-          return;
-        }
-        if (finished && finished.mode === "eraser_partial") {
-          if (finished.changed) {
-            this.pushUndo({ type: "replaceAll", prevStrokes: finished.prevStrokes });
-            this.onChange(this);
-          }
+        if (finished && (finished.mode === "eraser_stroke" || finished.mode === "eraser_partial")) {
+          this.finishEraser(finished);
           return;
         }
         if (finished) {
@@ -1155,8 +1162,12 @@
 
       // Suppress accidental button click right after erasing/drawing over an interactive button
       this.stageEl.addEventListener("click", (e) => {
-        if (!this._suppressNextClick) return;
+        // Only the click that ends this pen/eraser touch is swallowed. If that click
+        // never reaches this area (the stroke moved on to another area), the flag
+        // expires instead of eating the next real tap on an option or button.
+        const armedAt = this._suppressNextClick;
         this._suppressNextClick = false;
+        if (!armedAt || Date.now() - armedAt > 1500) return;
         e.preventDefault();
         e.stopPropagation();
       }, true);
@@ -1185,7 +1196,7 @@
     }
 
     findHandoffTarget(ev) {
-      if (!this.getHandoffTargets || !this.currentStroke || !this.currentStroke.pts) return null;
+      if (!this.getHandoffTargets || !this.currentStroke) return null;
       const rect = this.stageEl.getBoundingClientRect();
       const x = ev.clientX;
       const y = ev.clientY;
@@ -1200,11 +1211,53 @@
       return null;
     }
 
-    // Point where the segment a->b crosses the horizontal line at clientY = edgeY.
-    static crossAtY(a, b, edgeY) {
+    // The ink area (this one or a sibling) that a viewport point is over, for the laser.
+    stageUnderPoint(ev) {
+      const inside = (c) => {
+        if (!c || !c.stageEl || c.stageEl.offsetWidth <= 0 || c.stageEl.offsetHeight <= 0) return false;
+        const r = c.stageEl.getBoundingClientRect();
+        return ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+      };
+      if (inside(this)) return this;
+      const targets = this.getHandoffTargets ? (this.getHandoffTargets() || []) : [];
+      return targets.find((t) => t && t !== this && t.stageKey && inside(t)) || null;
+    }
+
+    // Liang-Barsky: the part [t0, t1] of segment a->b that lies inside rect, or null.
+    static segmentInRect(a, b, r) {
+      let t0 = 0;
+      let t1 = 1;
+      const dx = b.x - a.x;
       const dy = b.y - a.y;
-      const t = Math.abs(dy) < 0.0001 ? 1 : Math.max(0, Math.min(1, (edgeY - a.y) / dy));
-      return { x: a.x + (b.x - a.x) * t, y: edgeY };
+      const checks = [[-dx, a.x - r.left], [dx, r.right - a.x], [-dy, a.y - r.top], [dy, r.bottom - a.y]];
+      for (const [p, q] of checks) {
+        if (Math.abs(p) < 1e-9) {
+          if (q < 0) return null;
+          continue;
+        }
+        const t = q / p;
+        if (p < 0) { if (t > t1) return null; if (t > t0) t0 = t; }
+        else { if (t < t0) return null; if (t < t1) t1 = t; }
+      }
+      return [t0, t1];
+    }
+
+    static clampToRect(p, r) {
+      return { x: Math.max(r.left, Math.min(r.right, p.x)), y: Math.max(r.top, Math.min(r.bottom, p.y)) };
+    }
+
+    // Where the pen left rect on its way from a to b (works for top, bottom and sides).
+    static exitPoint(a, b, r) {
+      const seg = QuestionInkController.segmentInRect(a, b, r);
+      if (!seg) return QuestionInkController.clampToRect(a, r);
+      return { x: a.x + (b.x - a.x) * seg[1], y: a.y + (b.y - a.y) * seg[1] };
+    }
+
+    // Where the pen entered rect on its way from a to b.
+    static entryPoint(a, b, r) {
+      const seg = QuestionInkController.segmentInRect(a, b, r);
+      if (!seg) return QuestionInkController.clampToRect(b, r);
+      return { x: a.x + (b.x - a.x) * seg[0], y: a.y + (b.y - a.y) * seg[0] };
     }
 
     clampedLocalPoint(clientPt) {
@@ -1218,29 +1271,31 @@
       const stroke = this.currentStroke;
       const from = this._lastClient || { x: ev.clientX, y: ev.clientY };
       const to = { x: ev.clientX, y: ev.clientY };
-      const myRect = this.stageEl.getBoundingClientRect();
-      const nextRect = next.stageEl.getBoundingClientRect();
-      const goingDown = nextRect.top >= myRect.top;
-      const exitPt = QuestionInkController.crossAtY(from, to, goingDown ? myRect.bottom : myRect.top);
-      const entryPt = QuestionInkController.crossAtY(from, to, goingDown ? nextRect.top : nextRect.bottom);
+      const exitPt = QuestionInkController.exitPoint(from, to, this.stageEl.getBoundingClientRect());
+      const entryPt = QuestionInkController.entryPoint(from, to, next.stageEl.getBoundingClientRect());
 
-      // 1. Finish this piece at the edge; drop any points that fell outside the stage.
+      // 1. Finish this piece at the edge. Points the pen left outside this area on its
+      //    way out (a gap between areas) are dropped; earlier ones stay (the canvas clips them).
       const h = this.logicalHeight || this.stageEl.offsetHeight || 0;
-      stroke.pts = stroke.pts.filter((p) => p.y >= 0 && p.y <= h);
+      const isInside = (p) => p.y >= 0 && p.y <= h && p.nx >= 0 && p.nx <= 1;
+      let keep = stroke.pts.length;
+      while (keep > 1 && !isInside(stroke.pts[keep - 1])) keep -= 1;
+      stroke.pts = stroke.pts.slice(0, keep);
       stroke.pts.push(this.clampedLocalPoint(exitPt));
       this.currentStroke = null;
       this.activePointerId = null;
       this._lastClient = null;
+      this._suppressNextClick = false;
       try { this.stageEl.releasePointerCapture(pointerId); } catch (_) {}
       stroke.pts = compressPoints(stroke.pts, this.logicalWidth);
       this.redrawAll();
       this.onChange(this);
 
       // 2. Start the next piece on the other stage with the same pen settings.
-      next.beginHandoffStroke(stroke, entryPt, to, restEvents, pointerId);
+      next.beginHandoffStroke(stroke, entryPt, to, restEvents, pointerId, this);
     }
 
-    beginHandoffStroke(fromStroke, entryClient, curClient, restEvents, pointerId) {
+    beginHandoffStroke(fromStroke, entryClient, curClient, restEvents, pointerId, fromCtrl = null) {
       this.activePointerId = pointerId;
       try { this.stageEl.setPointerCapture(pointerId); } catch (_) {}
       if (this.selectedIndices.length > 0) this.clearSelection(false);
@@ -1249,13 +1304,14 @@
         tool: fromStroke.tool,
         color: fromStroke.color,
         width: fromStroke.width,
-        pts: [this.clampedLocalPoint(entryClient), this.getLocalPoint({ clientX: curClient.x, clientY: curClient.y })]
+        pts: [this.clampedLocalPoint(entryClient), this.penPoint({ clientX: curClient.x, clientY: curClient.y })]
       };
       this.strokes.push(this.currentStroke);
-      this.pushUndo({ type: "stroke", stroke: this.currentStroke });
+      // linkedTo: one tap of 復原 removes both pieces of a stroke that crossed areas.
+      this.pushUndo({ type: "stroke", stroke: this.currentStroke, linkedTo: fromCtrl });
       this._lastClient = { x: curClient.x, y: curClient.y };
       for (const ev of restEvents || []) {
-        const pt = this.getLocalPoint(ev);
+        const pt = this.penPoint(ev);
         this.currentStroke.pts.push(pt);
         this._lastClient = { x: ev.clientX, y: ev.clientY };
       }
@@ -1263,6 +1319,49 @@
       if (this.onLiveStroke && this.stageKey) {
         this._lastLiveEmitAt = performance.now();
         this.onLiveStroke(this.stageKey, this.currentStroke);
+      }
+    }
+
+    // Eraser: save what this area erased (one undo step), then keep erasing next door.
+    finishEraser(finished) {
+      const linkedTo = finished.linkedTo || null;
+      if (finished.mode === "eraser_stroke" && finished.erased.length > 0) {
+        this.pushUndo({ type: "erase", items: finished.erased, linkedTo });
+        this.onChange(this);
+        return true;
+      }
+      if (finished.mode === "eraser_partial" && finished.changed) {
+        this.pushUndo({ type: "replaceAll", prevStrokes: finished.prevStrokes, linkedTo });
+        this.onChange(this);
+        return true;
+      }
+      return false;
+    }
+
+    handOffEraser(next, ev, restEvents, pointerId) {
+      const finished = this.currentStroke;
+      this.currentStroke = null;
+      this.activePointerId = null;
+      this._suppressNextClick = false;
+      try { this.stageEl.releasePointerCapture(pointerId); } catch (_) {}
+      this.hideEraserCursor();
+      const pushed = this.finishEraser(finished);
+      next.beginHandoffEraser(ev, restEvents, pointerId, pushed ? this : (finished.linkedTo || null));
+    }
+
+    beginHandoffEraser(ev, restEvents, pointerId, linkedTo) {
+      this.activePointerId = pointerId;
+      try { this.stageEl.setPointerCapture(pointerId); } catch (_) {}
+      if (this.selectedIndices.length > 0) this.clearSelection(false);
+      this.onActivate(this);
+      const tool = this.getToolState();
+      this.currentStroke = (tool.eraserMode || "stroke") === "partial"
+        ? { mode: "eraser_partial", prevStrokes: deepCloneStrokes(this.strokes), changed: false, linkedTo }
+        : { mode: "eraser_stroke", erased: [], linkedTo };
+      for (const e2 of [ev, ...(restEvents || [])]) {
+        const pt = this.getLocalPoint(e2);
+        this.showEraserCursor(pt);
+        this.eraseAt(pt);
       }
     }
 
@@ -1542,6 +1641,7 @@
     undo() {
       if (this.previewMode || this.isReadOnly()) return false;
       this.clearSelection(false);
+      this.lastUndone = null;
       if (this.undoStack.length === 0) {
         if (this.strokes.length > 0) {
           this.strokes.pop();
@@ -1552,6 +1652,7 @@
         return false;
       }
       const action = this.undoStack.pop();
+      this.lastUndone = action;
       if (action.type === "stroke") {
         const idx = this.strokes.lastIndexOf(action.stroke);
         if (idx >= 0) this.strokes.splice(idx, 1);
@@ -1719,6 +1820,26 @@
   }
 
   QuestionInkController.stageRegistry = new Map();
+
+  // Shared 復原 for the practice card and the exam paper. A stroke (or an eraser swipe)
+  // that crossed areas is saved as one piece per area; undo them together.
+  QuestionInkController.undoFromHistory = function (history) {
+    while (history.length > 0) {
+      const ctrl = history.pop();
+      if (!ctrl || !ctrl.undo()) continue;
+      let last = ctrl;
+      let link = ctrl.lastUndone?.linkedTo || null;
+      let guard = 0;
+      while (link && guard++ < 20 && history[history.length - 1] === link) {
+        history.pop();
+        if (!link.undo()) break;
+        last = link;
+        link = link.lastUndone?.linkedTo || null;
+      }
+      return last;
+    }
+    return null;
+  };
 
   QuestionInkController.handleRemoteLaser = function (payload) {
     if (!payload || !payload.action) return;

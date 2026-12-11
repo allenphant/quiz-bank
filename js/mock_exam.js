@@ -397,12 +397,10 @@
           this.activeInk?.pasteFromClipboard?.();
         });
         bindInstantDockAction(document.getElementById("examDockUndo"), () => {
-          while (this.undoHistory.length > 0) {
-            const ctrl = this.undoHistory.pop();
-            if (ctrl && ctrl.undo()) {
-              this.activeInk = ctrl;
-              return;
-            }
+          const undone = window.QuestionInkController.undoFromHistory(this.undoHistory);
+          if (undone) {
+            this.activeInk = undone;
+            return;
           }
           if (this.activeInk?.undo?.()) return;
           const entry = this.flatItems[this.activeDotIndex];

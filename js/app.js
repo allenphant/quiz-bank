@@ -3106,12 +3106,10 @@
     });
 
     bindInstantDockAction(document.getElementById("dockUndo"), () => {
-      while (state.undoHistory.length > 0) {
-        const ctrl = state.undoHistory.pop();
-        if (ctrl && ctrl.undo()) {
-          state.activeInk = ctrl;
-          return;
-        }
+      const undone = window.QuestionInkController.undoFromHistory(state.undoHistory);
+      if (undone) {
+        state.activeInk = undone;
+        return;
       }
       if (state.activeInk?.undo?.()) return;
       const activeQ = getActiveQuestion();
