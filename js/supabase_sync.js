@@ -254,13 +254,17 @@
       const status = Number(err.status || 0);
       const msg = String(err.message || err || "");
       if (isLikelyNetworkError(err)) return "網路尚未穩定，稍後將重試";
-      if (status === 401 || msg.toLowerCase().includes("jwt") || msg.toLowerCase().includes("session")) {
+      // Only real sign-in problems count as an expired login. A message that merely
+      // names the mock_exam_sessions table is not one.
+      if (status === 401 || /jwt|auth session|refresh token|session (?:expired|not found|missing)/i.test(msg)) {
         this.authExpired = true;
         return "登入已過期，請重新輸入密碼後同步";
       }
-      if (code === "42501") return "權限驗證未通過 (42501)";
-      if (isMissingTableError(err)) return "模擬考資料表尚未建立";
-      return code ? `${code}: ${msg.slice(0, 60)}` : msg.slice(0, 70);
+      if (code === "42501") return "沒有權限存這筆資料，請告訴老師 (42501)";
+      if (code === "42P01" || code === "PGRST205") return `雲端資料表尚未建立，請告訴老師 (${code})`;
+      // Students see this line; keep the code for the teacher, not the English text.
+      try { console.warn("[sync] save refused", code || status, msg); } catch (_) {}
+      return `雲端沒有收下，請告訴老師${code ? ` (${code})` : status ? ` (${status})` : ""}`;
     }
 
     emitConnectivity(extra = {}) {
@@ -720,7 +724,10 @@
             return this.catalog;
           }
         }
-        this.onStatusChange("error", "讀取題庫失敗：" + (err.message || err));
+        this.onStatusChange("error", isLikelyNetworkError(err)
+          ? "讀取題庫失敗：網路不穩，請連上網路後重新開啟"
+          : "讀取題庫失敗，請重新開啟 App，若一直出現請告訴老師");
+        try { console.warn("[sync] catalog load failed", err); } catch (_) {}
         throw err;
       }
     }

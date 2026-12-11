@@ -2365,7 +2365,10 @@
             await renderWorkspace();
           }
         } catch (err) {
-          showToast("封存重練失敗：" + err.message);
+          showToast(/fetch|network|網路|abort|timeout/i.test(String(err?.message || err))
+            ? "封存重練失敗：網路不穩，請連上網路後再試"
+            : "封存重練失敗，請稍後再試，若一直出現請告訴老師");
+          try { console.warn("[archive] failed", err); } catch (_) {}
         } finally {
           setTopLoading(false);
         }
