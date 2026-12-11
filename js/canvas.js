@@ -711,7 +711,40 @@
       this.logicalHeight = baseH;
       this.dpr = w / baseW;
       this.recomputeSelectionBox();
+      if (this.fitPadToOtherInk()) return; // it resized and redrew already
       this.redrawAll();
+    }
+
+    // Ink may have been written after someone made the writing pad taller, but pad
+    // height is saved with the student's own work only. So the teacher's red pen in
+    // a pad the teacher made taller was cut off for the student (and for the teacher
+    // after reopening). Grow the pad here when strokes start below its bottom edge.
+    // Strokes that only run past the edge (they start inside) don't count.
+    fitPadToOtherInk() {
+      if (!this.padEl || this._fittingPad) return false;
+      const stageH = this.stageEl.offsetHeight;
+      if (!stageH) return false;
+      let maxY = 0;
+      for (const list of [this.strokes, this.overlayStrokes, this.bgStrokes]) {
+        for (const st of list || []) {
+          const pts = st?.pts;
+          if (!pts || !pts.length || !(pts[0].y > stageH - 4)) continue;
+          for (const p of pts) if (p.y > maxY) maxY = p.y;
+        }
+      }
+      const need = maxY + 16 - stageH;
+      if (need <= 0) return false;
+      const next = Math.min(MAX_PAD_HEIGHT, this.padHeight + Math.ceil(need / EXPAND_STEP) * EXPAND_STEP);
+      if (next <= this.padHeight) return false;
+      this._fittingPad = true;
+      try {
+        this.padHeight = next;
+        this.padEl.style.height = `${next}px`;
+        this.syncCanvasSize();
+      } finally {
+        this._fittingPad = false;
+      }
+      return true;
     }
 
     isInteractiveTarget(target) {
@@ -732,13 +765,13 @@
     setBackgroundStrokes(strokes) {
       this.bgStrokes = deepCloneStrokes(strokes || []);
       if (this.remoteLiveLayer === "bg") this.remoteLiveStroke = null;
-      this.redrawAll();
+      if (!this.fitPadToOtherInk()) this.redrawAll();
     }
 
     setOverlayStrokes(strokes) {
       this.overlayStrokes = deepCloneStrokes(strokes || []);
       if (this.remoteLiveLayer === "overlay") this.remoteLiveStroke = null;
-      this.redrawAll();
+      if (!this.fitPadToOtherInk()) this.redrawAll();
     }
 
     setRemoteLiveStroke(stroke, layer = "overlay") {
