@@ -1212,7 +1212,7 @@
             </div>
           </div>
           <div class="hub-card-actions">
-            <button type="button" class="btn primary enter-ch-btn" data-ch="${F.escapeHtml(ch.id)}">開始練習</button>
+            <button type="button" class="btn primary enter-ch-btn" data-ch="${F.escapeHtml(ch.id)}"${ch.rows.length ? "" : " disabled"}>${ch.rows.length ? "開始練習" : "尚無題目"}</button>
           </div>
         </article>`;
     }).join("");
@@ -1489,6 +1489,13 @@
   // Layer 4: Workspace (Vertical Document Stack: Chapter Row OR Filtered Playlist)
   // --------------------------------------------------------------------------
   async function openChapterWorkspace(chapterId, rowIdx = 0, variantIdx = 0, returnView = "chapters") {
+    // A chapter with no questions yet used to open a blank page under the previous
+    // chapter's title (or its old cards).
+    const chk = sync.catalog.byChapterId.get(chapterId);
+    if (!chk || !chk.rows?.length) {
+      showToast("這一章還沒有題目");
+      return;
+    }
     state.wsMode = "chapter";
     state.wsReturnView = returnView;
     state.wsIsMistakeMode = false;
