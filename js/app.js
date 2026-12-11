@@ -1264,9 +1264,10 @@
   const TOKEN_ICON = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5h3.25a1.75 1.75 0 0 1 0 3.5H11a1.75 1.75 0 0 0 0 3.5h3.5"></path><path d="M12 7.5v1.5"></path><path d="M12 16.5V18"></path></svg>`;
   const tokenState = { userId: null, data: null, open: false, loading: false, seq: 0 };
 
+  // Whose tokens the card shows: the student being viewed, otherwise the signed-in
+  // account. Teacher accounts earn tokens under the same rules, so they see their own.
   function tokenTargetUserId() {
     if (sync.isViewingStudent()) return sync.viewingStudentId;
-    if (sync.isTeacher() || sync.profile?.role === "editor") return null;
     return sync.user?.id || null;
   }
 
