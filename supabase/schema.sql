@@ -179,6 +179,8 @@ create table if not exists public.attempt_revisions (
   opened_hint boolean not null default false,
   strokes jsonb not null default '[]'::jsonb,
   pad_height integer not null default 260,
+  -- 封存當時的老師紅筆（由 migrations/20261211_archive_teacher_ink.sql 的觸發器寫入）
+  teacher_strokes jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
   unique (user_id, question_id, revision_no)
 );

@@ -2471,7 +2471,7 @@
         assistGroup.concept?.loadState({ strokes: stu.conceptStrokes }, { previewMode });
         assistGroup.hint?.loadState({ strokes: stu.hintStrokes }, { previewMode });
 
-        const ov = previewMode ? window.QuestionInkController.splitLayers([]) : tea;
+        const ov = tea;
         ink?.setOverlayStrokes(ov.qStrokes);
         solInk?.setOverlayStrokes(ov.solStrokes);
         assistGroup.bar?.setOverlayStrokes(ov.assistBarStrokes);
@@ -2480,13 +2480,13 @@
       }
 
       updateAssistNoteDots(itemEl, {
-        concept: stu.conceptStrokes.length + (previewMode ? 0 : tea.conceptStrokes.length),
-        hint: stu.hintStrokes.length + (previewMode ? 0 : tea.hintStrokes.length)
+        concept: stu.conceptStrokes.length + tea.conceptStrokes.length,
+        hint: stu.hintStrokes.length + tea.hintStrokes.length
       });
 
       const toggleBtn = itemEl.querySelector('[data-action="toggle-teacher-ink"]');
       if (toggleBtn) {
-        const hasTeacherInk = !previewMode && Array.isArray(teacherStrokes) && teacherStrokes.length > 0;
+        const hasTeacherInk = Array.isArray(teacherStrokes) && teacherStrokes.length > 0;
         toggleBtn.classList.toggle("hidden", !hasTeacherInk);
       }
     };
@@ -2548,7 +2548,8 @@
               const rev = revs[rIdx];
               if (!rev) return;
               state.activeRevisionByQid.set(q.id, rIdx);
-              loadAllLayers(rev.strokes || [], rev.pad_height || 260, true, []);
+              // Show the red pen the teacher left on that attempt (read-only).
+              loadAllLayers(rev.strokes || [], rev.pad_height || 260, true, Array.isArray(rev.teacher_strokes) ? rev.teacher_strokes : []);
               applyOptionVisuals(itemEl, q, rev.selected_options || []);
             }
           });

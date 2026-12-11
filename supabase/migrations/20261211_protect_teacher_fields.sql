@@ -18,8 +18,9 @@ security definer
 set search_path = public
 as $$
 begin
-  -- 伺服器端操作（auth.uid() 為空）與老師帳號不受限制
-  if auth.uid() is null or public.is_teacher() then
+  -- 伺服器端操作（auth.uid() 為空）、老師帳號、以及本專案觸發器內發出的更新不受限制
+  -- （例如 20261211_archive_teacher_ink.sql 在學生重練時清空已封存的紅筆）
+  if auth.uid() is null or public.is_teacher() or pg_trigger_depth() > 1 then
     return new;
   end if;
 
