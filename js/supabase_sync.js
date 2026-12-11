@@ -1974,6 +1974,29 @@
         { table: "mock_exams", rows: bundle.mock_exams || [] }
       ];
 
+      // Check the whole file before writing anything, so a bad file can't leave half an import.
+      for (const st of steps) {
+        if (!Array.isArray(st.rows)) throw new Error(`JSON 格式不正確：${st.table} 必須是陣列`);
+        const seen = new Set();
+        st.rows.forEach((row, idx) => {
+          const id = row && row.id != null ? String(row.id).trim() : "";
+          if (!id) throw new Error(`JSON 格式不正確：${st.table} 第 ${idx + 1} 筆沒有 id`);
+          if (seen.has(id)) throw new Error(`JSON 格式不正確：${st.table} 有重複的 id「${id}」`);
+          seen.add(id);
+        });
+      }
+
+      // Questions that are live now, in the subjects this file covers, but missing from the file.
+      // Returned to the caller, which asks before taking them down (the file may be partial on purpose).
+      const bundleSubjectIds = new Set(bundle.subjects.map((s) => String(s.id)));
+      const bundleQuestionIds = new Set(bundle.questions.map((q) => String(q.id)));
+      const staleQuestionIds = (this.catalog.questions || [])
+        .filter((q) => q.is_active !== false
+          && bundleSubjectIds.has(String(q.subject_id))
+          && !bundleQuestionIds.has(String(q.id)))
+        .map((q) => q.id);
+
+      let written = 0;
       for (const st of steps) {
         if (!st.rows.length) continue;
         const chunkSize = 25;
@@ -1984,8 +2007,13 @@
             .upsert(chunk, { onConflict: "id" });
           if (error) {
             if (st.table === "mock_exams" && isMissingTableError(error)) break;
-            throw new Error(`匯入 ${st.table} 失敗：${error.message}`);
+            await this.loadCatalog(true).catch(() => {});
+            throw new Error(
+              `匯入 ${st.table} 失敗：${error.message}`
+              + (written ? `（已先寫入 ${written} 筆；匯入可以重複執行，修正後再匯入同一個檔案即可補齊）` : "")
+            );
           }
+          written += chunk.length;
         }
       }
 
@@ -1996,7 +2024,36 @@
       } catch (_) {}
 
       await this.loadCatalog(true);
-      return { questions: bundle.questions.length, migrated };
+      return { questions: bundle.questions.length, migrated, staleQuestionIds };
+    }
+
+    // Soft-take-down many questions at once (attempts and ink are kept; "恢復" brings one back).
+    async deactivateQuestions(questionIds) {
+      if (!this.isTeacher()) throw new Error("僅管理員可調整題目狀態");
+      if (!this.requireOnline("下架題目")) throw new Error("離線模式無法調整題目狀態");
+      const ids = Array.from(new Set((questionIds || []).map(String))).filter(Boolean);
+      if (!ids.length) return 0;
+      if (this.mockMode) {
+        const idSet = new Set(ids);
+        window.__QUIZ_MOCK__.bundle.questions.forEach((q) => {
+          if (idSet.has(String(q.id))) q.is_active = false;
+        });
+        this.hydrateCatalog(window.__QUIZ_MOCK__.bundle);
+        return ids.length;
+      }
+      const chunkSize = 50;
+      for (let i = 0; i < ids.length; i += chunkSize) {
+        const { error } = await this.client
+          .from("questions")
+          .update({ is_active: false })
+          .in("id", ids.slice(i, i + chunkSize));
+        if (error) {
+          await this.loadCatalog(true).catch(() => {});
+          throw error;
+        }
+      }
+      await this.loadCatalog(true);
+      return ids.length;
     }
 
     exportCatalogBundle() {
