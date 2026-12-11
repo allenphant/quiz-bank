@@ -2060,7 +2060,9 @@
       onLiveStroke: (stageKey, stroke) => {
         sync.emitRealtimeLiveStroke(stageKey, stroke, sync.isViewingStudent() ? "overlay" : "bg");
       },
-      onChange: () => commitCombinedStrokes()
+      onChange: () => commitCombinedStrokes(),
+      // Let one pen stroke run across the question, the guide bar/panels and the solution notes.
+      getHandoffTargets: () => [ink, assistBarInk, conceptInk, hintInk, solInk].filter(Boolean)
     };
 
     const ink = new window.QuestionInkController({
