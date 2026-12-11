@@ -30,6 +30,46 @@
     "updated_at"
   ].join(", ");
 
+  // Supabase's REST API (PostgREST) returns at most `max_rows` rows per request
+  // (1000 by default) and silently drops the rest. Every list query that can
+  // grow past that goes through fetchAllPages(), which walks .range() pages until
+  // a short page comes back. PAGE_SIZE must not exceed the project's API
+  // "Max rows" setting, or paging stops after the first page.
+  const PAGE_SIZE = 1000;
+
+  // buildQuery must return a fresh, fully ordered query builder on every call
+  // (builders are single-use), ending with a unique tie-breaker such as id so
+  // rows can't shift between pages.
+  async function fetchAllPages(buildQuery, { pageSize = PAGE_SIZE, maxPages = 500 } = {}) {
+    const rows = [];
+    for (let page = 0; page < maxPages; page++) {
+      const from = page * pageSize;
+      const { data, error } = await buildQuery().range(from, from + pageSize - 1);
+      if (error) return { data: null, error };
+      const batch = Array.isArray(data) ? data : [];
+      for (const row of batch) rows.push(row);
+      if (batch.length < pageSize) break;
+    }
+    return { data: rows, error: null };
+  }
+
+  // Newest-first by updated_at, for lists that were paged by id. Paging directly by
+  // updated_at would skip rows that get updated while the pages are being read.
+  function toEpochMs(ts) {
+    // Postgres sends microseconds (".123456"); older Safari only parses up to 3 digits.
+    const t = String(ts || "").replace(/(\.\d{3})\d+/, "$1");
+    return Date.parse(t) || 0;
+  }
+
+  function sortByUpdatedDesc(rows) {
+    return (rows || []).sort((a, b) => {
+      const ta = toEpochMs(a?.updated_at);
+      const tb = toEpochMs(b?.updated_at);
+      if (tb !== ta) return tb - ta;
+      return (Number(b?.id) || 0) - (Number(a?.id) || 0);
+    });
+  }
+
   function isLikelyNetworkError(err) {
     if (!err) return false;
     if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
@@ -552,11 +592,11 @@
       this.onStatusChange("saving", "載入題庫資料中...");
       try {
         const [subRes, chRes, rowRes, qRes, examRes] = await Promise.all([
-          this.client.from("subjects").select("*").order("sort_order", { ascending: true }),
-          this.client.from("chapters").select("*").order("sort_order", { ascending: true }),
-          this.client.from("concept_rows").select("*").order("sort_order", { ascending: true }),
-          this.client.from("questions").select("*").order("sort_order", { ascending: true }),
-          this.client.from("mock_exams").select("*").order("sort_order", { ascending: true })
+          fetchAllPages(() => this.client.from("subjects").select("*").order("sort_order", { ascending: true }).order("id", { ascending: true })),
+          fetchAllPages(() => this.client.from("chapters").select("*").order("sort_order", { ascending: true }).order("id", { ascending: true })),
+          fetchAllPages(() => this.client.from("concept_rows").select("*").order("sort_order", { ascending: true }).order("id", { ascending: true })),
+          fetchAllPages(() => this.client.from("questions").select("*").order("sort_order", { ascending: true }).order("id", { ascending: true })),
+          fetchAllPages(() => this.client.from("mock_exams").select("*").order("sort_order", { ascending: true }).order("id", { ascending: true }))
             .then((r) => r)
             .catch((e) => ({ data: [], error: e }))
         ]);
@@ -730,10 +770,11 @@
       }
 
       try {
-        const { data, error } = await this.client
+        const { data, error } = await fetchAllPages(() => this.client
           .from("question_attempts")
           .select(ATTEMPT_META_COLS)
-          .eq("user_id", targetUserId);
+          .eq("user_id", targetUserId)
+          .order("id", { ascending: true }));
         if (error) throw error;
 
         const map = {};
@@ -764,15 +805,17 @@
       const uid = this.user.id;
       try {
         const [attRes, revRes] = await Promise.all([
-          this.client
+          fetchAllPages(() => this.client
             .from("question_attempts")
             .select("question_id, strokes, pad_height")
-            .eq("user_id", uid),
-          this.client
+            .eq("user_id", uid)
+            .order("id", { ascending: true })),
+          fetchAllPages(() => this.client
             .from("attempt_revisions")
             .select("id, question_id, revision_no, mode, selected_options, is_correct, duration_seconds, opened_concept, opened_hint, strokes, pad_height, created_at")
             .eq("user_id", uid)
             .order("revision_no", { ascending: true })
+            .order("id", { ascending: true }))
         ]);
         if (attRes.error || revRes.error) return false;
 
@@ -1387,11 +1430,12 @@
       }
 
       try {
-        const { data, error } = await this.client
+        const { data: pagedRows, error } = await fetchAllPages(() => this.client
           .from("mock_exam_sessions")
           .select("*")
           .eq("user_id", targetUserId)
-          .order("updated_at", { ascending: false });
+          .order("id", { ascending: true }));
+        const data = pagedRows ? sortByUpdatedDesc(pagedRows) : pagedRows;
         if (error) {
           if (isMissingTableError(error)) return this.mergePendingExamSessions(targetUserId, []);
           throw error;
@@ -1772,10 +1816,11 @@
       }
       if (!this.client || !this.isTeacher()) return [];
       if (!this.requireOnline("載入學員名單")) throw new Error("離線模式無法讀取學員名單");
-      const { data, error } = await this.client
+      const { data, error } = await fetchAllPages(() => this.client
         .from("profiles")
         .select("id, email, display_name, role, allowed_subjects, created_at")
-        .order("created_at", { ascending: true });
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true }));
       if (!error && Array.isArray(data)) {
         this.students = data.map((s) => ({
           ...s,
@@ -1797,20 +1842,20 @@
         };
       }
       const [attRes, examRes] = await Promise.all([
-        this.client
+        fetchAllPages(() => this.client
           .from("question_attempts")
           .select(ATTEMPT_META_COLS)
-          .order("updated_at", { ascending: false }),
-        this.client
+          .order("id", { ascending: true })),
+        fetchAllPages(() => this.client
           .from("mock_exam_sessions")
           .select("id, client_session_id, user_id, exam_id, attempt_no, status, started_at, submitted_at, duration_seconds, overtime_seconds, objective_score, subjective_score, total_score, max_score, item_results, updated_at")
-          .order("updated_at", { ascending: false })
+          .order("id", { ascending: true }))
           .then((r) => r)
           .catch((e) => ({ data: [], error: e }))
       ]);
       if (attRes.error) throw attRes.error;
-      const examSessions = (examRes && !examRes.error && Array.isArray(examRes.data)) ? examRes.data : [];
-      return { students: this.students, attempts: attRes.data || [], examSessions };
+      const examSessions = (examRes && !examRes.error && Array.isArray(examRes.data)) ? sortByUpdatedDesc(examRes.data) : [];
+      return { students: this.students, attempts: sortByUpdatedDesc(attRes.data || []), examSessions };
     }
 
     async updateStudentProfile(studentId, patch) {
@@ -2201,4 +2246,5 @@
   }
 
   window.SyncManager = SyncManager;
+  window.SyncManager.fetchAllPages = fetchAllPages;
 })();
