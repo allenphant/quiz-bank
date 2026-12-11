@@ -89,6 +89,15 @@
     );
   }
 
+  // Newest first by the day it was earned (back-filled tokens carry their original day), then by id.
+  function sortTokenLedger(rows) {
+    return (rows || []).slice().sort((a, b) => {
+      const da = String(a.created_on || ""), db = String(b.created_on || "");
+      if (da !== db) return da < db ? 1 : -1;
+      return (Number(b.id) || 0) - (Number(a.id) || 0);
+    });
+  }
+
   function isMissingTableError(err) {
     if (!err) return false;
     const code = String(err.code || "");
@@ -2250,7 +2259,7 @@
         if (isMissingTableError(err)) return empty;
         throw err;
       }
-      return { available: true, rules: rulesRes.data || [], ledger: (ledgerRes.data || []).slice().reverse() };
+      return { available: true, rules: rulesRes.data || [], ledger: sortTokenLedger(ledgerRes.data) };
     }
 
     async loadAllTokenData() {
@@ -2269,7 +2278,7 @@
         if (isMissingTableError(err)) return empty;
         throw err;
       }
-      return { available: true, rules: rulesRes.data || [], ledger: (ledgerRes.data || []).slice().reverse() };
+      return { available: true, rules: rulesRes.data || [], ledger: sortTokenLedger(ledgerRes.data) };
     }
 
     async adjustTokens(studentId, amount, reason) {

@@ -1200,6 +1200,7 @@
       const wk = String(d.week || "").slice(5).replace("-", "/");
       sub = `${wk} 那週練習 ${d.days ?? "-"} 天${d.grace ? "（用掉本月補簽）" : ""}`;
     }
+    if (d.backfill) sub = sub ? `${sub}（依過去紀錄補發）` : "依過去紀錄補發";
     return { title, sub };
   }
 
