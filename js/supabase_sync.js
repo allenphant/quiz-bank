@@ -30,6 +30,10 @@
     "updated_at"
   ].join(", ");
 
+  // Supabase Realtime drops a broadcast bigger than the plan's message limit
+  // (256 KB on the free plan) with no error, so ink above this is sent in parts.
+  const REALTIME_MAX_PAYLOAD_CHARS = 200000;
+
   // Supabase's REST API (PostgREST) returns at most `max_rows` rows per request
   // (1000 by default) and silently drops the rest. Every list query that can
   // grow past that goes through fetchAllPages(), which walks .range() pages until
@@ -150,6 +154,12 @@
       this.onGuardBlocked = () => {};
       this.onRealtimeEvent = () => {};
       this.onRealtimeStateChange = () => {};
+      // Called when another device appears in the room (or we rejoin), so the app can
+      // resend its current ink: anything drawn while the peer was away is not lost.
+      this.onRealtimePeerJoined = () => {};
+      this._realtimePeerKeys = new Set();
+      this._peerJoinTimer = 0;
+      this._inkChunkBuffers = new Map();
 
       this.realtimeClientId = "cli_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36);
       this.realtimeChannel = null;
@@ -2032,6 +2042,12 @@
       this.realtimeStatus = "disconnected";
       this.realtimePeerOnline = false;
       this.realtimePeerNames = [];
+      this._realtimePeerKeys = new Set();
+      this._inkChunkBuffers.clear();
+      if (this._peerJoinTimer) {
+        clearTimeout(this._peerJoinTimer);
+        this._peerJoinTimer = 0;
+      }
       if (ch) {
         try {
           if (typeof ch.__cleanup === "function") ch.__cleanup();
@@ -2067,7 +2083,9 @@
 
       const dispatchIncoming = (event, payload) => {
         if (!payload || payload.senderClientId === this.realtimeClientId) return;
-        this.onRealtimeEvent(event, payload);
+        const full = payload.chunk ? this.reassembleInkChunk(payload) : payload;
+        if (!full) return;
+        this.onRealtimeEvent(event, full);
       };
 
       // Optional test/local BroadcastChannel hook (enables deterministic two-page E2E tests!)
@@ -2078,6 +2096,7 @@
           this.realtimePeerOnline = peers.size > 0;
           this.realtimePeerNames = [...peers.values()].map((p) => p.name || p.role);
           this.emitRealtimeState();
+          this.notePeerKeys([...peers.keys()]);
         };
         bc.onmessage = (ev) => {
           const msg = ev.data || {};
@@ -2136,14 +2155,19 @@
         if (this.realtimeChannel !== channel) return;
         const pres = channel.presenceState() || {};
         const names = [];
+        const keys = [];
         for (const [k, entries] of Object.entries(pres)) {
           if (k === this.realtimeClientId) continue;
           const first = Array.isArray(entries) ? entries[0] : entries;
-          if (first) names.push(first.name || (first.role === "teacher" ? "老師" : "學員"));
+          if (first) {
+            keys.push(k);
+            names.push(first.name || (first.role === "teacher" ? "老師" : "學員"));
+          }
         }
         this.realtimePeerOnline = names.length > 0;
         this.realtimePeerNames = names;
         this.emitRealtimeState();
+        this.notePeerKeys(keys);
       });
 
       this.realtimeChannel = channel;
@@ -2259,9 +2283,84 @@
       });
     }
 
+    // A device we hadn't seen (a peer joining, or everyone again after we reconnect)
+    // gets our current ink resent, debounced so a burst of presence syncs sends once.
+    notePeerKeys(keys) {
+      const next = new Set(keys || []);
+      let hasNew = false;
+      for (const k of next) {
+        if (!this._realtimePeerKeys.has(k)) hasNew = true;
+      }
+      this._realtimePeerKeys = next;
+      if (!hasNew) return;
+      if (this._peerJoinTimer) clearTimeout(this._peerJoinTimer);
+      this._peerJoinTimer = setTimeout(() => {
+        this._peerJoinTimer = 0;
+        if (this.realtimeStatus !== "connected" || !this.realtimePeerOnline) return;
+        try { this.onRealtimePeerJoined(); } catch (_) {}
+      }, 400);
+    }
+
     emitRealtimeInkSync(eventName, payload) {
       if (!eventName || !payload || this.realtimeStatus !== "connected") return;
-      this.broadcastClassroom(eventName, payload);
+      const strokes = Array.isArray(payload.strokes) ? payload.strokes : null;
+      let size = 0;
+      try { size = JSON.stringify(payload).length; } catch (_) { size = 0; }
+      if (!strokes || size <= REALTIME_MAX_PAYLOAD_CHARS || strokes.length < 2) {
+        this.broadcastClassroom(eventName, payload);
+        return;
+      }
+      // Too big for one Realtime message (the server drops oversized messages
+      // without an error): split the stroke list into parts the receiver puts
+      // back together before applying.
+      const parts = [];
+      let current = [];
+      let currentSize = 0;
+      const budget = REALTIME_MAX_PAYLOAD_CHARS - 2000;
+      for (const st of strokes) {
+        let stSize = 0;
+        try { stSize = JSON.stringify(st).length + 1; } catch (_) { stSize = 1; }
+        if (current.length > 0 && currentSize + stSize > budget) {
+          parts.push(current);
+          current = [];
+          currentSize = 0;
+        }
+        current.push(st);
+        currentSize += stSize;
+      }
+      if (current.length > 0) parts.push(current);
+      const id = `${this.realtimeClientId}:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 7)}`;
+      parts.forEach((part, idx) => {
+        this.broadcastClassroom(eventName, {
+          ...payload,
+          strokes: part,
+          chunk: { id, idx, total: parts.length }
+        });
+      });
+    }
+
+    reassembleInkChunk(payload) {
+      const c = payload.chunk;
+      if (!c || !c.id || !Number.isInteger(c.idx) || !Number.isInteger(c.total) || c.total < 1 || c.total > 500 || c.idx < 0 || c.idx >= c.total) {
+        return null;
+      }
+      const now = Date.now();
+      for (const [key, buf] of this._inkChunkBuffers) {
+        if (now - buf.at > 15000) this._inkChunkBuffers.delete(key);
+      }
+      let buf = this._inkChunkBuffers.get(c.id);
+      if (!buf) {
+        buf = { at: now, total: c.total, parts: new Array(c.total), got: 0 };
+        this._inkChunkBuffers.set(c.id, buf);
+      }
+      if (!buf.parts[c.idx]) {
+        buf.parts[c.idx] = Array.isArray(payload.strokes) ? payload.strokes : [];
+        buf.got += 1;
+      }
+      if (buf.got < buf.total) return null;
+      this._inkChunkBuffers.delete(c.id);
+      const { chunk, ...rest } = payload;
+      return { ...rest, strokes: buf.parts.flat() };
     }
   }
 
