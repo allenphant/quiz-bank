@@ -935,7 +935,9 @@
           this.detailCache.set(cacheKey, stored);
           return stored;
         }
-        return { strokes: [], pad_height: 260, revisions: [] };
+        // Nothing on this device: if the cloud has ink we can't see it, so the
+        // caller must not treat this as an empty card (it would save over the ink).
+        return { strokes: [], pad_height: 260, revisions: [], _loadFailed: expectStrokes };
       }
 
       // Check if we have unsynced local work for this question; if so, prefer IndexedDB local state!
@@ -1018,7 +1020,7 @@
         if (stored) {
           return { teacher_strokes: [], ...stored };
         }
-        return { strokes: [], teacher_strokes: [], pad_height: 260, revisions: [] };
+        return { strokes: [], teacher_strokes: [], pad_height: 260, revisions: [], _loadFailed: true };
       }
     }
 

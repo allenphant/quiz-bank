@@ -72,6 +72,9 @@
   let feedbackTimer = null;
   let docLazyObserver = null;
   let hydratedQids = new Set();
+  // Cards whose saved ink hasn't loaded yet (or failed to load). Writing is blocked
+  // on them, so a new stroke can never be saved over ink that isn't on screen.
+  const inkNotReadyQids = new Set();
   // qId -> function that resends this device's current ink for that question to the
   // live-classroom peer. Only questions drawn on in this view are listed; the rest
   // are already saved and the peer loads them from the database.
@@ -1508,6 +1511,7 @@
       docLazyObserver = null;
     }
     hydratedQids.clear();
+    inkNotReadyQids.clear();
     realtimeResenders.clear();
     forEachInkController((c) => c.destroy());
     state.inkControllers.clear();
@@ -1962,6 +1966,15 @@
 
   function bindQuestionCard(slideEl, q) {
     const att = getAttempt(q);
+    inkNotReadyQids.add(q.id);
+    slideEl.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "pen" && !(e.pointerType === "touch" && state.tool.fingerDraw)) return;
+      if (!inkNotReadyQids.has(q.id) || !e.target.closest(".q-stage, .assist-section, .sol-ink-stage")) return;
+      const now = Date.now();
+      if (now - (bindQuestionCard._lastWaitToast || 0) < 2500) return;
+      bindQuestionCard._lastWaitToast = now;
+      showToast(slideEl.querySelector("[data-ink-retry]") ? "這題的筆跡還沒載入成功，請先點「重試」" : "筆跡載入中，請稍候再寫");
+    }, true);
     const stageEl = slideEl.querySelector(".q-stage");
     const sizerEl = slideEl.querySelector(".q-stage-sizer");
     const canvasEl = stageEl?.querySelector(".q-canvas");
@@ -2042,7 +2055,7 @@
     const sharedInkHooks = {
       getToolState: () => state.tool,
       getScale: () => (cardZoomPan ? cardZoomPan.getScale() : 1),
-      isReadOnly: () => isQuestionRevisionPreview(q.id),
+      isReadOnly: () => isQuestionRevisionPreview(q.id) || inkNotReadyQids.has(q.id),
       onActivate: (ctrl) => {
         state.activeInk = ctrl;
         const idx = Number(slideEl.dataset.qidx);
@@ -2378,11 +2391,29 @@
     const padEl = itemEl.querySelector(".q-pad");
     if (!isCached && padEl) padEl.classList.add("loading-ink");
 
+    const showInkLoadFailed = () => {
+      const stage = itemEl.querySelector(".q-stage");
+      if (!stage || stage.querySelector("[data-ink-retry]")) return;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ink-load-retry";
+      btn.dataset.inkRetry = "1";
+      btn.textContent = "筆跡載入失敗・點此重試（重試成功前無法書寫，以免蓋掉原本的筆跡）";
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        btn.remove();
+        hydratedQids.delete(q.id);
+        hydrateQuestionCard(q, itemEl);
+      });
+      stage.appendChild(btn);
+    };
+
     let detail = { strokes: [], pad_height: 260, revisions: [] };
     try {
       detail = await sync.loadQuestionDetail(q.id, { expectStrokes });
     } catch (_) {
       hydratedQids.delete(q.id);
+      if (seq === hydrateRenderSeq) showInkLoadFailed();
       return;
     } finally {
       if (padEl) padEl.classList.remove("loading-ink");
@@ -2391,6 +2422,14 @@
       hydratedQids.delete(q.id);
       return;
     }
+    if (detail?._loadFailed) {
+      // Keep the card locked and leave att.strokes alone, so timer/option saves
+      // stay metadata-only and never replace the cloud ink with an empty list.
+      hydratedQids.delete(q.id);
+      showInkLoadFailed();
+      return;
+    }
+    inkNotReadyQids.delete(q.id);
 
     const loadAllLayers = (studentStrokes, padH, previewMode, teacherStrokes = []) => {
       const stu = window.QuestionInkController.splitLayers(studentStrokes);

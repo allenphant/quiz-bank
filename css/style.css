@@ -1871,6 +1871,25 @@ html, body {
   opacity: 0.72;
   animation: pulseFade 1.2s ease-in-out infinite;
 }
+/* Saved ink failed to load: writing stays locked until a retry succeeds */
+.ink-load-retry {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  max-width: calc(100% - 28px);
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--warn-border, #f59e0b);
+  background: var(--warn-bg, #fffbeb);
+  color: var(--warn, #b45309);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+}
 @keyframes pulseFade {
   0%, 100% { opacity: 0.45; }
   50% { opacity: 0.85; }
