@@ -261,7 +261,7 @@
         this.emitConnectivity();
         return 0;
       }
-      this.pendingCount = await this.store.countPending(this.user.id);
+      this.pendingCount = (await this.store.countPending(this.user.id)) + this.teacherInkPendingCount();
       if (this.pendingCount === 0) {
         this.lastSyncError = null;
         this.retryCount = 0;
@@ -358,6 +358,10 @@
       for (const e of atts) await this.store.delPendingAttempt(uid, e.value?.question_id || e.key.split("::")[1]);
       for (const e of revs) await this.store.delPendingRevision(e.key);
       for (const e of exams) await this.store.delPendingExamSession(uid, e.value?.client_session_id || e.key.split("::")[1]);
+      if (this.isTeacher()) {
+        this._teacherInkQueue = {};
+        this.writeTeacherInkQueue();
+      }
       this.lastSyncError = null;
       this.retryCount = 0;
       await this.refreshPendingCount();
@@ -1185,6 +1189,7 @@
     }
 
     async flushAllPending() {
+      if (this.user && this.isTeacher()) await this.flushTeacherInk();
       for (const [qId, timer] of this.saveTimers.entries()) {
         clearTimeout(timer);
         this.saveTimers.delete(qId);
@@ -1211,6 +1216,7 @@
         this.cancelRetryTimers();
       }
       if (!this.checkOnline()) return 0;
+      if (this.isTeacher() && this.teacherInkPendingCount() > 0) await this.flushTeacherInk();
 
       const uid = this.user.id;
       const pendingRevs = await this.store.getPendingRevisions(uid);
@@ -1749,93 +1755,189 @@
       return true;
     }
 
+    // ------------------------------------------------------------------------
+    // Teacher red-pen saves: queued until the server confirms
+    // Every change is kept in localStorage (per teacher) until its RPC succeeds,
+    // so a dropped connection, a failed save or closing the app right after
+    // drawing never loses the red pen. Retries on reconnect, on return to the
+    // app, on a back-off timer and on the next app start.
+    // ------------------------------------------------------------------------
+    teacherInkStorageKey() {
+      return this.user ? `qb_teacher_ink_pending::${this.user.id}` : null;
+    }
+
+    readTeacherInkQueue() {
+      if (this._teacherInkQueue) return this._teacherInkQueue;
+      let q = {};
+      const key = this.teacherInkStorageKey();
+      if (key) {
+        try { q = JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (_) { q = {}; }
+      }
+      this._teacherInkQueue = q;
+      this._teacherInkQueueUser = this.user?.id || null;
+      return q;
+    }
+
+    writeTeacherInkQueue() {
+      const key = this.teacherInkStorageKey();
+      if (!key) return;
+      const q = this._teacherInkQueue || {};
+      try {
+        if (Object.keys(q).length === 0) localStorage.removeItem(key);
+        else localStorage.setItem(key, JSON.stringify(q));
+      } catch (_) {
+        // Storage full or blocked: the in-memory queue still retries while the app stays open.
+      }
+    }
+
+    teacherInkPendingCount() {
+      if (!this.user || !this.isTeacher()) return 0;
+      if (this._teacherInkQueueUser && this._teacherInkQueueUser !== this.user.id) this._teacherInkQueue = null;
+      return Object.keys(this.readTeacherInkQueue()).length;
+    }
+
+    queueTeacherInkJob(jobKey, job, { immediate = false, delayMs = 650 } = {}) {
+      const q = this.readTeacherInkQueue();
+      this._teacherInkSeq = (this._teacherInkSeq || 0) + 1;
+      q[jobKey] = { ...job, seq: this._teacherInkSeq };
+      this.writeTeacherInkQueue();
+      if (!this._teacherInkTimers) this._teacherInkTimers = new Map();
+      const prevTimer = this._teacherInkTimers.get(jobKey);
+      if (prevTimer) clearTimeout(prevTimer);
+      if (immediate) {
+        this._teacherInkTimers.delete(jobKey);
+        return this.flushTeacherInk([jobKey]);
+      }
+      this._teacherInkTimers.set(jobKey, setTimeout(() => {
+        this._teacherInkTimers.delete(jobKey);
+        this.flushTeacherInk([jobKey]);
+      }, delayMs));
+      return undefined;
+    }
+
+    async sendTeacherInkJob(job) {
+      if (this.mockMode) {
+        if (job.type === "note") {
+          const existing = (window.__QUIZ_MOCK__.attempts || []).find((a) => a.user_id === job.studentId && a.question_id === job.questionId);
+          if (existing) existing.teacher_note = job.note;
+        } else if (job.type === "exam") {
+          const existing = (window.__QUIZ_MOCK__.examSessions || []).find((x) => x.id === job.sessionId);
+          if (existing) existing.teacher_strokes_by_question = job.payload;
+        } else {
+          const existing = (window.__QUIZ_MOCK__.attempts || []).find((a) => a.user_id === job.studentId && a.question_id === job.questionId);
+          if (existing) existing.teacher_strokes = job.strokes;
+        }
+        return { ok: true };
+      }
+      if (!this.client) return { ok: false, retry: true };
+      if (job.type === "note") {
+        const { error: noteErr } = await this.client.rpc("save_teacher_note", {
+          p_user_id: job.studentId,
+          p_question_id: job.questionId,
+          p_note: job.note
+        });
+        return noteErr ? { ok: false, retry: true, text: String(noteErr.message || "") } : { ok: true };
+      }
+      const { error } = job.type === "exam"
+        // mock_exam_sessions.id is a bigint; the RPC takes it as a number.
+        ? await this.client.rpc("save_exam_teacher_strokes", { p_session_id: Number(job.sessionId), p_teacher_strokes: job.payload })
+        : await this.client.rpc("save_teacher_strokes", { p_user_id: job.studentId, p_question_id: job.questionId, p_strokes: job.strokes });
+      if (!error) return { ok: true };
+      const msg = String(error.message || "") + String(error.code || "");
+      if (job.type === "exam" && /save_exam_teacher_strokes|PGRST202|42883|22P02|type uuid/i.test(msg)) {
+        return { ok: false, retry: false, text: "請先於 Supabase SQL Editor 執行 supabase/migrations/20261211_fix_exam_teacher_strokes_bigint.sql" };
+      }
+      if (job.type !== "exam" && /save_teacher_strokes|PGRST202|42883/i.test(msg)) {
+        return { ok: false, retry: false, text: "請先於 Supabase SQL Editor 執行 schema_teacher_ink.sql" };
+      }
+      return { ok: false, retry: true, text: String(error.message || "") };
+    }
+
+    async flushTeacherInk(onlyKeys = null) {
+      if (!this.user || !this.isTeacher()) return true;
+      const q = this.readTeacherInkQueue();
+      const keys = (onlyKeys || Object.keys(q)).filter((k) => q[k]);
+      if (keys.length === 0) return true;
+      if (this._teacherInkTimers) {
+        for (const k of keys) {
+          const t = this._teacherInkTimers.get(k);
+          if (t) { clearTimeout(t); this._teacherInkTimers.delete(k); }
+        }
+      }
+      if (!this.checkOnline()) {
+        this.onStatusChange("offline", "老師批改已暫存在這台裝置，恢復連線後會自動上傳");
+        await this.refreshPendingCount();
+        return false;
+      }
+      this.onStatusChange("saving", "儲存老師批改中...");
+      let allOk = true;
+      let lastText = "";
+      let canRetry = false;
+      for (const k of keys) {
+        const job = q[k];
+        if (!job) continue;
+        let res;
+        try {
+          res = await this.sendTeacherInkJob(job);
+        } catch (err) {
+          res = { ok: false, retry: true, text: String(err?.message || err || "") };
+        }
+        if (res.ok) {
+          // Only drop it if no newer stroke was queued while this one was in flight.
+          if (q[k] && q[k].seq === job.seq) delete q[k];
+        } else {
+          allOk = false;
+          lastText = res.text || lastText;
+          if (res.retry) canRetry = true;
+        }
+      }
+      this.writeTeacherInkQueue();
+      if (allOk) {
+        this._teacherInkRetryDelay = 0;
+        this.onStatusChange("synced", "已儲存老師批改");
+      } else {
+        this.onStatusChange("error", canRetry
+          ? "老師批改還沒存到雲端，已暫存在這台裝置，稍後會自動重試"
+          : lastText || "老師批改儲存失敗");
+        if (canRetry) this.scheduleTeacherInkRetry();
+      }
+      await this.refreshPendingCount();
+      return allOk;
+    }
+
+    scheduleTeacherInkRetry() {
+      if (this._teacherInkRetryTimer) return;
+      const delay = Math.min(60000, Math.max(3000, (this._teacherInkRetryDelay || 1500) * 2));
+      this._teacherInkRetryDelay = delay;
+      this._teacherInkRetryTimer = setTimeout(() => {
+        this._teacherInkRetryTimer = null;
+        this.flushTeacherInk();
+      }, delay);
+    }
+
     scheduleSaveTeacherStrokes(studentId, questionId, strokes, { immediate = false } = {}) {
-      if (!this.isTeacher() || !studentId || !questionId) return;
+      if (!this.isTeacher() || !studentId || !questionId) return undefined;
       const list = Array.isArray(strokes) ? strokes : [];
       const cacheKey = `${studentId}::${questionId}`;
       const cached = this.detailCache.get(cacheKey);
       if (cached) cached.teacher_strokes = list;
+      return this.queueTeacherInkJob(`p::${cacheKey}`, { type: "practice", studentId, questionId, strokes: list }, { immediate });
+    }
 
-      if (!this._teacherInkTimers) this._teacherInkTimers = new Map();
-      const prevTimer = this._teacherInkTimers.get(cacheKey);
-      if (prevTimer) clearTimeout(prevTimer);
-
-      const runSave = async () => {
-        this._teacherInkTimers.delete(cacheKey);
-        if (this.mockMode) {
-          const arr = window.__QUIZ_MOCK__.attempts || [];
-          const existing = arr.find((a) => a.user_id === studentId && a.question_id === questionId);
-          if (existing) existing.teacher_strokes = list;
-          this.onStatusChange("synced", "已儲存紅筆批改");
-          return true;
-        }
-        if (!this.requireOnline("儲存紅筆批改")) return false;
-        this.onStatusChange("saving", "儲存紅筆批改中...");
-        const { error } = await this.client.rpc("save_teacher_strokes", {
-          p_user_id: studentId,
-          p_question_id: questionId,
-          p_strokes: list
-        });
-        if (error) {
-          const msg = String(error.message || "");
-          if (/save_teacher_strokes|PGRST202|42883/i.test(msg + String(error.code || ""))) {
-            this.onStatusChange("error", "請先於 Supabase SQL Editor 執行 schema_teacher_ink.sql");
-          } else {
-            this.onStatusChange("error", "紅筆批改儲存失敗：" + msg);
-          }
-          return false;
-        }
-        this.onStatusChange("synced", "已儲存紅筆批改");
-        return true;
-      };
-
-      if (immediate) {
-        return runSave();
-      }
-      this._teacherInkTimers.set(cacheKey, setTimeout(runSave, 650));
+    // Teacher's written note on one question: saved a moment after typing stops,
+    // through the same retry queue as the red pen.
+    scheduleSaveTeacherNote(studentId, questionId, note, { immediate = false } = {}) {
+      if (!this.isTeacher() || !studentId || !questionId) return undefined;
+      const clean = String(note || "");
+      const cached = this.detailCache.get(`${studentId}::${questionId}`);
+      if (cached) cached.teacher_note = clean;
+      return this.queueTeacherInkJob(`n::${studentId}::${questionId}`, { type: "note", studentId, questionId, note: clean }, { immediate, delayMs: 1200 });
     }
 
     scheduleSaveExamTeacherStrokes(sessionId, teacherStrokesByQ, { immediate = false } = {}) {
-      if (!this.isTeacher() || !sessionId) return;
+      if (!this.isTeacher() || !sessionId) return undefined;
       const payload = teacherStrokesByQ && typeof teacherStrokesByQ === "object" ? teacherStrokesByQ : {};
-
-      if (!this._examTeacherInkTimers) this._examTeacherInkTimers = new Map();
-      const prevTimer = this._examTeacherInkTimers.get(sessionId);
-      if (prevTimer) clearTimeout(prevTimer);
-
-      const runSave = async () => {
-        this._examTeacherInkTimers.delete(sessionId);
-        if (this.mockMode) {
-          const arr = window.__QUIZ_MOCK__.examSessions || [];
-          const existing = arr.find((s) => s.id === sessionId);
-          if (existing) existing.teacher_strokes_by_question = payload;
-          this.onStatusChange("synced", "已儲存考卷紅筆批改");
-          return true;
-        }
-        if (!this.requireOnline("儲存考卷紅筆批改")) return false;
-        this.onStatusChange("saving", "儲存考卷紅筆批改中...");
-        // mock_exam_sessions.id is a bigint; the RPC takes it as a number.
-        const { error } = await this.client.rpc("save_exam_teacher_strokes", {
-          p_session_id: Number(sessionId),
-          p_teacher_strokes: payload
-        });
-        if (error) {
-          const msg = String(error.message || "");
-          if (/save_exam_teacher_strokes|PGRST202|42883|22P02|type uuid/i.test(msg + String(error.code || ""))) {
-            this.onStatusChange("error", "請先於 Supabase SQL Editor 執行 supabase/migrations/20261211_fix_exam_teacher_strokes_bigint.sql");
-          } else {
-            this.onStatusChange("error", "考卷紅筆批改儲存失敗：" + msg);
-          }
-          return false;
-        }
-        this.onStatusChange("synced", "已儲存考卷紅筆批改");
-        return true;
-      };
-
-      if (immediate) {
-        return runSave();
-      }
-      this._examTeacherInkTimers.set(sessionId, setTimeout(runSave, 650));
+      return this.queueTeacherInkJob(`e::${sessionId}`, { type: "exam", sessionId, payload }, { immediate });
     }
 
     async fetchStudents() {
