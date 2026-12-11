@@ -272,6 +272,8 @@
     const plain = stripHtml(raw)
       .replace(/\$\$?/g, "")
       .replace(/\\(?:dfrac|frac|text|cdot|times|circ|Delta|approx|to|ge|le|propto|div)\b/g, " ")
+      // Any other command (\rightleftharpoons, \alpha) shows as one symbol, not its name.
+      .replace(/\\[a-zA-Z]+/g, "x")
       .replace(/[{}_^\\]/g, "")
       .replace(/\s+/g, " ")
       .trim();
