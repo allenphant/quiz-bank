@@ -662,8 +662,11 @@ begin
 end;
 $$;
 
+-- mock_exam_sessions.id 是 bigint；舊版誤宣告為 uuid，先移除舊版本
+drop function if exists public.save_exam_teacher_strokes(uuid, jsonb);
+
 create or replace function public.save_exam_teacher_strokes(
-  p_session_id uuid,
+  p_session_id bigint,
   p_teacher_strokes jsonb
 )
 returns void
@@ -681,8 +684,12 @@ begin
     teacher_strokes_by_question = coalesce(p_teacher_strokes, '{}'::jsonb),
     updated_at = now()
   where id = p_session_id;
+
+  if not found then
+    raise exception '找不到指定的模擬考卷（id=%）', p_session_id;
+  end if;
 end;
 $$;
 
 grant execute on function public.save_teacher_strokes(uuid, text, jsonb) to authenticated;
-grant execute on function public.save_exam_teacher_strokes(uuid, jsonb) to authenticated;
+grant execute on function public.save_exam_teacher_strokes(bigint, jsonb) to authenticated;

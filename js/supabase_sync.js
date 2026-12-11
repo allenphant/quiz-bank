@@ -1786,14 +1786,15 @@
         }
         if (!this.requireOnline("儲存考卷紅筆批改")) return false;
         this.onStatusChange("saving", "儲存考卷紅筆批改中...");
+        // mock_exam_sessions.id is a bigint; the RPC takes it as a number.
         const { error } = await this.client.rpc("save_exam_teacher_strokes", {
-          p_session_id: sessionId,
+          p_session_id: Number(sessionId),
           p_teacher_strokes: payload
         });
         if (error) {
           const msg = String(error.message || "");
-          if (/save_exam_teacher_strokes|PGRST202|42883/i.test(msg + String(error.code || ""))) {
-            this.onStatusChange("error", "請先於 Supabase SQL Editor 執行 schema_teacher_ink.sql");
+          if (/save_exam_teacher_strokes|PGRST202|42883|22P02|type uuid/i.test(msg + String(error.code || ""))) {
+            this.onStatusChange("error", "請先於 Supabase SQL Editor 執行 supabase/migrations/20261211_fix_exam_teacher_strokes_bigint.sql");
           } else {
             this.onStatusChange("error", "考卷紅筆批改儲存失敗：" + msg);
           }
