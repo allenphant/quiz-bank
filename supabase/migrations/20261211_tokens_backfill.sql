@@ -13,6 +13,7 @@
 --   訂正成功：舊資料只記得「按重練」的時間，不記得每次看詳解的時間。
 --             只有在「答錯那次最晚可能的日期」早於「答對那次最早可能的日期」時才補發；
 --             同一天按重練又答對、看不出答錯是不是前一天的，略過。
+--   停用中的成就（目前是「看懂紅筆」）一律不補發。
 --   看懂紅筆：封存紅筆的功能 12/11 才上線；在那之前重練的題目，紅筆沒有跟著舊作答封存，
 --             看不出紅筆是改哪一次，略過。12/11 之後封存的照規則補發。
 --   穩定練習：舊資料沒有每題看詳解的日期，改用學員自己留下的時間點（按重練、最後一次作答更新、
@@ -253,7 +254,8 @@ select c.user_id, 'teacher_redo', 'rev:' || r.id, c.subject_id, c.question_id,
      order by rr.revision_no desc
      limit 1
   ) r
- where c.source = 'practice' and c.is_correct = true;
+ where c.source = 'practice' and c.is_correct = true
+   and exists (select 1 from public.token_rules where code = 'teacher_redo' and is_active = true);
 
 -- 模考達標：每份考卷第一次交卷的得分率，取達到的最高級距
 insert into bf_candidates (user_id, rule_code, ref_key, subject_id, question_id, amount, award_on, sort_at, detail)
@@ -466,7 +468,6 @@ commit;
 -- 每位學員：這次補發（或將會補發）多少，以及舊資料看不出來而略過的
 select coalesce(nullif(p.display_name, ''), p.email) as "學員",
        coalesce(sum(n.amount) filter (where n.rule_code = 'fix_mistake'), 0)  as "訂正成功",
-       coalesce(sum(n.amount) filter (where n.rule_code = 'teacher_redo'), 0) as "看懂紅筆",
        coalesce(sum(n.amount) filter (where n.rule_code = 'steady_week'), 0)  as "穩定練習",
        coalesce(sum(n.amount) filter (where n.rule_code = 'exam_score'), 0)   as "模考達標",
        coalesce(sum(n.amount), 0) as "補發合計",
@@ -485,6 +486,7 @@ select coalesce(nullif(p.display_name, ''), p.email) as "學員",
            '訂正無法確認是隔天以後 0 題'),
          nullif(format('紅筆無法判斷是改哪一次 %s 題',
            (select count(*) from public.question_attempts a
+             join public.token_rules tr on tr.code = 'teacher_redo' and tr.is_active = true
              where a.user_id = p.id and a.teacher_strokes <> '[]'::jsonb and a.attempt_count > 1 and a.is_correct = true)),
            '紅筆無法判斷是改哪一次 0 題'),
          nullif(format('超過每日／每週上限 %s 次', (select count(*) from bf_skipped s where s.user_id = p.id)),
