@@ -161,16 +161,29 @@
       const n = cues.length;
       const laneGap = n > 1 ? Math.min(5, (LANE_MAX_X - LANE_MIN_X) / (n - 1)) : 0;
 
-      cues.forEach((cue, i) => {
-        const color = COLORS[i % COLORS.length];
+      // First find every phrase, so cues whose phrases share a line can take different
+      // heights in the gap above it.
+      const found = cues.map((cue, i) => {
         const range = findPhraseRange(roots, cue.stem_text);
         const badge = panel.querySelector(`[data-cue-badge="${i}"]`);
-        if (!range || !badge) {
-          if (!range) console.warn("[cue-arrows] phrase not found:", q?.id, cue.stem_text);
-          return;
-        }
+        if (!range) console.warn("[cue-arrows] phrase not found:", q?.id, cue.stem_text);
+        if (!range || !badge) return null;
         const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5).map(toLocal);
-        if (!rects.length) return;
+        return rects.length ? { rects, badge } : null;
+      });
+      const sameLineRank = found.map((f, i) => {
+        if (!f) return 0;
+        let k = 0;
+        for (let j = 0; j < i; j++) {
+          if (found[j] && Math.abs(found[j].rects[0].top - f.rects[0].top) < 4) k++;
+        }
+        return k;
+      });
+
+      cues.forEach((cue, i) => {
+        const color = COLORS[i % COLORS.length];
+        if (!found[i]) return;
+        const { rects, badge } = found[i];
 
         const g = svgEl("g", { class: "cue-g" });
         rects.forEach((r) => {
@@ -199,7 +212,7 @@
         // margin, then right into the badge.
         const sx = first.left + 5;
         const sy = first.top + 1;
-        const gapY = first.top - 2 - i * 0.8;
+        const gapY = first.top - 2 - sameLineRank[i] * 2.5;
         const ty = (b.top + b.bottom) / 2;
         const tx = b.left - 1.5;
         const rad = 4;
