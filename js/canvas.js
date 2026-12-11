@@ -80,7 +80,7 @@
     let curr = [];
 
     const pushPt = (x, y) => {
-      const nx = round4(Math.max(0, Math.min(1, x / w)));
+      const nx = round4(Math.max(-1, Math.min(2, x / w)));
       const ry = round1(y);
       if (curr.length > 0) {
         const last = curr[curr.length - 1];
@@ -178,6 +178,18 @@
       pts: chainPts
     }));
     return { changed: true, pieces };
+  }
+
+  // Copies get new stroke-group ids (pieces copied together keep sharing one).
+  function renewGroupIds(strokes, gidMap) {
+    for (const st of strokes) {
+      if (!st) continue;
+      delete st.cont;
+      if (!st.gid) continue;
+      if (!gidMap.has(st.gid)) gidMap.set(st.gid, Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+      st.gid = gidMap.get(st.gid);
+    }
+    return strokes;
   }
 
   // Standard ray-casting point-in-polygon check
@@ -760,6 +772,12 @@
     }
 
     pushUndo(entry) {
+      // Every change made by one pen touch (a stroke that crossed areas, an eraser swipe
+      // through several areas, a lasso action on a selection spread over areas) is one
+      // step of 復原: later entries of the same touch say so with joinPrev.
+      const g = QuestionInkController._gestureOpen;
+      if (g !== null && QuestionInkController._lastPushGesture === g) entry.joinPrev = true;
+      QuestionInkController._lastPushGesture = g;
       this.undoStack.push(entry);
       this.onUndoPush(this);
     }
@@ -933,6 +951,7 @@
         }
 
         if (!this.shouldCapturePointer(e)) return;
+        QuestionInkController.beginGesture();
         if (this.isInteractiveTarget(e.target)) {
           this._suppressNextClick = Date.now();
         }
@@ -1139,6 +1158,14 @@
 
       const endStroke = (e) => {
         if (this.activePointerId !== e.pointerId) return;
+        try {
+          finishPointer(e);
+        } finally {
+          QuestionInkController.endGesture();
+        }
+      };
+
+      const finishPointer = (e) => {
         this.activePointerId = null;
         try { this.stageEl.releasePointerCapture(e.pointerId); } catch (_) {}
 
@@ -1327,23 +1354,27 @@
       this.onChange(this);
 
       // 2. Start the next piece on the other stage with the same pen settings.
-      next.beginHandoffStroke(stroke, entryPt, to, restEvents, pointerId, this);
+      next.beginHandoffStroke(stroke, entryPt, to, restEvents, pointerId);
     }
 
-    beginHandoffStroke(fromStroke, entryClient, curClient, restEvents, pointerId, fromCtrl = null) {
+    beginHandoffStroke(fromStroke, entryClient, curClient, restEvents, pointerId) {
       this.activePointerId = pointerId;
       try { this.stageEl.setPointerCapture(pointerId); } catch (_) {}
       if (this.selectedIndices.length > 0) this.clearSelection(false);
       this.onActivate(this);
+      // The pieces of one stroke share a group id, so the whole-stroke eraser removes
+      // all of them, in every area.
+      if (!fromStroke.gid) fromStroke.gid = QuestionInkController.newGroupId();
       this.currentStroke = {
         tool: fromStroke.tool,
         color: fromStroke.color,
         width: fromStroke.width,
+        gid: fromStroke.gid,
+        cont: true,
         pts: [this.clampedLocalPoint(entryClient), this.penPoint({ clientX: curClient.x, clientY: curClient.y })]
       };
       this.strokes.push(this.currentStroke);
-      // linkedTo: one tap of 復原 removes both pieces of a stroke that crossed areas.
-      this.pushUndo({ type: "stroke", stroke: this.currentStroke, linkedTo: fromCtrl });
+      this.pushUndo({ type: "stroke", stroke: this.currentStroke });
       this._lastClient = { x: curClient.x, y: curClient.y };
       for (const ev of restEvents || []) {
         const pt = this.penPoint(ev);
@@ -1359,14 +1390,13 @@
 
     // Eraser: save what this area erased (one undo step), then keep erasing next door.
     finishEraser(finished) {
-      const linkedTo = finished.linkedTo || null;
       if (finished.mode === "eraser_stroke" && finished.erased.length > 0) {
-        this.pushUndo({ type: "erase", items: finished.erased, linkedTo });
+        this.pushUndo({ type: "erase", items: finished.erased });
         this.onChange(this);
         return true;
       }
       if (finished.mode === "eraser_partial" && finished.changed) {
-        this.pushUndo({ type: "replaceAll", prevStrokes: finished.prevStrokes, linkedTo });
+        this.pushUndo({ type: "replaceAll", prevStrokes: finished.prevStrokes });
         this.onChange(this);
         return true;
       }
@@ -1380,19 +1410,19 @@
       this._suppressNextClick = false;
       try { this.stageEl.releasePointerCapture(pointerId); } catch (_) {}
       this.hideEraserCursor();
-      const pushed = this.finishEraser(finished);
-      next.beginHandoffEraser(ev, restEvents, pointerId, pushed ? this : (finished.linkedTo || null));
+      this.finishEraser(finished);
+      next.beginHandoffEraser(ev, restEvents, pointerId);
     }
 
-    beginHandoffEraser(ev, restEvents, pointerId, linkedTo) {
+    beginHandoffEraser(ev, restEvents, pointerId) {
       this.activePointerId = pointerId;
       try { this.stageEl.setPointerCapture(pointerId); } catch (_) {}
       if (this.selectedIndices.length > 0) this.clearSelection(false);
       this.onActivate(this);
       const tool = this.getToolState();
       this.currentStroke = (tool.eraserMode || "stroke") === "partial"
-        ? { mode: "eraser_partial", prevStrokes: deepCloneStrokes(this.strokes), changed: false, linkedTo }
-        : { mode: "eraser_stroke", erased: [], linkedTo };
+        ? { mode: "eraser_partial", prevStrokes: deepCloneStrokes(this.strokes), changed: false }
+        : { mode: "eraser_stroke", erased: [] };
       for (const e2 of [ev, ...(restEvents || [])]) {
         const pt = this.getLocalPoint(e2);
         this.showEraserCursor(pt);
@@ -1426,6 +1456,7 @@
 
       // Whole-stroke eraser (exact segment-to-circle hit test!)
       let removedAny = false;
+      const hitGroups = new Set();
       for (let i = this.strokes.length - 1; i >= 0; i--) {
         const s = this.strokes[i];
         const pts = s.pts || [];
@@ -1449,10 +1480,51 @@
           if (this.currentStroke && this.currentStroke.erased) {
             this.currentStroke.erased.push({ index: i, stroke: s });
           }
+          if (s.gid) hitGroups.add(s.gid);
           removedAny = true;
         }
       }
+      // A stroke that crossed into other areas goes as a whole: its pieces here and there.
+      for (const gid of hitGroups) {
+        for (let i = this.strokes.length - 1; i >= 0; i--) {
+          if (this.strokes[i].gid !== gid) continue;
+          const s = this.strokes[i];
+          this.strokes.splice(i, 1);
+          if (this.currentStroke && this.currentStroke.erased) {
+            this.currentStroke.erased.push({ index: i, stroke: s });
+          }
+        }
+        for (const other of this.siblingStages()) other.eraseGroup(gid);
+      }
       if (removedAny) this.redrawAll();
+    }
+
+    // Other ink areas on the same card (not this one).
+    siblingStages() {
+      const list = this.getHandoffTargets ? (this.getHandoffTargets() || []) : [];
+      return list.filter((c, i) => c && c !== this && list.indexOf(c) === i);
+    }
+
+    // Remove every piece of stroke group gid from this area (one undo step, joined to
+    // the eraser swipe that started it).
+    eraseGroup(gid) {
+      if (!gid || this.previewMode || this.isReadOnly()) return false;
+      const items = [];
+      for (let i = this.strokes.length - 1; i >= 0; i--) {
+        if (this.strokes[i].gid !== gid) continue;
+        items.push({ index: i, stroke: this.strokes[i] });
+        this.strokes.splice(i, 1);
+      }
+      if (!items.length) return false;
+      if (this.currentStroke && this.currentStroke.erased) {
+        // This area is the one being erased right now: its own entry will hold these.
+        this.currentStroke.erased.push(...items);
+      } else {
+        this.pushUndo({ type: "erase", items });
+        this.onChange(this);
+      }
+      this.redrawAll();
+      return true;
     }
 
     // ------------------------------------------------------------------------
@@ -1549,11 +1621,11 @@
       this.recomputeSelectionBox();
     }
 
-    duplicateSelected() {
+    duplicateSelected(gidMap = new Map()) {
       if (!this.selectedIndices.length || this.previewMode || this.isReadOnly()) return false;
       const w = this.logicalWidth || 1;
       const prevStrokes = deepCloneStrokes(this.strokes);
-      const picked = this.selectedIndices.map((idx) => deepCloneStrokes([this.strokes[idx]])[0]).filter(Boolean);
+      const picked = renewGroupIds(this.selectedIndices.map((idx) => deepCloneStrokes([this.strokes[idx]])[0]).filter(Boolean), gidMap);
 
       // Save clean copy to cross-question clipboard!
       window.__INK_CLIPBOARD__ = {
@@ -1590,7 +1662,8 @@
       if (this.previewMode || this.isReadOnly()) return false;
 
       const prevStrokes = deepCloneStrokes(this.strokes);
-      const copied = deepCloneStrokes(clip.strokes);
+      // A pasted copy is its own stroke: it must not share a group with the original.
+      const copied = renewGroupIds(deepCloneStrokes(clip.strokes), new Map());
 
       // Find top-left of copied strokes and position neatly inside this question's handwriting pad
       let minY = Infinity;
@@ -1856,6 +1929,21 @@
 
   QuestionInkController.stageRegistry = new Map();
 
+  // One pen touch, from pointerdown to pointerup, even when it moves across areas.
+  QuestionInkController._gestureSeq = 0;
+  QuestionInkController._gestureOpen = null;
+  QuestionInkController._lastPushGesture = null;
+  QuestionInkController.beginGesture = function () {
+    QuestionInkController._gestureSeq += 1;
+    QuestionInkController._gestureOpen = QuestionInkController._gestureSeq;
+  };
+  QuestionInkController.endGesture = function () {
+    QuestionInkController._gestureOpen = null;
+  };
+  QuestionInkController.newGroupId = function () {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  };
+
   // Shared 復原 for the practice card and the exam paper. A stroke (or an eraser swipe)
   // that crossed areas is saved as one piece per area; undo them together.
   QuestionInkController.undoFromHistory = function (history) {
@@ -1863,13 +1951,11 @@
       const ctrl = history.pop();
       if (!ctrl || !ctrl.undo()) continue;
       let last = ctrl;
-      let link = ctrl.lastUndone?.linkedTo || null;
       let guard = 0;
-      while (link && guard++ < 20 && history[history.length - 1] === link) {
-        history.pop();
-        if (!link.undo()) break;
-        last = link;
-        link = link.lastUndone?.linkedTo || null;
+      while (last.lastUndone?.joinPrev && history.length > 0 && guard++ < 50) {
+        const prev = history.pop();
+        if (!prev || !prev.undo()) break;
+        last = prev;
       }
       return last;
     }
