@@ -2706,6 +2706,9 @@
 
     emitRealtimeInkSync(eventName, payload) {
       if (!eventName || !payload || this.realtimeStatus !== "connected") return;
+      // Nobody else is watching: skip measuring the whole page of ink on every pen-up.
+      // When someone joins, onRealtimePeerJoined sends the current ink.
+      if (!this.realtimePeerOnline) return;
       const strokes = Array.isArray(payload.strokes) ? payload.strokes : null;
       let size = 0;
       try { size = JSON.stringify(payload).length; } catch (_) { size = 0; }
