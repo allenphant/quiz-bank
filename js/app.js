@@ -689,17 +689,19 @@
     renderSyncPopoverContent();
   }
 
-  function updateOfflineUI({ online, pendingCount = 0, replaying = false, lastSyncError = null } = {}) {
+  function updateOfflineUI({ online, pendingCount = 0, replaying = false, lastSyncError = null, authExpired = false } = {}) {
     document.body.classList.toggle("app-is-offline", !online);
     const banner = document.getElementById("offlineBanner");
     const bannerText = document.getElementById("offlineBannerText");
     const retryBtn = document.getElementById("offlineRetryBtn");
     const clearBtn = document.getElementById("offlineClearBtn");
+    const reauthBtn = document.getElementById("offlineReauthBtn");
     if (!banner || !bannerText) return;
 
     banner.classList.remove("syncing", "sync-error");
     retryBtn?.classList.add("hidden");
     clearBtn?.classList.add("hidden");
+    reauthBtn?.classList.add("hidden");
 
     if (!online) {
       banner.classList.remove("hidden");
@@ -710,6 +712,13 @@
       banner.classList.remove("hidden");
       banner.classList.add("syncing");
       bannerText.textContent = `已恢復連線・正在自動同步 ${pendingCount} 筆離線作答至雲端...`;
+    } else if (pendingCount > 0 && authExpired) {
+      // Expired login: the work is safe on this device. Ask for the password,
+      // and keep the "skip" button out of the way so nobody deletes it by mistake.
+      banner.classList.remove("hidden");
+      banner.classList.add("sync-error");
+      bannerText.textContent = `登入已過期・這台裝置還有 ${pendingCount} 筆作答等待上傳，重新輸入密碼後就會上傳，不會遺失`;
+      reauthBtn?.classList.remove("hidden");
     } else if (pendingCount > 0) {
       banner.classList.remove("hidden");
       banner.classList.add("sync-error");
@@ -3466,9 +3475,51 @@
       await sync?.replayOfflineQueue({ manual: true });
     });
     document.getElementById("offlineClearBtn")?.addEventListener("click", async () => {
-      if (!confirm("確定要略過目前卡住的異常待同步暫存嗎？（已寫入本機的作答紀錄仍會保留顯示）")) return;
+      const n = sync?.pendingCount || 0;
+      if (!confirm(`這 ${n} 筆尚未上傳的作答（含筆跡、老師批改）會從這台裝置刪除，之後無法再上傳，雲端也不會有。\n\n如果只是登入過期或網路不穩，請改按「立即重試」或重新登入。\n\n確定要刪除嗎？`)) return;
       await sync?.clearAllPendingQueue();
-      showToast("已清除異常待同步佇列");
+      showToast(`已刪除 ${n} 筆未上傳的暫存`);
+    });
+
+    const reauthModal = document.getElementById("reauthModal");
+    const reauthPw = document.getElementById("reauthPassword");
+    const reauthErr = document.getElementById("reauthError");
+    const reauthSubmit = document.getElementById("reauthSubmitBtn");
+    const closeReauth = () => {
+      reauthModal?.classList.remove("open");
+      if (reauthPw) reauthPw.value = "";
+    };
+    document.getElementById("offlineReauthBtn")?.addEventListener("click", () => {
+      if (!reauthModal) return;
+      const acct = document.getElementById("reauthAccount");
+      if (acct) acct.textContent = `帳號：${sync?.user?.email || sync?.profile?.email || ""}`;
+      reauthErr?.classList.add("hidden");
+      reauthModal.classList.add("open");
+      setTimeout(() => reauthPw?.focus(), 30);
+    });
+    document.getElementById("reauthCloseBtn")?.addEventListener("click", closeReauth);
+    document.getElementById("reauthCancelBtn")?.addEventListener("click", closeReauth);
+    document.getElementById("reauthForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!reauthPw?.value) return;
+      if (reauthSubmit) reauthSubmit.disabled = true;
+      reauthErr?.classList.add("hidden");
+      try {
+        await sync.reauthenticate(reauthPw.value);
+        closeReauth();
+        showToast(sync.pendingCount > 0
+          ? `已重新登入，仍有 ${sync.pendingCount} 筆在等待上傳`
+          : "已重新登入，作答已全部上傳");
+      } catch (err) {
+        const raw = String(err?.message || err || "");
+        const msg = /invalid login|invalid_credentials|invalid_grant/i.test(raw) ? "密碼不正確，請再試一次" : (raw || "登入失敗，請再試一次");
+        if (reauthErr) {
+          reauthErr.textContent = msg;
+          reauthErr.classList.remove("hidden");
+        }
+      } finally {
+        if (reauthSubmit) reauthSubmit.disabled = false;
+      }
     });
 
     bindEvents();

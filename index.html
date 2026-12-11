@@ -22,8 +22,9 @@
   <div class="offline-banner hidden" id="offlineBanner" role="status" aria-live="polite">
     <span class="offline-banner-dot"></span>
     <span id="offlineBannerText">離線模式・作答與筆跡將自動暫存於本機，恢復連線後同步</span>
+    <button type="button" class="offline-banner-btn hidden" id="offlineReauthBtn">重新輸入密碼</button>
     <button type="button" class="offline-banner-btn hidden" id="offlineRetryBtn">立即重試</button>
-    <button type="button" class="offline-banner-btn ghost hidden" id="offlineClearBtn">略過異常暫存</button>
+    <button type="button" class="offline-banner-btn ghost hidden" id="offlineClearBtn">刪除未上傳暫存</button>
   </div>
 
   <!-- Initial Full-Screen Loading Overlay -->
@@ -714,6 +715,28 @@
         <button type="button" class="btn" id="cancelEditorBtn">取消</button>
         <button type="button" class="btn primary" id="saveEditorBtn">儲存至資料庫</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Login expired: re-enter password for the same account, keeps unsent work -->
+  <div class="modal-backdrop" id="reauthModal" role="dialog" aria-modal="true" aria-labelledby="reauthTitle">
+    <div class="modal-card">
+      <form id="reauthForm">
+        <div class="modal-header">
+          <h3 id="reauthTitle">登入已過期</h3>
+          <button type="button" class="btn ghost icon-only" id="reauthCloseBtn" aria-label="關閉">×</button>
+        </div>
+        <div class="modal-body">
+          <p id="reauthMsg">這台裝置上還有作答尚未上傳。請輸入密碼，登入後會自動上傳，不會遺失。</p>
+          <p class="reauth-account" id="reauthAccount"></p>
+          <input type="password" class="input" id="reauthPassword" autocomplete="current-password" placeholder="密碼" required>
+          <p class="reauth-error hidden" id="reauthError"></p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn" id="reauthCancelBtn">稍後</button>
+          <button type="submit" class="btn primary" id="reauthSubmitBtn">登入並上傳</button>
+        </div>
+      </form>
     </div>
   </div>
 

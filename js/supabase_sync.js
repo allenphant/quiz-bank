@@ -231,7 +231,8 @@
       const msg = String(err.message || err || "");
       if (isLikelyNetworkError(err)) return "網路尚未穩定，稍後將重試";
       if (status === 401 || msg.toLowerCase().includes("jwt") || msg.toLowerCase().includes("session")) {
-        return "登入憑證已過期，請重新登入後同步";
+        this.authExpired = true;
+        return "登入已過期，請重新輸入密碼後同步";
       }
       if (code === "42501") return "權限驗證未通過 (42501)";
       if (isMissingTableError(err)) return "模擬考資料表尚未建立";
@@ -245,6 +246,7 @@
         pendingCount: this.pendingCount,
         replaying: this.replaying,
         lastSyncError: this.lastSyncError,
+        authExpired: Boolean(this.authExpired && this.pendingCount > 0),
         offlineReady: this.offlineReady,
         ...extra
       });
@@ -560,6 +562,31 @@
       return this.profile;
     }
 
+    // Login expired while work is still queued: sign in again as the SAME account
+    // (password only), keep the queue, then upload it. Never clears anything.
+    async reauthenticate(password) {
+      const email = this.user?.email || this.profile?.email;
+      if (!email) throw new Error("找不到目前登入的帳號，請重新整理頁面");
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        throw new Error("目前處於離線狀態，請連線網路後再試");
+      }
+      if (!this.mockMode && this.client) {
+        const prevId = this.user?.id;
+        const { data, error } = await this.client.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        if (prevId && data?.user?.id && data.user.id !== prevId) {
+          await this.client.auth.signOut();
+          throw new Error("登入的帳號和原本的不同，已取消");
+        }
+      }
+      this.authExpired = false;
+      this.lastSyncError = null;
+      this.isOnline = true;
+      this.retryCount = 0;
+      await this.replayOfflineQueue({ manual: true });
+      return true;
+    }
+
     async signOut() {
       if (typeof navigator !== "undefined" && navigator.onLine !== false && !(this.mockMode && window.__QUIZ_MOCK__?.forceOffline)) {
         this.isOnline = true;
@@ -576,13 +603,14 @@
       await this.flushAllPending();
       await this.replayOfflineQueue({ manual: true });
       if (this.pendingCount > 0) {
-        this.onGuardBlocked(`仍有 ${this.pendingCount} 筆離線作答尚未成功同步，請先確認同步成功或清除異常暫存後再登出`);
+        this.onGuardBlocked(`仍有 ${this.pendingCount} 筆離線作答尚未成功同步，請先確認同步成功後再登出（若登入已過期，請按「重新輸入密碼」）`);
         return false;
       }
       if (this.client) {
         await this.client.auth.signOut();
       }
       await this.store?.delKV("last_auth_session");
+      this.authExpired = false;
       this.user = null;
       this.profile = null;
       this.students = [];
@@ -1289,8 +1317,10 @@
         if (!this.mockMode && this.client) {
           try {
             const hasSession = await this.ensureFreshSession();
+            if (hasSession) this.authExpired = false;
             if (!hasSession) {
-              firstHardError = new Error("登入憑證已過期，請重新登入後再同步");
+              this.authExpired = true;
+              firstHardError = new Error("登入已過期，請重新輸入密碼後同步");
             }
           } catch (err) {
             if (isLikelyNetworkError(err)) {
@@ -1935,6 +1965,7 @@
           p_question_id: job.questionId,
           p_note: job.note
         });
+        if (noteErr && (Number(noteErr.status) === 401 || /jwt/i.test(String(noteErr.message || "")))) this.authExpired = true;
         return noteErr ? { ok: false, retry: true, text: String(noteErr.message || "") } : { ok: true };
       }
       const { error } = job.type === "exam"
@@ -1943,6 +1974,7 @@
         : await this.client.rpc("save_teacher_strokes", { p_user_id: job.studentId, p_question_id: job.questionId, p_strokes: job.strokes });
       if (!error) return { ok: true };
       const msg = String(error.message || "") + String(error.code || "");
+      if (Number(error.status) === 401 || /jwt/i.test(msg)) this.authExpired = true;
       if (job.type === "exam" && /save_exam_teacher_strokes|PGRST202|42883|22P02|type uuid/i.test(msg)) {
         return { ok: false, retry: false, text: "請先於 Supabase SQL Editor 執行 supabase/migrations/20261211_fix_exam_teacher_strokes_bigint.sql" };
       }
