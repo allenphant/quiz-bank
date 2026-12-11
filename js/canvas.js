@@ -10,6 +10,11 @@
   const DEFAULT_PAD_HEIGHT = 260;
   const EXPAND_STEP = 160;
   const MAX_PAD_HEIGHT = 1200;
+  // Each ink canvas reaches this far past its area (pointer-events: none), so a stroke that
+  // crosses the margin or footer between two areas is drawn there too instead of leaving a
+  // gap. The pieces meet halfway across the gap, so gaps up to twice this size are covered.
+  const INK_BLEED_X = 24;
+  const INK_BLEED_Y = 72;
 
   const LASSO_COLORS = [
     { hex: "#18181b", label: "墨黑" },
@@ -709,19 +714,31 @@
       let renderDpr = Math.min((window.devicePixelRatio || 1) * cardScale, 2.5);
       // Cap total backing-store pixels per canvas (~18 MB max) for rock-solid iPadOS Safari stability
       const MAX_CANVAS_PIXELS = 4500000;
-      const rawPixels = baseW * baseH * renderDpr * renderDpr;
+      const fullW = baseW + INK_BLEED_X * 2;
+      const fullH = baseH + INK_BLEED_Y * 2;
+      const rawPixels = fullW * fullH * renderDpr * renderDpr;
       if (rawPixels > MAX_CANVAS_PIXELS) {
-        renderDpr = Math.max(1, Math.sqrt(MAX_CANVAS_PIXELS / (baseW * baseH)));
+        renderDpr = Math.max(1, Math.sqrt(MAX_CANVAS_PIXELS / (fullW * fullH)));
       }
-      const w = Math.max(1, Math.round(baseW * renderDpr));
-      const h = Math.max(1, Math.round(baseH * renderDpr));
+      const w = Math.max(1, Math.round(fullW * renderDpr));
+      const h = Math.max(1, Math.round(fullH * renderDpr));
       if (this.canvas.width !== w || this.canvas.height !== h) {
         this.canvas.width = w;
         this.canvas.height = h;
       }
+      if (!this._bleedStyled) {
+        this._bleedStyled = true;
+        const cs = this.canvas.style;
+        cs.top = `-${INK_BLEED_Y}px`;
+        cs.left = `-${INK_BLEED_X}px`;
+        cs.right = "auto";
+        cs.bottom = "auto";
+        cs.width = `calc(100% + ${INK_BLEED_X * 2}px)`;
+        cs.height = `calc(100% + ${INK_BLEED_Y * 2}px)`;
+      }
       this.logicalWidth = baseW;
       this.logicalHeight = baseH;
-      this.dpr = w / baseW;
+      this.dpr = w / fullW;
       this.recomputeSelectionBox();
       if (this.fitPadToOtherInk()) return; // it resized and redrew already
       this.redrawAll();
@@ -1329,21 +1346,61 @@
       return pt;
     }
 
+    localToClient(pt) {
+      const rect = this.stageEl.getBoundingClientRect();
+      const baseW = this.stageEl.offsetWidth || rect.width || 1;
+      const scale = rect.width / baseW || 1;
+      return { x: rect.left + pt.nx * rect.width, y: rect.top + pt.y * scale };
+    }
+
+    // Split a path in two at half its length; both halves include the middle point.
+    static splitPath(path) {
+      let total = 0;
+      for (let i = 1; i < path.length; i++) total += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+      if (path.length < 2 || total < 1) return [path.slice(0, 1), path.slice(-1)];
+      let left = total / 2;
+      for (let i = 1; i < path.length; i++) {
+        const a = path[i - 1];
+        const b = path[i];
+        const len = Math.hypot(b.x - a.x, b.y - a.y);
+        if (len >= left && len > 0) {
+          const t = left / len;
+          const mid = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+          return [[...path.slice(0, i), mid], [mid, ...path.slice(i)]];
+        }
+        left -= len;
+      }
+      return [path.slice(), path.slice(-1)];
+    }
+
     handOffStroke(next, ev, restEvents, pointerId) {
       const stroke = this.currentStroke;
-      const from = this._lastClient || { x: ev.clientX, y: ev.clientY };
       const to = { x: ev.clientX, y: ev.clientY };
-      const exitPt = QuestionInkController.exitPoint(from, to, this.stageEl.getBoundingClientRect());
-      const entryPt = QuestionInkController.entryPoint(from, to, next.stageEl.getBoundingClientRect());
-
-      // 1. Finish this piece at the edge. Points the pen left outside this area on its
-      //    way out (a gap between areas) are dropped; earlier ones stay (the canvas clips them).
+      const rect = this.stageEl.getBoundingClientRect();
+      const nextRect = next.stageEl.getBoundingClientRect();
       const h = this.logicalHeight || this.stageEl.offsetHeight || 0;
       const isInside = (p) => p.y >= 0 && p.y <= h && p.nx >= 0 && p.nx <= 1;
-      let keep = stroke.pts.length;
-      while (keep > 1 && !isInside(stroke.pts[keep - 1])) keep -= 1;
-      stroke.pts = stroke.pts.slice(0, keep);
+
+      // 1. The path between the two areas: from where the pen left this one, through the
+      //    points it drew in the gap (margin, footer), to where it entered the next one.
+      let k = stroke.pts.length - 1;
+      while (k > 0 && !isInside(stroke.pts[k])) k -= 1;
+      const outside = stroke.pts.slice(k + 1).map((p) => this.localToClient(p));
+      const lastIn = outside.length ? this.localToClient(stroke.pts[k]) : (this._lastClient || this.localToClient(stroke.pts[k]));
+      const firstOut = outside.length ? outside[0] : to;
+      const exitPt = isInside(stroke.pts[k])
+        ? QuestionInkController.exitPoint(lastIn, firstOut, rect)
+        : QuestionInkController.clampToRect(lastIn, rect);
+      const lastOut = outside.length ? outside[outside.length - 1] : lastIn;
+      const entryPt = QuestionInkController.entryPoint(lastOut, to, nextRect);
+      const [mine, theirs] = QuestionInkController.splitPath([exitPt, ...outside, entryPt]);
+
+      // 2. Finish this piece at the edge and carry it halfway across the gap; the
+      //    canvas reaches past the edge, so nothing is left blank between the areas.
+      if (!stroke.gid) stroke.gid = QuestionInkController.newGroupId();
+      stroke.pts = stroke.pts.slice(0, k + 1);
       stroke.pts.push(this.clampedLocalPoint(exitPt));
+      for (const c of mine.slice(1)) stroke.pts.push(this.penPoint({ clientX: c.x, clientY: c.y }));
       this.currentStroke = null;
       this.activePointerId = null;
       this._lastClient = null;
@@ -1353,11 +1410,11 @@
       this.redrawAll();
       this.onChange(this);
 
-      // 2. Start the next piece on the other stage with the same pen settings.
-      next.beginHandoffStroke(stroke, entryPt, to, restEvents, pointerId);
+      // 3. The next area starts its piece halfway across the gap, with the same pen.
+      next.beginHandoffStroke(stroke, entryPt, to, restEvents, pointerId, theirs.slice(0, -1));
     }
 
-    beginHandoffStroke(fromStroke, entryClient, curClient, restEvents, pointerId) {
+    beginHandoffStroke(fromStroke, entryClient, curClient, restEvents, pointerId, bridgeClient = []) {
       this.activePointerId = pointerId;
       try { this.stageEl.setPointerCapture(pointerId); } catch (_) {}
       if (this.selectedIndices.length > 0) this.clearSelection(false);
@@ -1365,13 +1422,14 @@
       // The pieces of one stroke share a group id, so the whole-stroke eraser removes
       // all of them, in every area.
       if (!fromStroke.gid) fromStroke.gid = QuestionInkController.newGroupId();
+      const bridge = (bridgeClient || []).map((c) => this.penPoint({ clientX: c.x, clientY: c.y }));
       this.currentStroke = {
         tool: fromStroke.tool,
         color: fromStroke.color,
         width: fromStroke.width,
         gid: fromStroke.gid,
         cont: true,
-        pts: [this.clampedLocalPoint(entryClient), this.penPoint({ clientX: curClient.x, clientY: curClient.y })]
+        pts: [...bridge, this.clampedLocalPoint(entryClient), this.penPoint({ clientX: curClient.x, clientY: curClient.y })]
       };
       this.strokes.push(this.currentStroke);
       this.pushUndo({ type: "stroke", stroke: this.currentStroke });
@@ -1847,8 +1905,9 @@
       const ctx = this.ctx;
       const dpr = this.dpr || 1;
       const w = this.logicalWidth || 1;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, this.logicalHeight || 1);
+      // Origin at the area's top-left; the canvas reaches INK_BLEED past each edge.
+      ctx.setTransform(dpr, 0, 0, dpr, INK_BLEED_X * dpr, INK_BLEED_Y * dpr);
+      ctx.clearRect(-INK_BLEED_X, -INK_BLEED_Y, w + INK_BLEED_X * 2, (this.logicalHeight || 1) + INK_BLEED_Y * 2);
 
       const isDark = document.documentElement.getAttribute("data-theme") === "dark";
       const selectedSet = new Set(this.selectedIndices);
