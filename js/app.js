@@ -1526,7 +1526,9 @@
 
     const grid = document.getElementById("chapterGrid");
     const chapters = (sub.chapters || []).filter((c) => c.is_active !== false);
+    const resumeByCh = new Map(chapters.map((ch) => [ch.id, getChapterResumePoint(ch)]));
     grid.innerHTML = chapters.map((ch) => {
+      const resume = resumeByCh.get(ch.id);
       const qs = ch.questions || [];
       const done = qs.filter((q) => isAttemptDone(state.attempts[q.id])).length;
       const pct = qs.length ? Math.round((done / qs.length) * 100) : 0;
@@ -1547,13 +1549,86 @@
             </div>
           </div>
           <div class="hub-card-actions">
-            <button type="button" class="btn primary enter-ch-btn" data-ch="${F.escapeHtml(ch.id)}"${ch.rows.length ? "" : " disabled"}>${ch.rows.length ? "開始練習" : "尚無題目"}</button>
+            <button type="button" class="btn primary enter-ch-btn" data-ch="${F.escapeHtml(ch.id)}"${ch.rows.length ? "" : " disabled"}>${ch.rows.length ? resume.label : "尚無題目"}</button>
           </div>
         </article>`;
     }).join("");
 
     grid.querySelectorAll(".enter-ch-btn").forEach((btn) => {
-      btn.addEventListener("click", () => window.withButtonLoading(btn, () => openChapterWorkspace(btn.dataset.ch, 0, 0)));
+      btn.addEventListener("click", () => {
+        const resume = resumeByCh.get(btn.dataset.ch) || { rowIdx: 0, variantIdx: 0 };
+        window.withButtonLoading(btn, () => openChapterWorkspace(btn.dataset.ch, resume.rowIdx, resume.variantIdx));
+      });
+    });
+  }
+
+  // Where the chapter card's button opens: the first set that still has a question
+  // not done, at that question. Nothing done yet: set 1. Everything done: set 1 again.
+  function getChapterResumePoint(ch) {
+    const rows = ch?.rows || [];
+    let anyDone = false;
+    let firstOpen = null;
+    rows.forEach((row, rowIdx) => {
+      (row.questions || []).forEach((q, variantIdx) => {
+        if (isAttemptDone(state.attempts[q.id])) anyDone = true;
+        else if (!firstOpen) firstOpen = { rowIdx, variantIdx };
+      });
+    });
+    if (!anyDone) return { rowIdx: 0, variantIdx: 0, label: "開始練習" };
+    if (!firstOpen) return { rowIdx: 0, variantIdx: 0, label: "從頭複習" };
+    return { ...firstOpen, label: `繼續第 ${firstOpen.rowIdx + 1} 組` };
+  }
+
+  // Chapter mode: a card under the set's last question that opens the next set.
+  function renderNextSetCard() {
+    const wrap = document.getElementById("wsNextSet");
+    if (!wrap) return;
+    const ch = state.wsMode === "chapter" ? sync.catalog.byChapterId.get(state.currentChapterId) : null;
+    if (!ch || !ch.rows?.length) {
+      wrap.classList.add("hidden");
+      wrap.innerHTML = "";
+      return;
+    }
+    // Skip sets that have no practice questions (e.g. only exam questions).
+    let nextIdx = state.rowIndex + 1;
+    while (nextIdx < ch.rows.length && !(ch.rows[nextIdx].questions || []).length) nextIdx += 1;
+    const next = ch.rows[nextIdx];
+    const isLast = !next;
+    // A teacher looking at a student's work goes back the usual way, not to the chapter list.
+    if (isLast && state.wsReturnView === "admin") {
+      wrap.classList.add("hidden");
+      wrap.innerHTML = "";
+      return;
+    }
+    wrap.innerHTML = isLast
+      ? `<div class="ws-next-set-card">
+          <div class="ws-next-set-text">
+            <div class="ws-next-set-label">這是本章最後一組（${ch.rows.length} / ${ch.rows.length}）</div>
+            <div class="ws-next-set-title">${F.escapeHtml(ch.code)}・${F.escapeHtml(ch.title)}</div>
+          </div>
+          <button type="button" class="btn primary" id="wsNextSetBtn">本章完成・回章節</button>
+        </div>`
+      : `<div class="ws-next-set-card">
+          <div class="ws-next-set-text">
+            <div class="ws-next-set-label">下一組（${nextIdx + 1} / ${ch.rows.length}）${next.cat_short ? `・${F.escapeHtml(next.cat_short)}` : ""}</div>
+            <div class="ws-next-set-title">${F.escapeHtml(next.title)}</div>
+          </div>
+          <button type="button" class="btn primary" id="wsNextSetBtn">下一組 →</button>
+        </div>`;
+    wrap.classList.remove("hidden");
+    const btn = document.getElementById("wsNextSetBtn");
+    const chapterId = ch.id;
+    const subjectId = ch.subject_id || state.currentSubjectId;
+    btn.addEventListener("click", () => {
+      window.withButtonLoading(btn, async () => {
+        if (!isLast) {
+          await openChapterWorkspace(chapterId, nextIdx, 0, state.wsReturnView);
+        } else if (subjectId) {
+          await openChapterHub(subjectId);
+        } else {
+          await openSubjectHub();
+        }
+      });
     });
   }
 
@@ -2018,6 +2093,7 @@
     docStack.innerHTML = slides
       .map((q, idx) => `<div class="q-doc-item" data-qid="${F.escapeHtml(q.id)}" data-qidx="${idx}">${buildQuestionCardHtml(q)}</div>`)
       .join("");
+    renderNextSetCard();
 
     // Bind interactive card controls + mount ink controllers for every question in the vertical document
     for (const q of slides) {
