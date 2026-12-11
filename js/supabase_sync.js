@@ -140,6 +140,14 @@
       this.attemptSeq = new Map();
       this.examSaveTimers = new Map();
       this.pendingExamPayloads = new Map();
+      this.examSeq = new Map();
+      // Write-ahead: every save is put in the IndexedDB pending queue BEFORE it is
+      // uploaded, and leaves the queue only after the upload succeeds. If the app is
+      // closed mid-upload, the next start re-sends it instead of loading an older
+      // cloud copy. Keys of uploads still in flight in this session ("a::qid",
+      // "e::cid") are left out of the pending count so the banner doesn't flash.
+      this.writeAheadKeys = new Set();
+      this._walWrites = new Map();
       this.pendingCount = 0;
       this.replaying = false;
       this.lastSyncError = null;
@@ -261,7 +269,8 @@
         this.emitConnectivity();
         return 0;
       }
-      this.pendingCount = (await this.store.countPending(this.user.id)) + this.teacherInkPendingCount();
+      const stored = await this.store.countPending(this.user.id);
+      this.pendingCount = Math.max(0, stored - this.writeAheadKeys.size) + this.teacherInkPendingCount();
       if (this.pendingCount === 0) {
         this.lastSyncError = null;
         this.retryCount = 0;
@@ -349,6 +358,7 @@
     async clearAllPendingQueue() {
       if (!this.store || !this.user) return;
       this.cancelRetryTimers();
+      this.writeAheadKeys.clear();
       const uid = this.user.id;
       const [atts, revs, exams] = await Promise.all([
         this.store.getPendingAttempts(uid),
@@ -1062,15 +1072,26 @@
         detailToPersist = prevDetail;
       }
 
+      // A metadata-only save (timer tick, option tap) must not replace a pending
+      // save that still carries strokes, or those strokes never reach the cloud.
+      const prevEntry = this.pendingPayloads.get(qId);
+      if (strokes === undefined && Array.isArray(prevEntry?.payload?.strokes)) {
+        payload.strokes = prevEntry.payload.strokes;
+        payload.has_strokes = payload.strokes.length > 0;
+        payload.stroke_count = payload.strokes.length;
+      }
+
       const seq = (this.attemptSeq.get(qId) || 0) + 1;
       this.attemptSeq.set(qId, seq);
       this.pendingPayloads.set(qId, { payload, seq });
 
       const onlineNow = this.checkOnline();
-      this.persistLocalAttemptSnapshot(uid, qId, payload, detailToPersist, {
-        queuePending: !onlineNow,
+      const walWrite = this.persistLocalAttemptSnapshot(uid, qId, payload, detailToPersist, {
+        queuePending: true,
+        writeAhead: onlineNow,
         seq
       });
+      this._walWrites.set(qId, walWrite);
 
       if (this.mockMode) {
         if (!onlineNow) {
@@ -1132,7 +1153,7 @@
       return out;
     }
 
-    async persistLocalAttemptSnapshot(uid, qId, payload, detail, { queuePending = false, seq = 0 } = {}) {
+    async persistLocalAttemptSnapshot(uid, qId, payload, detail, { queuePending = false, writeAhead = false, seq = 0 } = {}) {
       if (!this.store) return;
       try {
         if (detail) {
@@ -1144,8 +1165,18 @@
         meta[qId] = { ...(meta[qId] || {}), ...metaOnly, updated_at: new Date().toISOString() };
         await this.store.setKV(metaKey, meta);
         if (queuePending && (!seq || this.attemptSeq.get(qId) === seq)) {
-          await this.store.putPendingAttempt(uid, qId, payload);
-          await this.refreshPendingCount();
+          let toQueue = payload;
+          if (!Array.isArray(payload.strokes)) {
+            const prev = await this.store.get("pending_attempts", `${uid}::${qId}`);
+            if (Array.isArray(prev?.strokes)) {
+              toQueue = { ...payload, strokes: prev.strokes, has_strokes: prev.strokes.length > 0, stroke_count: prev.strokes.length };
+            }
+          }
+          if (writeAhead) this.writeAheadKeys.add(`a::${qId}`);
+          else this.writeAheadKeys.delete(`a::${qId}`);
+          if (seq && this.attemptSeq.get(qId) !== seq) return;
+          await this.store.putPendingAttempt(uid, qId, toQueue);
+          if (!writeAhead) await this.refreshPendingCount();
         }
       } catch (_) {}
     }
@@ -1156,9 +1187,16 @@
       const { payload, seq } = entry;
       this.pendingPayloads.delete(qId);
       const uid = this.user.id;
+      const walKey = `a::${qId}`;
+      const isLatest = () => this.attemptSeq.get(qId) === seq;
+      // Make sure the write-ahead copy is on disk before we may delete it.
+      try { await this._walWrites.get(qId); } catch (_) {}
 
       if (!this.checkOnline() || !this.client) {
-        await this.store?.putPendingAttempt(uid, qId, payload);
+        if (isLatest()) {
+          this.writeAheadKeys.delete(walKey);
+          await this.store?.putPendingAttempt(uid, qId, payload);
+        }
         await this.refreshPendingCount();
         return;
       }
@@ -1169,8 +1207,10 @@
           .from("question_attempts")
           .upsert(clean, { onConflict: "user_id,question_id" });
         if (error) throw error;
-        if (this.attemptSeq.get(qId) === seq) {
+        if (isLatest()) {
           await this.store?.delPendingAttempt(uid, qId);
+          this.writeAheadKeys.delete(walKey);
+          this._walWrites.delete(qId);
         }
         this.lastSyncError = null;
         await this.refreshPendingCount();
@@ -1183,7 +1223,11 @@
         } else {
           this.lastSyncError = this.formatSyncError(err);
         }
-        await this.store?.putPendingAttempt(uid, qId, payload);
+        // Keep it queued (now counted as pending); a newer save is already queued itself.
+        if (isLatest()) {
+          this.writeAheadKeys.delete(walKey);
+          await this.store?.putPendingAttempt(uid, qId, payload);
+        }
         await this.refreshPendingCount();
       }
     }
@@ -1411,6 +1455,16 @@
     // ------------------------------------------------------------------------
     // Mock Exam Sessions (Offline-First IndexedDB + Supabase Sync)
     // ------------------------------------------------------------------------
+    // Pick between two copies of the same exam paper. A handed-in copy always wins
+    // over an in-progress one (a stale tablet must never undo 交卷); otherwise the
+    // preferred copy (unsynced local work) wins.
+    static pickExamCopy(base, preferred) {
+      if (!base) return preferred;
+      if (!preferred) return base;
+      if (base.status === "submitted" && preferred.status !== "submitted") return base;
+      return { ...base, ...preferred };
+    }
+
     async mergePendingExamSessions(targetUserId, baseList) {
       const byCid = new Map();
       for (const s of baseList || []) {
@@ -1421,14 +1475,19 @@
         for (const s of localAll) {
           if (!s?.client_session_id) continue;
           const prev = byCid.get(s.client_session_id);
-          if (!prev || new Date(s.updated_at || 0) >= new Date(prev.updated_at || 0)) {
+          if (!prev) {
+            byCid.set(s.client_session_id, s);
+          } else if (prev.status !== "submitted" && s.status === "submitted") {
+            byCid.set(s.client_session_id, s);
+          } else if (!(prev.status === "submitted" && s.status !== "submitted")
+            && new Date(s.updated_at || 0) >= new Date(prev.updated_at || 0)) {
             byCid.set(s.client_session_id, s);
           }
         }
         const pending = await this.store.getPendingExamSessions(targetUserId);
         for (const entry of pending) {
           const { _queued_at, ...s } = entry.value || {};
-          if (s.client_session_id) byCid.set(s.client_session_id, { ...(byCid.get(s.client_session_id) || {}), ...s });
+          if (s.client_session_id) byCid.set(s.client_session_id, SyncManager.pickExamCopy(byCid.get(s.client_session_id), s));
         }
       }
       return [...byCid.values()].sort(
@@ -1507,6 +1566,15 @@
           if (isMissingTableError(error)) return null;
           throw error;
         }
+        // Unsynced work on this device (still queued) wins over the cloud copy,
+        // except that it never turns a handed-in paper back into 作答中.
+        if (!this.isViewingStudent() && this.store) {
+          const pend = await this.store.get("pending_exam_sessions", `${targetUserId}::${clientSessionId}`);
+          if (pend) {
+            const { _queued_at, ...pendRow } = pend;
+            return SyncManager.pickExamCopy(data, pendRow);
+          }
+        }
         return data || (await this.store?.get("exam_sessions", `${targetUserId}::${clientSessionId}`));
       } catch (_) {
         return await this.store?.get("exam_sessions", `${targetUserId}::${clientSessionId}`);
@@ -1538,10 +1606,17 @@
       };
 
       const localCopy = { ...payload, updated_at: new Date().toISOString() };
+      const seq = (this.examSeq.get(cid) || 0) + 1;
+      this.examSeq.set(cid, seq);
       this.pendingExamPayloads.set(cid, payload);
       this.store?.putExamSession(uid, cid, localCopy);
 
       const onlineNow = this.checkOnline();
+      // Write-ahead (see writeAheadKeys): queued before upload, removed after success.
+      if (!this.mockMode && onlineNow) {
+        this.writeAheadKeys.add(`e::${cid}`);
+        this._walWrites.set(`e::${cid}`, this.store?.putPendingExamSession(uid, cid, payload));
+      }
       if (this.mockMode) {
         if (!onlineNow) {
           this.store?.putPendingExamSession(uid, cid, payload).then(() => this.refreshPendingCount());
@@ -1581,10 +1656,21 @@
       if (!payload || !this.user) return;
       this.pendingExamPayloads.delete(cid);
       const uid = this.user.id;
-      if (payload.status !== "submitted" && this.examsSubmittedElsewhere.has(cid)) return;
+      const seq = this.examSeq.get(cid);
+      const walKey = `e::${cid}`;
+      const isLatest = () => this.examSeq.get(cid) === seq;
+      try { await this._walWrites.get(walKey); } catch (_) {}
+      if (payload.status !== "submitted" && this.examsSubmittedElsewhere.has(cid)) {
+        this.writeAheadKeys.delete(walKey);
+        await this.store?.delPendingExamSession(uid, cid);
+        return;
+      }
 
       if (!this.checkOnline() || !this.client) {
-        await this.store?.putPendingExamSession(uid, cid, payload);
+        if (isLatest()) {
+          this.writeAheadKeys.delete(walKey);
+          await this.store?.putPendingExamSession(uid, cid, payload);
+        }
         await this.refreshPendingCount();
         return;
       }
@@ -1599,6 +1685,7 @@
           // The database kept the handed-in paper (see 20261211_keep_submitted_exam.sql).
           // Stop this device from treating it as still in progress.
           this.examsSubmittedElsewhere.add(cid);
+          this.writeAheadKeys.delete(walKey);
           await this.store?.delPendingExamSession(uid, cid);
           await this.refreshPendingCount();
           this.onExamSubmittedElsewhere(cid);
@@ -1607,13 +1694,20 @@
         if (error) {
           if (isMissingTableError(error)) {
             this.lastSyncError = this.formatSyncError(error);
-            await this.store?.putPendingExamSession(uid, cid, payload);
+            if (isLatest()) {
+              this.writeAheadKeys.delete(walKey);
+              await this.store?.putPendingExamSession(uid, cid, payload);
+            }
             await this.refreshPendingCount();
             return;
           }
           throw error;
         }
-        await this.store?.delPendingExamSession(uid, cid);
+        if (isLatest()) {
+          await this.store?.delPendingExamSession(uid, cid);
+          this.writeAheadKeys.delete(walKey);
+          this._walWrites.delete(walKey);
+        }
         this.lastSyncError = null;
         await this.refreshPendingCount();
       } catch (err) {
@@ -1625,7 +1719,10 @@
         } else {
           this.lastSyncError = this.formatSyncError(err);
         }
-        await this.store?.putPendingExamSession(uid, cid, payload);
+        if (isLatest()) {
+          this.writeAheadKeys.delete(walKey);
+          await this.store?.putPendingExamSession(uid, cid, payload);
+        }
         await this.refreshPendingCount();
       }
     }
