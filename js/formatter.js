@@ -75,6 +75,29 @@
     return body.innerHTML;
   }
 
+  // A table wider than the card scrolls sideways inside its own box instead of being
+  // cut off. Only the outermost tables get a box.
+  function wrapWideTables(html) {
+    const str = String(html || "");
+    if (!/<table\b/i.test(str) || typeof DOMParser !== "function") return str;
+    let doc;
+    try {
+      doc = new DOMParser().parseFromString(`<!doctype html><body>${str}</body>`, "text/html");
+    } catch (_) {
+      return str;
+    }
+    const body = doc.body;
+    if (!body) return str;
+    for (const tbl of Array.from(body.querySelectorAll("table"))) {
+      if (tbl.parentElement && tbl.parentElement.closest("table, .rt-table-scroll")) continue;
+      const box = doc.createElement("div");
+      box.className = "rt-table-scroll";
+      tbl.parentNode.insertBefore(box, tbl);
+      box.appendChild(tbl);
+    }
+    return body.innerHTML;
+  }
+
   function renderKatex(expr, displayMode = false) {
     const clean = decodeMathEntities(expr).trim();
     if (!clean) return "";
@@ -199,7 +222,7 @@
     out = out.replace(/@@MATHSLOT_(\d+)@@/g, (_, i) => mathSlots[Number(i)] || "");
     out = out.replace(/(?:<br\s*\/?>\s*)+(<div class="math-block">)/gi, "$1");
     out = out.replace(/(<\/div>)(?:\s*<br\s*\/?>)+/gi, "$1");
-    return scrubHtml(out);
+    return wrapWideTables(scrubHtml(out));
   }
 
   function sanitizeSvg(svg) {
