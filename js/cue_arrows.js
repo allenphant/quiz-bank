@@ -162,7 +162,8 @@
       const laneGap = n > 1 ? Math.min(5, (LANE_MAX_X - LANE_MIN_X) / (n - 1)) : 0;
 
       // First find every phrase, so cues whose phrases share a line can take different
-      // heights in the gap above it.
+      // heights in the gap above it (the later one lower, so it does not cross the earlier
+      // one's line up the margin).
       const found = cues.map((cue, i) => {
         const range = findPhraseRange(roots, cue.stem_text);
         const badge = panel.querySelector(`[data-cue-badge="${i}"]`);
@@ -207,12 +208,14 @@
 
         const first = rects[0];
         const b = toLocal(badge.getBoundingClientRect());
-        const laneX = LANE_MIN_X + laneGap * i;
+        // Earlier cues run nearer the text: any crossing then falls in the empty margin
+        // beside the formula rows, not over the question.
+        const laneX = LANE_MAX_X - laneGap * i;
         // Leave the phrase from its top edge, run left along the gap above the line, up the
         // margin, then right into the badge.
         const sx = first.left + 5;
         const sy = first.top + 1;
-        const gapY = first.top - 2 - sameLineRank[i] * 2.5;
+        const gapY = first.top - 4.5 + sameLineRank[i] * 2.5;
         const ty = (b.top + b.bottom) / 2;
         const tx = b.left - 1.5;
         const rad = 4;
