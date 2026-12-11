@@ -827,6 +827,44 @@
     sync.markFeedbackSeen([q.id]).catch(() => {});
   }
 
+  // Single- and multi-choice questions with an answer key are marked by the app
+  // when the student checks the answer (the database awards tokens from the same
+  // comparison; see token_choice_correct in 20261211_tokens.sql).
+  function normChoiceList(list) {
+    return [...new Set((Array.isArray(list) ? list : [])
+      .map((x) => String(x).replace(/[\s()（）]/g, "").toUpperCase())
+      .filter(Boolean))].sort();
+  }
+
+  function choiceAnswerKeys(q) {
+    if (!q || (q.question_type !== "single_choice" && q.question_type !== "multi_choice")) return [];
+    return normChoiceList(q.answer_keys);
+  }
+
+  function canAutoMark(q) {
+    return choiceAnswerKeys(q).length > 0;
+  }
+
+  function autoMarkIsCorrect(q, selected) {
+    const keys = choiceAnswerKeys(q);
+    const picked = normChoiceList(selected);
+    return picked.length === keys.length && picked.every((x, i) => x === keys[i]);
+  }
+
+  function choiceListText(list) {
+    const arr = normChoiceList(list);
+    return arr.length ? arr.join("、") : "沒有作答";
+  }
+
+  // Option colour after checking: chosen and right, chosen and wrong, right but not chosen.
+  function optionMarkClass(q, letter, selected, revealed) {
+    if (!revealed || !canAutoMark(q)) return "";
+    const keys = new Set(choiceAnswerKeys(q));
+    const picked = new Set(normChoiceList(selected));
+    if (picked.has(letter)) return keys.has(letter) ? "correct" : "wrong";
+    return keys.has(letter) ? "missed-correct" : "";
+  }
+
   function isAttemptDone(att) {
     if (!att) return false;
     return typeof att.is_correct === "boolean" || att.review_status === "mastered";
@@ -2012,7 +2050,8 @@
       ? `<div class="${optLayoutCls}">${optsList.map((opt, i) => {
           const letter = (opt.match(/^\s*(?:<[^>]+>\s*)*\(([A-E])\)/) || [])[1] || String.fromCharCode(65 + i);
           const sel = (att.selected_options || []).includes(letter);
-          const cls = sel ? "opt-btn selected" : "opt-btn";
+          const mark = optionMarkClass(q, letter, att.selected_options, att.is_revealed && typeof att.is_correct === "boolean");
+          const cls = ["opt-btn", sel ? "selected" : "", mark].filter(Boolean).join(" ");
           return `<button type="button" class="${cls}" data-letter="${letter}">${F.formatRichText(opt)}</button>`;
         }).join("")}</div>`
       : "";
@@ -2148,6 +2187,15 @@
           </div>
         </div>
 
+        ${(!sync.isViewingStudent() && canAutoMark(q)) ? `
+        <div class="reveal-confirm hidden" data-reveal-confirm role="group" aria-label="確定核對答案">
+          <div class="reveal-confirm-text" data-reveal-confirm-text></div>
+          <div class="reveal-confirm-actions">
+            <button type="button" class="btn sm" data-action="reveal-cancel">再想想</button>
+            <button type="button" class="btn primary sm" data-action="reveal-confirm">確定核對</button>
+          </div>
+        </div>` : ""}
+
         <div class="sol-panel hidden" data-sol-panel>
           ${buildSolutionPanelHtml(q, att)}
         </div>
@@ -2167,6 +2215,15 @@
     `;
   }
 
+  function autoGradeHtml(q, att) {
+    if (!att.is_revealed || typeof att.is_correct !== "boolean") return "";
+    const who = sync.isViewingStudent() ? "學生的答案" : "你的答案";
+    return `<div class="auto-grade">
+        ${att.is_correct ? `<span class="badge ok">答對</span>` : `<span class="badge err">答錯（已收進錯題本）</span>`}
+        <span class="auto-grade-detail">${who}：${F.escapeHtml(choiceListText(att.selected_options))}</span>
+      </div>`;
+  }
+
   function buildSolutionPanelHtml(q, att) {
     const sol = q.solution || {};
     const finalAns = sol.final_answer || q.answer_text || "";
@@ -2174,7 +2231,9 @@
       ? (att.is_correct ? `<span class="badge ok">答對</span>` : `<span class="badge err">答錯（已收錄至錯題本）</span>`)
       : "";
 
-    const selfGradeHtml = !sync.isViewingStudent()
+    const selfGradeHtml = canAutoMark(q)
+      ? `<div data-grade-area>${autoGradeHtml(q, att)}</div>`
+      : !sync.isViewingStudent()
       ? `<div class="self-grade-bar" role="group" aria-label="作答自評">
            <button type="button" class="self-grade-btn ok ${att.is_correct === true ? "active" : ""}" data-action="self-grade" data-result="ok">我答對了</button>
            <button type="button" class="self-grade-btn wrong ${att.is_correct === false ? "active" : ""}" data-action="self-grade" data-result="wrong">這題答錯（收進錯題本）</button>
@@ -2518,6 +2577,10 @@
     slideEl.querySelectorAll(".opt-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (sync.isViewingStudent() || isQuestionRevisionPreview(q.id)) return;
+        if (att.is_revealed && canAutoMark(q) && typeof att.is_correct === "boolean") {
+          showToast("這題已經核對過答案。想重新作答，請按「開新空白重練」");
+          return;
+        }
         const idx = Number(slideEl.dataset.qidx);
         if (!Number.isNaN(idx)) focusActiveQuestion(idx);
         timeTracker.markInteraction();
@@ -2557,7 +2620,60 @@
       requestAnimationFrame(() => solInk?.syncCanvasSize());
     };
 
-    const toggleSolutionPanel = (forceHide = false) => {
+    // Choice questions: checking the answer marks it, so it asks once more first.
+    const confirmBar = slideEl.querySelector("[data-reveal-confirm]");
+    const revealBtnEl = () => slideEl.querySelector('.q-footer [data-action="reveal"]');
+    const hideRevealConfirm = () => {
+      if (!confirmBar) return;
+      confirmBar.classList.add("hidden");
+      revealBtnEl()?.classList.remove("hidden");
+    };
+    const askRevealConfirm = () => {
+      const picked = normChoiceList(att.selected_options);
+      const textEl = confirmBar.querySelector("[data-reveal-confirm-text]");
+      if (textEl) {
+        textEl.textContent = picked.length
+          ? `你選的是 ${picked.join("、")}。確定要核對嗎？核對後會自動判對錯，這次的答案就不能再改。`
+          : "你還沒選答案。直接看詳解的話，這題會記為答錯並收進錯題本。";
+      }
+      confirmBar.classList.remove("hidden");
+      revealBtnEl()?.classList.add("hidden");
+      confirmBar.querySelector('[data-action="reveal-confirm"]')?.focus({ preventScroll: true });
+    };
+    const applyAutoMark = () => {
+      const ok = autoMarkIsCorrect(q, att.selected_options);
+      att.is_correct = ok;
+      if (!ok) {
+        att.bookmarked = true;
+        if (att.review_status !== "mastered") att.review_status = "needs_review";
+      }
+      const area = slideEl.querySelector("[data-grade-area]");
+      if (area) area.innerHTML = autoGradeHtml(q, att);
+      slideEl.querySelectorAll(".opt-btn").forEach((b) => {
+        b.classList.remove("correct", "wrong", "missed-correct");
+        const mark = optionMarkClass(q, b.dataset.letter, att.selected_options, true);
+        if (mark) b.classList.add(mark);
+      });
+      const starBtn = slideEl.querySelector('[data-action="star"]');
+      if (starBtn && isInMistakeBook(att)) {
+        starBtn.classList.add("active");
+        starBtn.innerHTML = `${STAR_FILLED}<span>已在錯題本</span>`;
+      }
+      return ok;
+    };
+    // Checked before this version, with no right/wrong recorded: mark it now.
+    if (!sync.isViewingStudent() && canAutoMark(q) && att.is_revealed && typeof att.is_correct !== "boolean") {
+      applyAutoMark();
+      updateCardStatusUI(slideEl, att);
+      sync.scheduleSaveAttempt(q, att);
+    }
+    confirmBar?.querySelector('[data-action="reveal-cancel"]')?.addEventListener("click", hideRevealConfirm);
+    confirmBar?.querySelector('[data-action="reveal-confirm"]')?.addEventListener("click", () => {
+      hideRevealConfirm();
+      toggleSolutionPanel(false, { confirmed: true });
+    });
+
+    const toggleSolutionPanel = (forceHide = false, { confirmed = false } = {}) => {
       const panel = slideEl.querySelector("[data-sol-panel]");
       if (!panel) return;
       const cardIdx = Number(slideEl.dataset.qidx);
@@ -2575,8 +2691,14 @@
         return;
       }
 
+      if (!att.is_revealed && !forceHide && canAutoMark(q) && !confirmed && confirmBar) {
+        askRevealConfirm();
+        return;
+      }
+
       if (!att.is_revealed && !forceHide) {
         att.is_revealed = true;
+        const autoOk = canAutoMark(q) ? applyAutoMark() : null;
         timeTracker.setPhase("review");
         updateCardStatusUI(slideEl, att);
         sync.scheduleSaveAttempt(q, att, { immediate: true });
@@ -2586,6 +2708,7 @@
         syncSolCanvasOnOpen();
         const revBtn = slideEl.querySelector('[data-action="reveal"]');
         if (revBtn) revBtn.textContent = "收合詳解";
+        if (typeof autoOk === "boolean") triggerAnswerFeedback(slideEl, autoOk, isInMistakeBook(att));
       } else {
         const willHide = forceHide || !panel.classList.contains("hidden");
         panel.classList.toggle("hidden", willHide);
@@ -2849,7 +2972,7 @@
             if (btn.dataset.rev === "current") {
               state.activeRevisionByQid.delete(q.id);
               loadAllLayers(att.strokes, att.pad_height, false, att.teacher_strokes || []);
-              applyOptionVisuals(itemEl, q, att.selected_options || []);
+              applyOptionVisuals(itemEl, q, att.selected_options || [], att.is_revealed && typeof att.is_correct === "boolean");
             } else {
               const rIdx = Number(btn.dataset.rev);
               const rev = revs[rIdx];
@@ -2857,7 +2980,7 @@
               state.activeRevisionByQid.set(q.id, rIdx);
               // Show the red pen the teacher left on that attempt (read-only).
               loadAllLayers(rev.strokes || [], rev.pad_height || 260, true, Array.isArray(rev.teacher_strokes) ? rev.teacher_strokes : []);
-              applyOptionVisuals(itemEl, q, rev.selected_options || []);
+              applyOptionVisuals(itemEl, q, rev.selected_options || [], typeof rev.is_correct === "boolean");
             }
           });
         });
@@ -2919,12 +3042,14 @@
     }
   }
 
-  function applyOptionVisuals(slideEl, q, selectedList) {
+  function applyOptionVisuals(slideEl, q, selectedList, revealed = false) {
     const selSet = new Set(selectedList || []);
     slideEl.querySelectorAll(".opt-btn").forEach((btn) => {
       const l = btn.dataset.letter;
       btn.classList.toggle("selected", selSet.has(l));
-      btn.classList.remove("correct", "wrong");
+      btn.classList.remove("correct", "wrong", "missed-correct");
+      const mark = optionMarkClass(q, l, selectedList, revealed);
+      if (mark) btn.classList.add(mark);
     });
   }
 
