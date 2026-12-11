@@ -1342,7 +1342,7 @@
           ${chip("formats", "all_choice", "全部選擇題")}
           ${chip("formats", "single_choice", "單選題")}
           ${chip("formats", "multi_choice", "多選題")}
-          ${chip("formats", "free_response", "非選計算題")}
+          ${chip("formats", "free_response", "非選題")}
           ${chip("formats", "has_visual", "附圖表")}
           ${chip("formats", "core", "經典母題")}
           ${chip("formats", "variant", "延伸類題")}
@@ -1710,7 +1710,8 @@
   function buildQuestionCardHtml(q) {
     const att = getAttempt(q);
     const ch = sync.catalog.byChapterId.get(q.chapter_id);
-    const checks = ch?.checks || ["單位核對", "條件檢查", "計算驗算", "問法確認"];
+    // A chapter sets its own self-check list (chapters.checks); this is only the fallback.
+    const checks = ch?.checks || ["題意確認", "條件檢查", "過程驗算", "答案核對"];
     const sol = q.solution || {};
     const starred = isInMistakeBook(att);
     const mastered = att.review_status === "mastered";
@@ -1833,7 +1834,7 @@
                 ${optionsHtml}
               </div>
               <div class="q-pad" style="height:${att.pad_height || 260}px;">
-                <span class="q-pad-label">手寫計算與筆記區（支援 Apple Pencil 直接書寫）</span>
+                <span class="q-pad-label">手寫作答與筆記區（支援 Apple Pencil 直接書寫）</span>
               </div>
             </div>
           </div>
@@ -1895,14 +1896,14 @@
 
     const storyHtml = sol.phenomenon_story
       ? `<div class="sol-block sol-story-block">
-           <div class="sol-block-title">① 題目發生了什麼事？（物理／微觀現象）</div>
+           <div class="sol-block-title">① 題目情境在說什麼？</div>
            <div class="sol-story-body">${F.formatRichText(sol.phenomenon_story)}</div>
          </div>`
       : "";
 
     const formulasHtml = (sol.core_formulas || []).length > 0
       ? `<div class="sol-block sol-formulas-block">
-           <div class="sol-block-title">② 需要用到的核心公式與代數定義</div>
+           <div class="sol-block-title">② 需要用到的核心公式與定義</div>
            <div class="sol-formula-list">
              ${sol.core_formulas.map((f) => `
                <div class="sol-formula-card">
@@ -1917,8 +1918,8 @@
       : "";
 
     const stepsTitle = (sol.phenomenon_story || (sol.core_formulas || []).length > 0)
-      ? "③ 逐步代入計算與推導"
-      : "完整推導步驟";
+      ? "③ 逐步解題過程"
+      : "完整解題步驟";
 
     const stepsHtml = (sol.steps || []).length > 0
       ? `<div class="sol-block">

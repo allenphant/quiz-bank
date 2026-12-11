@@ -1005,7 +1005,7 @@
                 <strong>${formatScoreNum(sess.objective_score)} / ${formatScoreNum(objMax)}</strong>
               </div>
               <div class="exam-bd-item">
-                <span>${allFreeAuto ? "手寫計算題自動計分" : "非選題得分"}</span>
+                <span>${allFreeAuto ? "非選題自動計分" : "非選題得分"}</span>
                 <strong>${formatScoreNum(sess.subjective_score)} / ${formatScoreNum(subjMax)}</strong>
               </div>
               <div class="exam-bd-item">
@@ -1116,7 +1116,7 @@
         ? `<div class="exam-subq-box" data-exam-subq-box>
              <div class="exam-subq-box-head">
                <span>各小題最終作答選擇（交卷自動計分）</span>
-               <span class="exam-subq-box-sub">${isSubmitted ? "已自動批改各小題得分" : "請先於上方手寫區計算，再點選各小題答案"}</span>
+               <span class="exam-subq-box-sub">${isSubmitted ? "已自動批改各小題得分" : "請先於上方手寫區作答，再點選各小題答案"}</span>
              </div>
              <div class="exam-subq-list">
                ${subQuestions.map((sq) => {
@@ -1290,7 +1290,7 @@
                     ${optionsHtml}
                   </div>
                   <div class="q-pad" style="height:${savedPadHeight}px;">
-                    <span class="q-pad-label">${isFree ? "非選計算作答區（支援 Apple Pencil 書寫）" : "手寫計算草稿區（支援 Apple Pencil 書寫）"}</span>
+                    <span class="q-pad-label">${isFree ? "非選作答區（支援 Apple Pencil 書寫）" : "手寫草稿區（支援 Apple Pencil 書寫）"}</span>
                   </div>
                 </div>
               </div>
@@ -1308,13 +1308,13 @@
       const finalAns = sol.final_answer || q.answer_text || "";
       const storyHtml = sol.phenomenon_story
         ? `<div class="sol-block sol-story-block">
-             <div class="sol-block-title">① 題目發生了什麼事？（物理／微觀現象）</div>
+             <div class="sol-block-title">① 題目情境在說什麼？</div>
              <div class="sol-story-body">${F.formatRichText(sol.phenomenon_story)}</div>
            </div>`
         : "";
       const formulasHtml = (sol.core_formulas || []).length > 0
         ? `<div class="sol-block sol-formulas-block">
-             <div class="sol-block-title">② 需要用到的核心公式與代數定義</div>
+             <div class="sol-block-title">② 需要用到的核心公式與定義</div>
              <div class="sol-formula-list">
                ${sol.core_formulas.map((f) => `
                  <div class="sol-formula-card">
@@ -1329,7 +1329,7 @@
         : "";
       const stepsHtml = (sol.steps || []).length > 0
         ? `<div class="sol-block">
-             <div class="sol-block-title">③ 逐步代入計算與推導</div>
+             <div class="sol-block-title">③ 逐步解題過程</div>
              ${sol.steps.map((st, idx) => `
                <div class="sol-step">
                  <div class="sol-step-head">${F.formatRichText(st.title || `步驟 ${idx + 1}`)}</div>
