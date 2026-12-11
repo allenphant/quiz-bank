@@ -3160,3 +3160,31 @@ body.app-is-offline [data-action="save-note"] {
 .feedback-card:hover { border-color: var(--err); }
 .feedback-card .feedback-icon { background: var(--err); color: #fff; }
 .feedback-card .resume-cta { background: var(--err); color: #fff; }
+
+/* 選擇題核對前的確認列 */
+.reveal-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  border: 1.5px solid var(--warn-border);
+  background: var(--warn-bg);
+  border-radius: var(--radius-sm);
+}
+.reveal-confirm-text { font-size: 14px; font-weight: 600; color: var(--fg); line-height: 1.5; flex: 1 1 260px; }
+.reveal-confirm-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.reveal-confirm-actions .btn { min-height: 40px; padding-left: 16px; padding-right: 16px; }
+
+/* 選擇題自動判對錯的結果 */
+.auto-grade {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.auto-grade .badge { font-size: 13px; padding: 4px 10px; }
+.auto-grade-detail { font-size: 13px; color: var(--fg-muted); font-weight: 600; }
