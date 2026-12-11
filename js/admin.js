@@ -676,7 +676,7 @@
               <option value="all" ${f.format === "all" ? "selected" : ""}>全部題型</option>
               <option value="single_choice" ${f.format === "single_choice" ? "selected" : ""}>單選題</option>
               <option value="multi_choice" ${f.format === "multi_choice" ? "selected" : ""}>多選題</option>
-              <option value="free_response" ${f.format === "free_response" ? "selected" : ""}>非選計算題</option>
+              <option value="free_response" ${f.format === "free_response" ? "selected" : ""}>非選題</option>
             </select>
             <select id="rvAssistSel" class="select" style="width:auto; min-width:125px; font-size:13px;">
               <option value="all" ${f.assist === "all" ? "selected" : ""}>輔助展開（不限）</option>
@@ -926,7 +926,7 @@
             <select class="select" id="edType">
               <option value="single_choice" ${q.question_type === "single_choice" ? "selected" : ""}>單選題</option>
               <option value="multi_choice" ${q.question_type === "multi_choice" ? "selected" : ""}>多選題</option>
-              <option value="free_response" ${q.question_type === "free_response" ? "selected" : ""}>非選計算題</option>
+              <option value="free_response" ${q.question_type === "free_response" ? "selected" : ""}>非選題</option>
             </select>
           </div>
           <div class="form-field">

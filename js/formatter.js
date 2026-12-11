@@ -1,5 +1,5 @@
 /**
- * Safe Chemistry/Math Rich-Text Formatter, Sanitizer & Display Helpers
+ * Safe Rich-Text (incl. math) Formatter, Sanitizer & Display Helpers
  * - Supports friendly editor syntax: [[numerator / denominator]] -> stacked fraction, **bold**, newlines -> <br>
  * - Preserves safe existing tags (<b>, <strong>, <sub>, <sup>, <br>, <span>, <table>...) while stripping unsafe scripts/handlers
  */
@@ -7,7 +7,7 @@
   const TYPE_LABELS = {
     single_choice: "單選題",
     multi_choice: "多選題",
-    free_response: "非選計算題"
+    free_response: "非選題"
   };
 
   const REVIEW_LABELS = {
