@@ -7,6 +7,8 @@
  */
 const SW_VERSION = "2026.12.08.36";
 const SHELL_CACHE = `quiz-bank-shell-${SW_VERSION}`;
+// index.html asks for ./js/app.js?v=20261208.36 etc. Same number, without the first dots.
+const ASSET_V = SW_VERSION.replace(/^(\d{4})\.(\d{2})\.(\d{2})\./, "$1$2$3.");
 // Bump CDN_CACHE when a pinned CDN version changes, so old copies are dropped.
 const CDN_CACHE = "quiz-bank-cdn-v2";
 const SUPABASE_SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0";
@@ -52,7 +54,12 @@ self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const shell = await caches.open(SHELL_CACHE);
     await Promise.allSettled(
-      LOCAL_SHELL_ASSETS.map((url) => shell.add(new Request(url, { cache: "reload" })))
+      LOCAL_SHELL_ASSETS.map(async (url) => {
+        // Scripts and styles are kept under the versioned address index.html uses.
+        const versioned = /\.(js|css)$/.test(url) ? `${url}?v=${ASSET_V}` : url;
+        const res = await fetch(new Request(versioned, { cache: "reload" }));
+        if (res && res.ok) await shell.put(shellKey(new URL(versioned, self.location.href)), res);
+      })
     );
 
     const cdn = await caches.open(CDN_CACHE);
@@ -110,6 +117,15 @@ self.addEventListener("message", (event) => {
   }
 });
 
+// Cache key for a same-origin file: the path, plus ?v= when the page asks for a
+// versioned script or style (other query parts, like the ?r= reload stamp, are dropped).
+function shellKey(url) {
+  const key = new URL(url.pathname, self.location.origin);
+  const v = url.searchParams.get("v");
+  if (v) key.searchParams.set("v", v);
+  return key.toString();
+}
+
 function isCdnAsset(url) {
   return (
     url.hostname === "cdn.jsdelivr.net"
@@ -154,17 +170,18 @@ self.addEventListener("fetch", (event) => {
   if (url.origin === self.location.origin) {
     event.respondWith((async () => {
       const shell = await caches.open(SHELL_CACHE);
-      const cleanUrl = new URL(url.pathname, self.location.origin).toString();
-      const lookupCached = async () => (
-        (await shell.match(cleanUrl))
-        || (await shell.match(req, { ignoreSearch: true }))
+      const key = shellKey(url);
+      const versioned = url.searchParams.has("v");
+      const exact = await shell.match(key);
+      // Any older copy of the same file, used only when the network fails.
+      const loose = exact ? null : (
+        (await shell.match(req, { ignoreSearch: true }))
         || (req.mode === "navigate" ? await shell.match(new URL("./index.html", self.location.href).toString()) : null)
       );
 
-      const cached = await lookupCached();
       const netPromise = fetch(req, { cache: "no-cache" }).then((res) => {
         if (res && res.ok) {
-          shell.put(cleanUrl, res.clone());
+          shell.put(key, res.clone());
           if (req.mode === "navigate") {
             shell.put(new URL("./index.html", self.location.href).toString(), res.clone());
           }
@@ -172,6 +189,18 @@ self.addEventListener("fetch", (event) => {
         return res;
       });
 
+      // A script or style of another version must not stand in for this one just
+      // because Wi-Fi is slow: new index.html with an old app.js half-updates the app.
+      // So it waits for the network, and the older copy is used only offline.
+      if (versioned && !exact) {
+        try {
+          return await netPromise;
+        } catch (_) {
+          return loose || new Response("Offline", { status: 503, statusText: "Offline" });
+        }
+      }
+
+      const cached = exact || loose;
       if (cached) {
         try {
           return await Promise.race([
