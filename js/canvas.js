@@ -728,7 +728,9 @@
       for (const list of [this.strokes, this.overlayStrokes, this.bgStrokes]) {
         for (const st of list || []) {
           const pts = st?.pts;
-          if (!pts || !pts.length || !(pts[0].y > stageH - 4)) continue;
+          // A stroke that entered this area from below starts right at the edge (or, as
+          // a continuation, in the gap under it); neither means the pad was taller.
+          if (!pts || !pts.length || st.cont || !(pts[0].y > stageH + 2)) continue;
           for (const p of pts) if (p.y > maxY) maxY = p.y;
         }
       }
