@@ -1170,7 +1170,9 @@ html, body {
   align-items: flex-start;
   justify-content: space-between;
 }
-.q-stem-text { flex: 1; font-size: 15.5px; line-height: 1.75; }
+.q-stem-text { flex: 1; min-width: 0; font-size: 15.5px; line-height: 1.75; }
+/* A wide picture in a question, option or solution shrinks to fit instead of running off the card. */
+.q-stem-text img, .opt-btn img, .sol-block img, .sol-step-body img { max-width: 100%; height: auto; }
 .q-given {
   margin-top: 8px;
   padding: 6px 10px;
