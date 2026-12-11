@@ -76,7 +76,7 @@
   }
 
   function renderKatex(expr, displayMode = false) {
-    const clean = String(expr || "").trim();
+    const clean = decodeMathEntities(expr).trim();
     if (!clean) return "";
     if (window.katex && typeof window.katex.renderToString === "function") {
       try {
@@ -109,6 +109,45 @@
       .replace(/([一-龥]+)/g, "\\text{$1}");
   }
 
+  const KNOWN_TAGS = new Set((
+    "a abbr b big blockquote br caption center code col colgroup dd del details div dl dt em figcaption figure font "
+    + "h1 h2 h3 h4 h5 h6 hr i img ins kbd label li mark ol p pre q rp rt ruby s section small span strike strong sub "
+    + "summary sup table tbody td tfoot th thead tr tt u ul var wbr math "
+    + "svg g path line rect circle ellipse polygon polyline text tspan textpath defs marker use symbol title desc "
+    + "lineargradient radialgradient stop clippath mask pattern image foreignobject "
+    + "o article aside footer header main nav cite dfn bdi bdo time address "
+    + "mi mo mn ms mrow msub msup msubsup mfrac msqrt mroot mtext mspace mtable mtr mtd munder mover munderover semantics annotation"
+  ).split(" "));
+
+  // A real tag is a known name followed by space, "/" or ">", and closed by ">" before
+  // the next "<". Anything else ("Q<K", "0<x<1", "a<b 時") is text.
+  function escapeStrayLessThan(html) {
+    const str = String(html);
+    return str.replace(/<(?!!--)(\/?)([a-zA-Z][a-zA-Z0-9]*)?/g, (m, slash, name, offset) => {
+      if (name && KNOWN_TAGS.has(name.toLowerCase())) {
+        const from = offset + m.length;
+        const close = str.indexOf(">", from);
+        const nextOpen = str.indexOf("<", from);
+        if (/[\s/>:]/.test(str.charAt(from)) && close !== -1 && (nextOpen === -1 || close < nextOpen)) {
+          return m;
+        }
+      }
+      return `&lt;${slash || ""}${name || ""}`;
+    });
+  }
+
+  // Entities inside $...$ (text saved HTML-escaped, e.g. "$K_c &lt; 1$") reach KaTeX
+  // as raw text and show as a red error. Turn them back into characters first.
+  function decodeMathEntities(expr) {
+    return String(expr || "")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;|&apos;/g, "'")
+      .replace(/&amp;/g, "&");
+  }
+
   function formatRichText(raw) {
     if (!raw) return "";
     let out = sanitizeHtml(String(raw));
@@ -132,6 +171,10 @@
     // 2. Inline math: $ ... $
     out = out.replace(/\$([^$\n]+?)\$/g, (_, expr) => stash(renderKatex(expr, false)));
     out = out.replace(/@@ESC_DOLLAR@@/g, "$");
+
+    // 2b. A "<" that does not start a real tag is text (Q<K, 0<x<1). Left as is, the
+    // browser reads "<K 時..." as an unknown tag and the rest of the field disappears.
+    out = escapeStrayLessThan(out);
 
     // 3. Legacy friendly stacked fraction syntax: [[ numerator / denominator ]] -> KaTeX dfrac!
     out = out.replace(/\[\[\s*([^[\]/]+?)\s*\/\s*([^[\]]+?)\s*\]\]/g, (_, num, den) => {
