@@ -874,6 +874,10 @@
 
     shouldCapturePointer(e) {
       if (e.target.closest(".lasso-menu")) return false;
+      // Another pointer is already writing here (a palm next to the pen): leave it.
+      if (this.activePointerId !== null && this.activePointerId !== e.pointerId) return false;
+      // While the pen writes (and just after), touches are the hand resting on the screen.
+      if (e.pointerType === "touch" && QuestionInkController.penBusy()) return false;
       const tool = this.getToolState();
       const isLaser = tool.mode === "laser";
 
@@ -969,6 +973,7 @@
 
         if (!this.shouldCapturePointer(e)) return;
         QuestionInkController.beginGesture();
+        if (e.pointerType === "pen") QuestionInkController.notePenDown();
         if (this.isInteractiveTarget(e.target)) {
           this._suppressNextClick = Date.now();
         }
@@ -1080,6 +1085,7 @@
           finishPointer(e);
         } finally {
           QuestionInkController.endGesture();
+          if (e.pointerType === "pen") QuestionInkController.notePenUp();
         }
       };
 
@@ -1154,7 +1160,23 @@
         e.stopPropagation();
       }, true);
 
+      // Palm rejection: while the pen is writing, finger/palm touches on the card neither
+      // scroll the page nor tap buttons.
+      const blockPalm = (e) => {
+        if (!QuestionInkController.penBusy()) return false;
+        const list = e.changedTouches || e.touches || [];
+        for (let i = 0; i < list.length; i++) {
+          if (list[i].touchType !== "stylus") {
+            if (e.cancelable) e.preventDefault();
+            return true;
+          }
+        }
+        return false;
+      };
+      this.stageEl.addEventListener("touchmove", (e) => { blockPalm(e); }, { passive: false });
+
       this.stageEl.addEventListener("touchstart", (e) => {
+        if (blockPalm(e)) return;
         const tool = this.getToolState();
         const isLaser = tool.mode === "laser";
         if (!isLaser && (this.previewMode || this.isReadOnly())) return;
@@ -2236,6 +2258,22 @@
     }
     primary.positionLassoMenu();
   };
+  // Pen state for palm rejection (also read by the zoom/pan controller).
+  const PALM_GRACE_MS = 500;
+  QuestionInkController._penDown = false;
+  QuestionInkController._penUpAt = 0;
+  QuestionInkController.notePenDown = function () {
+    QuestionInkController._penDown = true;
+    try { window.dispatchEvent(new CustomEvent("qb-pen-down")); } catch (_) {}
+  };
+  QuestionInkController.notePenUp = function () {
+    QuestionInkController._penDown = false;
+    QuestionInkController._penUpAt = Date.now();
+  };
+  QuestionInkController.penBusy = function () {
+    return QuestionInkController._penDown || Date.now() - QuestionInkController._penUpAt < PALM_GRACE_MS;
+  };
+
   QuestionInkController.newGroupId = function () {
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   };
