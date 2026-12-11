@@ -3233,3 +3233,29 @@ body.app-is-offline [data-action="save-note"] {
 .account-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .account-archived-toggle { display: inline-flex; gap: 6px; align-items: center; margin-top: 10px; font-size: 12.5px; color: var(--fg-muted); }
 .account-row-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+
+/* ----------------------------------------------------------------------------
+   Phones: room for the title on every page's top bar
+   ---------------------------------------------------------------------------- */
+.admin-topbar > div:first-child { min-width: 0; }
+#adminTabTitle {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 640px) {
+  .topbar .btn.icon-only,
+  .topbar .status-pill,
+  .admin-topbar .btn.icon-only,
+  .admin-topbar .status-pill { width: 32px; height: 32px; }
+  /* The back buttons on 章節大廳, 篩選 and 模考列表 show only the arrow; aria-label keeps the name */
+  .topbar:not(.ws-topbar) .brand-group > .btn { padding: 5px 8px; }
+  .topbar:not(.ws-topbar) .brand-group > .btn span { display: none; }
+  /* Practice and exam headers: title and buttons share one row when they fit */
+  .ws-brand-group { flex: 1 1 150px; }
+  .ws-topbar-actions { margin-left: auto; }
+  .admin-topbar { padding-left: 12px; padding-right: 12px; }
+}
+@media (max-width: 400px) {
+  .topbar .brand-mark { display: none; }
+}
