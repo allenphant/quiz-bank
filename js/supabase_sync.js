@@ -30,6 +30,16 @@
     "updated_at"
   ].join(", ");
 
+  // Added by supabase/migrations/20261211_feedback_and_activity.sql. Asked for only
+  // while the database has them: before that SQL runs, lists load without them.
+  const FEEDBACK_META_COLS = "teacher_feedback_at, feedback_seen_at, student_updated_at";
+
+  function isMissingFeedbackColsError(err) {
+    if (!err) return false;
+    const text = `${err.code || ""} ${err.message || ""} ${err.details || ""}`;
+    return /42703|PGRST204/.test(text) && /teacher_feedback_at|feedback_seen_at|student_updated_at/.test(text);
+  }
+
   // Supabase Realtime drops a broadcast bigger than the plan's message limit
   // (256 KB on the free plan) with no error, so ink above this is sent in parts.
   const REALTIME_MAX_PAYLOAD_CHARS = 200000;
@@ -861,6 +871,41 @@
       return merged;
     }
 
+    // Pages through question_attempts with the light columns, plus the marking
+    // notification columns once the database has them.
+    async fetchAttemptMetaRows(buildQuery) {
+      if (!this._feedbackColsMissing) {
+        const res = await fetchAllPages(() => buildQuery(`${ATTEMPT_META_COLS}, ${FEEDBACK_META_COLS}`));
+        if (!res.error || !isMissingFeedbackColsError(res.error)) return res;
+        this._feedbackColsMissing = true;
+      }
+      return fetchAllPages(() => buildQuery(ATTEMPT_META_COLS));
+    }
+
+    feedbackAvailable() {
+      return !this._feedbackColsMissing;
+    }
+
+    // The student opened questions that carry new marking. Questions that can't be
+    // sent now (offline, error) are kept and sent with the next call.
+    async markFeedbackSeen(questionIds) {
+      if (!this._pendingSeen) this._pendingSeen = new Set();
+      for (const id of questionIds || []) if (id) this._pendingSeen.add(id);
+      if (!this._pendingSeen.size || this.mockMode || !this.client || !this.user) return 0;
+      if (this.isViewingStudent() || this.isTeacher() || this._feedbackColsMissing) return 0;
+      if (!this.checkOnline()) return 0;
+      const ids = [...this._pendingSeen];
+      const { data, error } = await this.client.rpc("mark_feedback_seen", { p_question_ids: ids });
+      if (error) {
+        if (isMissingTableError(error) || /mark_feedback_seen|PGRST202/.test(`${error.code || ""} ${error.message || ""}`)) {
+          this._pendingSeen.clear();
+        }
+        return 0;
+      }
+      for (const id of ids) this._pendingSeen.delete(id);
+      return Number(data) || 0;
+    }
+
     async loadAttemptMetadata(targetUserIdOverride = null) {
       const targetUserId = targetUserIdOverride || this.getTargetUserId();
       if (!targetUserId) return {};
@@ -879,9 +924,9 @@
       }
 
       try {
-        const { data, error } = await fetchAllPages(() => this.client
+        const { data, error } = await this.fetchAttemptMetaRows((cols) => this.client
           .from("question_attempts")
-          .select(ATTEMPT_META_COLS)
+          .select(cols)
           .eq("user_id", targetUserId)
           .order("id", { ascending: true }));
         if (error) throw error;
@@ -2220,9 +2265,9 @@
         };
       }
       const [attRes, examRes] = await Promise.all([
-        fetchAllPages(() => this.client
+        this.fetchAttemptMetaRows((cols) => this.client
           .from("question_attempts")
-          .select(ATTEMPT_META_COLS)
+          .select(cols)
           .order("id", { ascending: true })),
         fetchAllPages(() => this.client
           .from("mock_exam_sessions")
