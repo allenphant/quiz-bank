@@ -7,8 +7,16 @@
  * - Absolute-delta 1-finger pan when zoomed (> 1.0x); Apple Pencil stylus always writes directly
  */
 (function () {
+  // Zoom range the user can pinch, on top of the fit-to-screen scale below.
   const MIN_SCALE = 1.0;
   const MAX_SCALE = 3.5;
+  // The question stack is always laid out at one fixed width (set in css/style.css on
+  // .q-doc-stack) and scaled with a transform to fill the screen. Text then wraps the
+  // same on every screen, so saved ink (x as a share of the width, y in layout pixels)
+  // lines up on a phone, an iPad held either way and a computer alike. On screen the
+  // stack takes the width it took before: the screen less 28px, at most 1020px.
+  const DOC_MAX_VISUAL_WIDTH = 1020;
+  const DOC_SIDE_MARGIN = 28;
 
   function clamp(v, min, max) {
     return Math.max(min, Math.min(max, v));
@@ -45,6 +53,10 @@
       this.onZoomSettled = opts.onZoomSettled || (() => {});
       this.onZoomChange = opts.onZoomChange || (() => {});
 
+      // fit: the scale that makes the fixed-width layout fill the screen.
+      // scale: the whole transform scale, fit times the user's own zoom.
+      this.fit = 1.0;
+      this.lastViewW = 0;
       this.scale = 1.0;
       this.tx = 0;
       this.ty = 0; // GPU-only vertical offset used exclusively during active pinch gestures
@@ -53,6 +65,12 @@
 
       this.bindEvents();
       this.observeContentSize();
+      this.observeHostWidth();
+      this.fit = this.computeFit();
+      this.scale = this.fit;
+      this.tx = this.restTx(this.scale);
+      this.syncHostHeight();
+      this.applyTransform({ crisp: true });
       // The pen touched down while the hand had started a pinch or pan: undo that.
       this._onPenDown = () => this.cancelForPen();
       window.addEventListener("qb-pen-down", this._onPenDown);
@@ -75,15 +93,68 @@
       if (!this.contentEl || typeof ResizeObserver === "undefined") return;
       this.ro = new ResizeObserver(() => {
         if (this.gesture?.type === "pinch") return;
-        if (this.scale > 1.001) {
-          this.syncHostHeight();
-        }
+        this.syncHostHeight();
       });
       this.ro.observe(this.contentEl);
     }
 
+    // A rotation, a split screen or a hidden view coming back changes the width there is
+    // to fill: scale the same layout again instead of letting the text wrap anew.
+    observeHostWidth() {
+      if (!this.hostEl) return;
+      const onResize = () => this.refit();
+      if (typeof ResizeObserver !== "undefined") {
+        this.hostRo = new ResizeObserver(onResize);
+        this.hostRo.observe(this.hostEl);
+      }
+      window.addEventListener("resize", onResize, { passive: true });
+      window.addEventListener("orientationchange", () => setTimeout(onResize, 250), { passive: true });
+    }
+
+    computeFit() {
+      const viewW = this.hostEl?.clientWidth || 0;
+      const layoutW = this.contentEl?.offsetWidth || 0;
+      if (viewW <= 0 || layoutW <= 0) return this.fit || 1;
+      this.lastViewW = viewW;
+      const target = Math.min(DOC_MAX_VISUAL_WIDTH, viewW - DOC_SIDE_MARGIN);
+      return Math.max(0.2, Math.round((target / layoutW) * 10000) / 10000);
+    }
+
+    refit() {
+      if (!this.hostEl || !this.contentEl || this.gesture) return;
+      const viewW = this.hostEl.clientWidth || 0;
+      if (viewW <= 0) return;
+      // Grow only on a real change: a scroll bar that comes and goes on a computer would
+      // otherwise make the page shrink and grow without end.
+      if (this.lastViewW && viewW >= this.lastViewW && viewW - this.lastViewW <= 20) return;
+      const zoom = this.getZoom();
+      const nextFit = this.computeFit();
+      if (Math.abs(nextFit - this.fit) < 0.0005) return;
+      this.fit = nextFit;
+      this.scale = nextFit * (zoom > 1.01 ? zoom : 1);
+      this.ty = 0;
+      this.tx = this.restTx(this.scale);
+      this.syncHostHeight();
+      this.applyTransform({ crisp: true });
+      this.onZoomChange(this.getZoom());
+      this.onZoomSettled(this.scale);
+    }
+
+    // The whole scale the cards are drawn at (canvases use it to stay sharp).
     getScale() {
       return this.scale;
+    }
+
+    // The user's own zoom: 1 means the cards just fill the screen.
+    getZoom() {
+      return this.scale / (this.fit || 1);
+    }
+
+    // The sideways offset nearest the current one that keeps the cards in view
+    // (centred when they are narrower than the screen).
+    restTx(scale = this.scale) {
+      const { minTx, maxTx } = this.getBounds(scale);
+      return clamp(this.tx, minTx, maxTx);
     }
 
     getState() {
@@ -120,7 +191,7 @@
 
     syncHostHeight(scale = this.scale) {
       if (!this.hostEl || !this.contentEl) return;
-      if (scale <= 1.001) {
+      if (Math.abs(scale - 1) <= 0.001) {
         this.hostEl.style.height = "";
       } else {
         const baseH = this.contentEl.offsetHeight || 0;
@@ -131,7 +202,8 @@
     }
 
     updateOverlayUI() {
-      const zoomed = this.scale > 1.01;
+      const zoom = this.getZoom();
+      const zoomed = zoom > 1.01;
       if (this.workspaceEl) {
         this.workspaceEl.classList.toggle("is-card-zoomed", zoomed);
       }
@@ -139,7 +211,7 @@
         this.resetPillEl.classList.toggle("hidden", !zoomed);
       }
       if (this.resetTextEl) {
-        this.resetTextEl.textContent = `${Math.round(this.scale * 100)}%`;
+        this.resetTextEl.textContent = `${Math.round(zoom * 100)}%`;
       }
     }
 
@@ -148,7 +220,7 @@
       const drawTx = visualTx !== null ? visualTx : this.tx;
       const drawTy = visualTy !== null ? visualTy : this.ty;
       this.contentEl.style.transition = animate ? "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)" : "none";
-      if (this.scale <= 1.001 && Math.abs(drawTx) < 0.5 && Math.abs(drawTy) < 0.5) {
+      if (Math.abs(this.scale - 1) <= 0.001 && Math.abs(drawTx) < 0.5 && Math.abs(drawTy) < 0.5) {
         this.contentEl.classList.remove("is-transforming");
         this.contentEl.style.transform = "";
         this.contentEl.style.transformOrigin = "";
@@ -205,10 +277,10 @@
     setZoom(nextScale, { anchorClientX = null, anchorClientY = null, animate = false } = {}) {
       if (!this.hostEl || !this.contentEl) return;
       const prevScale = this.scale;
-      const clamped = clamp(nextScale, MIN_SCALE, MAX_SCALE);
+      const clamped = clamp(nextScale, MIN_SCALE * this.fit, MAX_SCALE * this.fit);
       const { minTx, maxTx, viewW, baseLeft } = this.getBounds(clamped);
 
-      if (clamped <= 1.01) {
+      if (clamped <= this.fit * 1.01) {
         this.resetZoom({ silent: false, anchorClientY });
         return;
       }
@@ -237,13 +309,16 @@
     }
 
     resetZoom({ silent = false, animate = false, anchorClientY = null } = {}) {
-      if (this.scale <= 1.001 && Math.abs(this.tx) < 0.5 && Math.abs(this.ty) < 0.5) {
-        this.scale = 1.0;
-        this.tx = 0;
+      // The view may have been hidden, rotated or resized since the last fit.
+      const prevFit = this.fit;
+      this.fit = this.computeFit();
+      if (Math.abs(this.scale - prevFit) <= 0.001 && Math.abs(this.ty) < 0.5) {
+        this.scale = this.fit;
         this.ty = 0;
         this.gesture = null;
-        this.applyTransform({ animate: false });
-        this.syncHostHeight(1.0);
+        this.tx = this.restTx(this.fit);
+        this.syncHostHeight();
+        this.applyTransform({ animate: false, crisp: true });
         return;
       }
 
@@ -256,23 +331,23 @@
         const anchorScreenY = anchorClientY !== null ? anchorClientY : (window.innerHeight * 0.5);
         const localY = anchorScreenY - hostRect.top;
         const contentY = (localY - prevTy) / prevScale;
-        desiredScrollY = hostDocTop + contentY - anchorScreenY;
+        desiredScrollY = hostDocTop + contentY * this.fit - anchorScreenY;
       }
 
-      this.scale = 1.0;
-      this.tx = 0;
+      this.scale = this.fit;
       this.ty = 0;
       this.gesture = null;
+      this.tx = this.restTx(this.fit);
       // Atomic zero-jump handoff: remove transform with transition:none so CSS transition never fights window.scrollTo
       this.applyTransform({ animate: false });
-      this.syncHostHeight(1.0);
+      this.syncHostHeight();
       if (!silent) {
         const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
         const targetScrollY = clamp(Math.round(desiredScrollY), 0, maxScrollY);
         window.scrollTo(0, targetScrollY);
         // iPadOS Safari guard: WebKit may clamp scrollY asynchronously after host height shrinks or touchend finishes
         requestAnimationFrame(() => {
-          if (this.scale <= 1.001 && !this.gesture && Math.abs(window.scrollY - targetScrollY) > 4) {
+          if (this.getZoom() <= 1.001 && !this.gesture && Math.abs(window.scrollY - targetScrollY) > 4) {
             window.scrollTo(0, targetScrollY);
           }
         });
@@ -352,7 +427,7 @@
           return;
         }
 
-        if (fingers.length === 1 && this.scale > 1.01) {
+        if (fingers.length === 1 && this.getZoom() > 1.01) {
           if (this.gesture?.type === "pinch_ending") return;
           if (this.isFingerDrawOn() || this.isLassoDragging()) return;
           if (e.target.closest("button, a, input, textarea, select, label, .lasso-menu")) return;
@@ -392,7 +467,7 @@
           const g = this.gesture;
           g.lastMidY = midY;
 
-          const nextScale = clamp(g.startScale * (dist / g.startDist), MIN_SCALE, MAX_SCALE);
+          const nextScale = clamp(g.startScale * (dist / g.startDist), MIN_SCALE * this.fit, MAX_SCALE * this.fit);
           const scaledW = g.startBaseW * nextScale;
           let minTx;
           let maxTx;
@@ -407,7 +482,7 @@
 
           const localMidX = midX - g.startHostLeft;
           const localMidY = midY - g.startHostTop;
-          const nextTx = nextScale <= 1.01 ? 0 : clamp(localMidX - g.startBaseLeft - g.contentX * nextScale, minTx, maxTx);
+          const nextTx = clamp(localMidX - g.startBaseLeft - g.contentX * nextScale, minTx, maxTx);
           const nextTy = localMidY - g.contentY * nextScale;
 
           this.scale = nextScale;
@@ -420,7 +495,7 @@
           return;
         }
 
-        if (this.gesture.type === "pan" && fingers.length === 1 && this.scale > 1.01) {
+        if (this.gesture.type === "pan" && fingers.length === 1 && this.getZoom() > 1.01) {
           const t = fingers[0];
           const dx = t.clientX - this.gesture.startX;
           const dy = t.clientY - this.gesture.startY;
@@ -433,7 +508,7 @@
 
       const finishPinchCommit = (anchorY) => {
         this.gesture = null;
-        if (this.scale < 1.06) {
+        if (this.getZoom() < 1.06) {
           this.resetZoom({ animate: false, anchorClientY: anchorY ?? null });
         } else {
           // Single atomic ty -> scrollY handoff when fingers lift
