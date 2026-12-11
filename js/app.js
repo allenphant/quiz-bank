@@ -1072,7 +1072,7 @@
           <div class="quick-icon" style="color:var(--ok);">${TOKEN_ICON}</div>
           <div>
             <div class="quick-title">${sync.isViewingStudent() ? "學員的代幣與成就" : "我的代幣與成就"}</div>
-            <div class="quick-sub">訂正、看懂紅筆、穩定練習、模考達標都能累積</div>
+            <div class="quick-sub" id="subTokenSub">${F.escapeHtml(tokenCardSubText())}</div>
           </div>
         </div>
         <div class="quick-count" id="subTokenCount">${tokenCardCountText()}</div>
@@ -1174,6 +1174,11 @@
     return (data?.ledger || []).reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
   }
 
+  function tokenCardSubText() {
+    const titles = (tokenDataForCurrentUser()?.rules || []).filter((r) => r.is_active !== false).map((r) => r.title);
+    return titles.length ? `${titles.join("、")}都能累積` : "練習時做到成就就能累積";
+  }
+
   function tokenCardCountText() {
     const data = tokenDataForCurrentUser();
     return data ? String(tokenBalance(data)) : "";
@@ -1267,6 +1272,8 @@
     card.classList.toggle("hidden", !tokenCardVisible());
     const cnt = document.getElementById("subTokenCount");
     if (cnt) cnt.textContent = tokenCardCountText();
+    const sub = document.getElementById("subTokenSub");
+    if (sub) sub.textContent = tokenCardSubText();
     renderTokenPanel();
   }
 
