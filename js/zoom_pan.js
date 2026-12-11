@@ -18,6 +18,13 @@
     return t && t.touchType === "stylus";
   }
 
+  // True while the Apple Pencil is writing (and for a moment after): other touches are
+  // then the hand resting on the screen, not a pinch or a pan.
+  function penBusy() {
+    const Q = window.QuestionInkController;
+    return Boolean(Q && typeof Q.penBusy === "function" && Q.penBusy());
+  }
+
   function getFingerTouches(touchList) {
     const out = [];
     for (let i = 0; i < touchList.length; i++) {
@@ -46,6 +53,22 @@
 
       this.bindEvents();
       this.observeContentSize();
+      // The pen touched down while the hand had started a pinch or pan: undo that.
+      this._onPenDown = () => this.cancelForPen();
+      window.addEventListener("qb-pen-down", this._onPenDown);
+    }
+
+    cancelForPen() {
+      const g = this.gesture;
+      if (!g || g.type === "palm") return;
+      if (g.type === "pinch") {
+        this.scale = g.startScale;
+        this.tx = g.startTx;
+        this.ty = g.startTy;
+        this.applyTransform({ animate: false });
+        this.onZoomChange(this.scale);
+      }
+      this.gesture = { type: "palm" };
     }
 
     observeContentSize() {
@@ -295,6 +318,13 @@
       this.hostEl.addEventListener("touchstart", (e) => {
         if (!this.hostEl || !this.contentEl) return;
         const fingers = getFingerTouches(e.touches);
+        if (fingers.length > 0 && (penBusy() || this.gesture?.type === "palm")) {
+          // Palm while writing: no zoom, no pan.
+          if (this.gesture && this.gesture.type !== "palm") this.cancelForPen();
+          else this.gesture = { type: "palm" };
+          if (e.cancelable) e.preventDefault();
+          return;
+        }
         if (fingers.length === 2) {
           e.preventDefault();
           const [t1, t2] = fingers;
@@ -308,6 +338,8 @@
             type: "pinch",
             startDist: dist,
             startScale: this.scale,
+            startTx: this.tx,
+            startTy: this.ty,
             startHostLeft: hostRect.left,
             startHostTop: hostRect.top,
             startBaseLeft: bounds.baseLeft,
@@ -339,6 +371,11 @@
       this.hostEl.addEventListener("touchmove", (e) => {
         if (!this.gesture || !this.hostEl || !this.contentEl) return;
         const fingers = getFingerTouches(e.touches);
+
+        if (this.gesture.type === "palm") {
+          if (e.cancelable) e.preventDefault();
+          return;
+        }
 
         if (this.gesture.type === "pinch_ending") {
           // Swallow residual single-finger movement while the second pinch finger finishes lifting
@@ -409,6 +446,11 @@
         if (!this.gesture) return;
         const fingers = getFingerTouches(e.touches);
         const prevGesture = this.gesture;
+
+        if (prevGesture.type === "palm") {
+          if (fingers.length === 0) this.gesture = null;
+          return;
+        }
 
         if (prevGesture.type === "pinch" && fingers.length < 2) {
           if (fingers.length > 0) {
