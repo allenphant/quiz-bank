@@ -235,32 +235,40 @@
   const LASER_BATCH_HOLD_MS = 1200;
   const LASER_BATCH_FADE_MS = 700;
   const LASER_BATCH_TOTAL_MS = LASER_BATCH_HOLD_MS + LASER_BATCH_FADE_MS;
+  const REMOTE_LASER_WATCHDOG_MS = 4000;
+
+  function createLaserTrack() {
+    return {
+      trails: [],
+      activeTrail: null,
+      batchEndedAt: 0,
+      dotEl: null,
+      dotVisible: false,
+      dotColor: "#ef4444",
+      watchdogTimer: 0
+    };
+  }
 
   const LaserOverlay = {
     canvas: null,
     ctx: null,
-    dotEl: null,
     dpr: 1,
     viewW: 0,
     viewH: 0,
-    trails: [],
-    activeTrail: null,
-    batchEndedAt: 0,
     lastScrollY: 0,
-    dotVisible: false,
-    dotColor: "#ef4444",
     rafId: 0,
-    needsRender: false,
     dirtyRect: null,
     boundGlobal: false,
+    local: createLaserTrack(),
+    remote: createLaserTrack(),
 
-    ensureDot() {
-      if (this.dotEl) return this.dotEl;
+    ensureDot(track, isRemote = false) {
+      if (track.dotEl) return track.dotEl;
       const el = document.createElement("div");
-      el.className = "laser-dot-el";
+      el.className = isRemote ? "laser-dot-el remote-laser-dot" : "laser-dot-el";
       el.setAttribute("aria-hidden", "true");
       document.body.appendChild(el);
-      this.dotEl = el;
+      track.dotEl = el;
       return el;
     },
 
@@ -279,8 +287,9 @@
         window.addEventListener("resize", () => this.syncSize(), { passive: true });
         window.addEventListener("scroll", () => {
           // Only clear on real window scroll (> 16px), ignoring iPadOS rubber-band/child micro-scrolls
-          if (!this.activeTrail && this.trails.length > 0 && Math.abs(window.scrollY - this.lastScrollY) > 16) {
-            this.clear();
+          if (Math.abs(window.scrollY - this.lastScrollY) > 16) {
+            if (!this.local.activeTrail && this.local.trails.length > 0) this.clearTrack(this.local);
+            if (!this.remote.activeTrail && this.remote.trails.length > 0) this.clearTrack(this.remote);
           }
         }, { passive: true });
       }
@@ -304,103 +313,109 @@
       this.dpr = dpr;
     },
 
-    moveDot(x, y, color) {
-      const el = this.ensureDot();
-      if (color && color !== this.dotColor) {
-        this.dotColor = color;
+    moveDot(track, x, y, color, isRemote = false) {
+      const el = this.ensureDot(track, isRemote);
+      if (color && color !== track.dotColor) {
+        track.dotColor = color;
         el.style.setProperty("--laser-c", color);
       }
       el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
-      if (!this.dotVisible) {
-        this.dotVisible = true;
+      if (!track.dotVisible) {
+        track.dotVisible = true;
         el.classList.add("visible");
       }
     },
 
-    hideDot() {
-      if (this.dotEl && this.dotVisible) {
-        this.dotVisible = false;
-        this.dotEl.classList.remove("visible");
+    hideDot(track) {
+      if (track.dotEl && track.dotVisible) {
+        track.dotVisible = false;
+        track.dotEl.classList.remove("visible");
       }
     },
 
-    start(x, y, mode, color) {
+    startTrack(track, x, y, mode, color, isRemote = false) {
       const c = color || "#ef4444";
-      this.moveDot(x, y, c);
+      this.moveDot(track, x, y, c, isRemote);
+      if (isRemote) this.armRemoteWatchdog();
       if (mode === "dot") {
-        this.activeTrail = null;
+        track.activeTrail = null;
         return;
       }
       this.ensureCanvas();
       this.lastScrollY = window.scrollY;
       const now = performance.now();
 
-      // If previous batch already finished disappearing, start a brand-new batch;
-      // otherwise revive & keep ALL previous strokes in the same batch at full brightness!
-      if (!this.activeTrail && this.batchEndedAt > 0 && (now - this.batchEndedAt) >= LASER_BATCH_TOTAL_MS) {
-        this.trails = [];
+      if (!track.activeTrail && track.batchEndedAt > 0 && (now - track.batchEndedAt) >= LASER_BATCH_TOTAL_MS) {
+        track.trails = [];
       }
-      this.batchEndedAt = 0;
+      track.batchEndedAt = 0;
 
-      const tr = {
-        color: c,
-        pts: [{ x, y }]
-      };
-      this.activeTrail = tr;
-      this.trails.push(tr);
-      // Generous upper bound for long multi-line formulas while guaranteeing O(1) memory
-      if (this.trails.length > 48) this.trails.shift();
-      this.needsRender = true;
+      const tr = { color: c, pts: [{ x, y }] };
+      track.activeTrail = tr;
+      track.trails.push(tr);
+      if (track.trails.length > 48) track.trails.shift();
       this.scheduleFrame();
     },
 
-    move(x, y) {
-      if (this.dotVisible) {
-        this.moveDot(x, y, null);
+    moveTrack(track, x, y, isRemote = false) {
+      if (track.dotVisible) {
+        this.moveDot(track, x, y, null, isRemote);
       }
-      const tr = this.activeTrail;
+      if (isRemote) this.armRemoteWatchdog();
+      const tr = track.activeTrail;
       if (!tr) return;
       const pts = tr.pts;
       const prev = pts[pts.length - 1];
       const dx = x - prev.x;
       const dy = y - prev.y;
-      // 4.5px decimation keeps formula letters/subscripts sharp while eliminating 240Hz micro-jitter
       if (dx * dx + dy * dy < 20) return;
       pts.push({ x, y });
-      if (pts.length > 240) {
-        pts.splice(0, pts.length - 240);
-      }
-      this.needsRender = true;
+      if (pts.length > 240) pts.splice(0, pts.length - 240);
       this.scheduleFrame();
     },
 
-    end() {
-      this.hideDot();
-      if (this.activeTrail) {
-        this.activeTrail = null;
-        // Start shared grace hold + unison fadeout for the ENTIRE batch of strokes
-        this.batchEndedAt = performance.now();
-        this.needsRender = true;
+    endTrack(track, isRemote = false) {
+      if (isRemote && track.watchdogTimer) {
+        clearTimeout(track.watchdogTimer);
+        track.watchdogTimer = 0;
+      }
+      this.hideDot(track);
+      if (track.activeTrail) {
+        track.activeTrail = null;
+        track.batchEndedAt = performance.now();
         this.scheduleFrame();
       }
     },
 
-    clear() {
-      this.hideDot();
-      this.activeTrail = null;
-      this.batchEndedAt = 0;
-      this.trails = [];
-      this.needsRender = false;
-      if (this.rafId) {
-        cancelAnimationFrame(this.rafId);
-        this.rafId = 0;
+    clearTrack(track) {
+      if (track.watchdogTimer) {
+        clearTimeout(track.watchdogTimer);
+        track.watchdogTimer = 0;
       }
-      if (this.ctx && this.canvas) {
-        this.ctx.setTransform(1, 0, 0, 1, 0, 0);
-        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-      }
-      this.dirtyRect = null;
+      this.hideDot(track);
+      track.activeTrail = null;
+      track.batchEndedAt = 0;
+      track.trails = [];
+      this.scheduleFrame();
     },
+
+    armRemoteWatchdog() {
+      if (this.remote.watchdogTimer) clearTimeout(this.remote.watchdogTimer);
+      this.remote.watchdogTimer = setTimeout(() => {
+        this.remote.watchdogTimer = 0;
+        this.endTrack(this.remote, true);
+      }, REMOTE_LASER_WATCHDOG_MS);
+    },
+
+    start(x, y, mode, color) { this.startTrack(this.local, x, y, mode, color, false); },
+    move(x, y) { this.moveTrack(this.local, x, y, false); },
+    end() { this.endTrack(this.local, false); },
+    clear() { this.clearTrack(this.local); },
+
+    remoteStart(x, y, mode, color) { this.startTrack(this.remote, x, y, mode, color, true); },
+    remoteMove(x, y) { this.moveTrack(this.remote, x, y, true); },
+    remoteEnd() { this.endTrack(this.remote, true); },
+    remoteClear() { this.clearTrack(this.remote); },
 
     scheduleFrame() {
       if (this.rafId) return;
@@ -412,7 +427,6 @@
 
     appendSmoothSubpath(ctx, pts) {
       if (pts.length === 1) {
-        // Render single taps (decimal points, multiplication dots, i-dots) crisply
         ctx.moveTo(pts[0].x, pts[0].y);
         ctx.lineTo(pts[0].x + 0.1, pts[0].y);
         return;
@@ -431,37 +445,16 @@
       ctx.lineTo(last.x, last.y);
     },
 
-    renderFrame(now) {
-      if (!this.ctx || !this.canvas) return;
-      const ctx = this.ctx;
-      const dpr = this.dpr || 1;
-
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      // Dirty-rect clear only the area touched in the previous frame
-      if (this.dirtyRect) {
-        const r = this.dirtyRect;
-        ctx.clearRect(r.x, r.y, r.w, r.h);
-        this.dirtyRect = null;
-      }
-
-      if (this.trails.length === 0) {
-        this.needsRender = false;
-        return;
-      }
-
-      // Compute shared batch alpha:
-      // - While pen is down (activeTrail !== null): ENTIRE batch stays 100% solid (alpha = 1).
-      // - After pen lifts: ENTIRE batch holds together for LASER_BATCH_HOLD_MS, then fades in unison.
+    renderTrack(ctx, track, now, bounds) {
+      if (track.trails.length === 0) return false;
       let batchAlpha = 1;
       let hasAnimating = false;
-      if (!this.activeTrail && this.batchEndedAt > 0) {
-        const elapsed = now - this.batchEndedAt;
+      if (!track.activeTrail && track.batchEndedAt > 0) {
+        const elapsed = now - track.batchEndedAt;
         if (elapsed >= LASER_BATCH_TOTAL_MS) {
-          this.trails = [];
-          this.batchEndedAt = 0;
-          this.needsRender = false;
-          return;
+          track.trails = [];
+          track.batchEndedAt = 0;
+          return false;
         }
         hasAnimating = true;
         if (elapsed > LASER_BATCH_HOLD_MS) {
@@ -470,19 +463,17 @@
         }
       }
 
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       const byColor = new Map();
-
-      for (let i = 0; i < this.trails.length; i++) {
-        const tr = this.trails[i];
+      for (let i = 0; i < track.trails.length; i++) {
+        const tr = track.trails[i];
         const pts = tr.pts;
         if (!pts || pts.length === 0) continue;
         for (let j = 0; j < pts.length; j++) {
           const p = pts[j];
-          if (p.x < minX) minX = p.x;
-          if (p.y < minY) minY = p.y;
-          if (p.x > maxX) maxX = p.x;
-          if (p.y > maxY) maxY = p.y;
+          if (p.x < bounds.minX) bounds.minX = p.x;
+          if (p.y < bounds.minY) bounds.minY = p.y;
+          if (p.x > bounds.maxX) bounds.maxX = p.x;
+          if (p.y > bounds.maxY) bounds.maxY = p.y;
         }
         let list = byColor.get(tr.color);
         if (!list) {
@@ -496,7 +487,6 @@
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
 
-        // Pass 1 & 2: Outer halo + vivid neon aura merged into ONE path per color (ZERO shadowBlur!)
         for (const [color, strokeLists] of byColor.entries()) {
           ctx.beginPath();
           for (let i = 0; i < strokeLists.length; i++) {
@@ -512,8 +502,6 @@
           ctx.stroke();
         }
 
-        // Pass 3: ALL white-hot cores across the entire formula in ONE single stroke call!
-        // Drawing all white cores on top also makes intersecting strokes (+, =, T) merge cleanly.
         ctx.beginPath();
         for (const strokeLists of byColor.values()) {
           for (let i = 0; i < strokeLists.length; i++) {
@@ -526,21 +514,36 @@
         ctx.stroke();
         ctx.globalAlpha = 1;
       }
+      return hasAnimating;
+    },
 
-      this.needsRender = false;
+    renderFrame(now) {
+      if (!this.ctx || !this.canvas) return;
+      const ctx = this.ctx;
+      const dpr = this.dpr || 1;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      if (minX <= maxX && minY <= maxY) {
+      if (this.dirtyRect) {
+        const r = this.dirtyRect;
+        ctx.clearRect(r.x, r.y, r.w, r.h);
+        this.dirtyRect = null;
+      }
+
+      const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+      const animLocal = this.renderTrack(ctx, this.local, now, bounds);
+      const animRemote = this.renderTrack(ctx, this.remote, now, bounds);
+
+      if (bounds.minX <= bounds.maxX && bounds.minY <= bounds.maxY) {
         const pad = 22;
         this.dirtyRect = {
-          x: Math.max(0, Math.floor(minX - pad)),
-          y: Math.max(0, Math.floor(minY - pad)),
-          w: Math.ceil(maxX - minX + pad * 2),
-          h: Math.ceil(maxY - minY + pad * 2)
+          x: Math.max(0, Math.floor(bounds.minX - pad)),
+          y: Math.max(0, Math.floor(bounds.minY - pad)),
+          w: Math.ceil(bounds.maxX - bounds.minX + pad * 2),
+          h: Math.ceil(bounds.maxY - bounds.minY + pad * 2)
         };
       }
 
-      // Only keep rAF alive during post-lift hold/fade; idle or paused pen sleeps at 0% CPU!
-      if (hasAnimating) {
+      if (animLocal || animRemote) {
         this.scheduleFrame();
       }
     }
@@ -549,6 +552,7 @@
   class QuestionInkController {
     constructor(opts) {
       this.key = opts.key;
+      this.stageKey = opts.stageKey || opts.key;
       this.stageEl = opts.stageEl;
       this.sizerEl = opts.sizerEl || null;
       this.canvas = opts.canvasEl;
@@ -563,6 +567,8 @@
       this.onChange = opts.onChange;
       this.onUndoPush = opts.onUndoPush || (() => {});
       this.onClipboardChange = opts.onClipboardChange || (() => {});
+      this.onLaserEmit = opts.onLaserEmit || null;
+      this.onLiveStroke = opts.onLiveStroke || null;
       this.isReadOnly = opts.isReadOnly || (() => false);
 
       this.strokes = [];
@@ -570,6 +576,9 @@
       this.bgVisible = true;
       this.overlayStrokes = [];
       this.overlayVisible = true;
+      this.remoteLiveStroke = null;
+      this.remoteLiveLayer = "overlay";
+      this._lastLiveEmitAt = 0;
       this.undoStack = [];
       this.undoCommitTimer = null;
       this._suppressNextClick = false;
@@ -578,6 +587,10 @@
       this.laserActive = false;
       this.currentStroke = null;
       this.previewMode = false;
+
+      if (this.stageKey) {
+        QuestionInkController.stageRegistry.set(this.stageKey, this);
+      }
 
       // Lasso selection state
       this.lassoPath = null; // [{ x, y }] in logical coords while drawing loop
@@ -713,11 +726,19 @@
 
     setBackgroundStrokes(strokes) {
       this.bgStrokes = deepCloneStrokes(strokes || []);
+      if (this.remoteLiveLayer === "bg") this.remoteLiveStroke = null;
       this.redrawAll();
     }
 
     setOverlayStrokes(strokes) {
       this.overlayStrokes = deepCloneStrokes(strokes || []);
+      if (this.remoteLiveLayer === "overlay") this.remoteLiveStroke = null;
+      this.redrawAll();
+    }
+
+    setRemoteLiveStroke(stroke, layer = "overlay") {
+      this.remoteLiveStroke = stroke || null;
+      this.remoteLiveLayer = layer === "bg" ? "bg" : "overlay";
       this.redrawAll();
     }
 
@@ -733,9 +754,36 @@
       return c;
     }
 
+    getAnchorPoint(e) {
+      const rect = this.stageEl.getBoundingClientRect();
+      const baseW = this.stageEl.offsetWidth || rect.width || 1;
+      const scale = rect.width / baseW || 1;
+      const x = e.clientX - rect.left;
+      const y = (e.clientY - rect.top) / scale;
+      return {
+        nx: round4(x / (rect.width || 1)),
+        y: round1(y)
+      };
+    }
+
+    anchorToViewport(nx, y) {
+      if (!this.stageEl || this.stageEl.offsetWidth <= 0 || this.stageEl.offsetHeight <= 0) return null;
+      const rect = this.stageEl.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+      const baseW = this.stageEl.offsetWidth || rect.width || 1;
+      const scale = rect.width / baseW || 1;
+      return {
+        x: rect.left + nx * rect.width,
+        y: rect.top + y * scale
+      };
+    }
+
     clearLaser() {
       this.laserActive = false;
       LaserOverlay.clear();
+      if (this.onLaserEmit && this.stageKey) {
+        this.onLaserEmit({ action: "clear", stageKey: this.stageKey });
+      }
     }
 
     shouldCapturePointer(e) {
@@ -836,7 +884,18 @@
         // 0. LASER POINTER MODE (delegated to lightweight viewport LaserOverlay — ZERO question canvas redraws!)
         if (tool.mode === "laser") {
           this.laserActive = true;
-          LaserOverlay.start(e.clientX, e.clientY, tool.laserMode || "trail", this.getLaserColor(tool));
+          const laserMode = tool.laserMode || "trail";
+          const laserColor = this.getLaserColor(tool);
+          LaserOverlay.start(e.clientX, e.clientY, laserMode, laserColor);
+          if (this.onLaserEmit && this.stageKey) {
+            this.onLaserEmit({
+              action: "start",
+              stageKey: this.stageKey,
+              mode: laserMode,
+              color: laserColor,
+              pt: this.getAnchorPoint(e)
+            });
+          }
           return;
         }
 
@@ -900,6 +959,10 @@
         this.strokes.push(this.currentStroke);
         this.pushUndo({ type: "stroke", stroke: this.currentStroke });
         this.redrawAll();
+        if (this.onLiveStroke && this.stageKey) {
+          this._lastLiveEmitAt = performance.now();
+          this.onLiveStroke(this.stageKey, this.currentStroke);
+        }
       }, { passive: false });
 
       this.stageEl.addEventListener("pointermove", (e) => {
@@ -915,9 +978,16 @@
         if (this.activePointerId !== e.pointerId) return;
         e.preventDefault();
 
-        // Laser Pointer tracking (viewport overlay: 6px decimated, rAF-coalesced, ZERO question canvas redraw!)
+        // Laser Pointer tracking (viewport overlay: decimated, rAF-coalesced, ZERO question canvas redraw!)
         if (this.laserActive) {
           LaserOverlay.move(e.clientX, e.clientY);
+          if (this.onLaserEmit && this.stageKey) {
+            this.onLaserEmit({
+              action: "move",
+              stageKey: this.stageKey,
+              pt: this.getAnchorPoint(e)
+            });
+          }
           return;
         }
 
@@ -976,6 +1046,13 @@
           }
         }
         this.redrawAll();
+        if (this.onLiveStroke && this.stageKey) {
+          const now = performance.now();
+          if (now - this._lastLiveEmitAt >= 85) {
+            this._lastLiveEmitAt = now;
+            this.onLiveStroke(this.stageKey, this.currentStroke);
+          }
+        }
       }, { passive: false });
 
       this.stageEl.addEventListener("pointerleave", () => {
@@ -997,6 +1074,9 @@
         if (this.laserActive) {
           this.laserActive = false;
           LaserOverlay.end();
+          if (this.onLaserEmit && this.stageKey) {
+            this.onLaserEmit({ action: "end", stageKey: this.stageKey });
+          }
           return;
         }
 
@@ -1449,16 +1529,26 @@
       const selectedSet = new Set(this.selectedIndices);
 
       // Layer 1: Read-only background strokes (e.g., student ink while teacher annotates on top)
-      if (this.bgVisible && this.bgStrokes.length > 0) {
-        this.drawStrokeList(ctx, this.bgStrokes, w, isDark, null);
+      if (this.bgVisible) {
+        if (this.bgStrokes.length > 0) {
+          this.drawStrokeList(ctx, this.bgStrokes, w, isDark, null);
+        }
+        if (this.remoteLiveStroke && this.remoteLiveLayer === "bg") {
+          this.drawStrokeList(ctx, [this.remoteLiveStroke], w, isDark, null);
+        }
       }
 
       // Layer 2: Active user's editable strokes
       this.drawStrokeList(ctx, this.strokes, w, isDark, selectedSet);
 
       // Layer 3: Read-only top overlay strokes (e.g., teacher red-pen ink viewed by student)
-      if (this.overlayVisible && this.overlayStrokes.length > 0) {
-        this.drawStrokeList(ctx, this.overlayStrokes, w, isDark, null);
+      if (this.overlayVisible) {
+        if (this.overlayStrokes.length > 0) {
+          this.drawStrokeList(ctx, this.overlayStrokes, w, isDark, null);
+        }
+        if (this.remoteLiveStroke && this.remoteLiveLayer === "overlay") {
+          this.drawStrokeList(ctx, [this.remoteLiveStroke], w, isDark, null);
+        }
       }
 
       // Draw active freehand Lasso loop
@@ -1494,6 +1584,9 @@
     }
 
     destroy() {
+      if (this.stageKey && QuestionInkController.stageRegistry.get(this.stageKey) === this) {
+        QuestionInkController.stageRegistry.delete(this.stageKey);
+      }
       if (this.laserActive) {
         this.laserActive = false;
         LaserOverlay.clear();
@@ -1504,6 +1597,44 @@
       if (this.lassoMenuEl?.parentNode) this.lassoMenuEl.parentNode.removeChild(this.lassoMenuEl);
     }
   }
+
+  QuestionInkController.stageRegistry = new Map();
+
+  QuestionInkController.handleRemoteLaser = function (payload) {
+    if (!payload || !payload.action) return;
+    if (payload.action === "clear") {
+      LaserOverlay.remoteClear();
+      return;
+    }
+    if (payload.action === "end") {
+      LaserOverlay.remoteEnd();
+      return;
+    }
+    const ctrl = payload.stageKey ? QuestionInkController.stageRegistry.get(payload.stageKey) : null;
+    if (!ctrl) return;
+    const pts = Array.isArray(payload.pts) ? payload.pts : (payload.pt ? [payload.pt] : []);
+    if (!pts.length) return;
+    for (let i = 0; i < pts.length; i++) {
+      const vp = ctrl.anchorToViewport(pts[i].nx, pts[i].y);
+      if (!vp) continue;
+      if (payload.action === "start" && i === 0) {
+        LaserOverlay.remoteStart(vp.x, vp.y, payload.mode || "trail", payload.color || "#ef4444");
+      } else {
+        LaserOverlay.remoteMove(vp.x, vp.y);
+      }
+    }
+  };
+
+  QuestionInkController.clearRemoteLaser = function () {
+    LaserOverlay.remoteClear();
+  };
+
+  QuestionInkController.applyRemoteLiveStroke = function (stageKey, stroke, layer = "overlay") {
+    const ctrl = stageKey ? QuestionInkController.stageRegistry.get(stageKey) : null;
+    if (!ctrl) return false;
+    ctrl.setRemoteLiveStroke(stroke, layer);
+    return true;
+  };
 
   QuestionInkController.splitLayers = function (allStrokes) {
     const list = Array.isArray(allStrokes) ? allStrokes : [];

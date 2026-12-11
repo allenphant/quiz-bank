@@ -577,6 +577,7 @@
     // Admin entry: inspect a specific student's submitted mock exam paper with strokes!
     async openAdminInspectSession(studentId, examId, clientSessionId) {
       this.sync.viewingStudentId = studentId;
+      this.sync.connectClassroomRealtime(studentId);
       this.returnToAdminOnExit = true;
       await this.sync.loadCatalog();
       const fullSession = await this.sync.loadMockExamSessionDetail(clientSessionId, studentId);
@@ -1360,6 +1361,12 @@
           if (this.currentSession.id) {
             this.sync.scheduleSaveExamTeacherStrokes(this.currentSession.id, this.currentSession.teacher_strokes_by_question);
           }
+          this.sync.emitRealtimeInkSync("teacher_ink_sync", {
+            kind: "exam",
+            examId: this.currentExam?.id,
+            qId: q.id,
+            strokes: merged
+          });
           return;
         }
 
@@ -1372,9 +1379,17 @@
           hExp.strokes.length + (hintInk?.overlayStrokes?.length || 0)
         );
         this.sync.saveMockExamSession(this.currentSession, { immediate: false });
+        this.sync.emitRealtimeInkSync("student_ink_sync", {
+          kind: "exam",
+          examId: this.currentExam?.id,
+          qId: q.id,
+          strokes: merged,
+          pad_height: qExp.pad_height
+        });
         this.renderExamDots();
       };
 
+      const examStagePrefix = `e:${this.currentExam?.id || "exam"}:${q.id}`;
       const sharedExamInkHooks = {
         getToolState: () => this.tool,
         getScale: () => (this.zoomPan ? this.zoomPan.getScale() : 1),
@@ -1387,11 +1402,16 @@
           this.undoHistory.push(ctrl);
           if (this.undoHistory.length > 300) this.undoHistory.shift();
         },
+        onLaserEmit: (ev) => this.sync.emitRealtimeLaser(ev),
+        onLiveStroke: (stageKey, stroke) => {
+          this.sync.emitRealtimeLiveStroke(stageKey, stroke, this.teacherAnnotateMode ? "overlay" : "bg");
+        },
         onChange: () => commitExamStrokes()
       };
 
       const ink = new window.QuestionInkController({
         key: `exam::${this.currentSession.client_session_id}::${q.id}`,
+        stageKey: examStagePrefix,
         stageEl,
         sizerEl,
         canvasEl,
@@ -1480,6 +1500,7 @@
           if (!el || !cvs) return null;
           const ctrl = new window.QuestionInkController({
             key: `exam::${this.currentSession.client_session_id}::${q.id}::${suffix}`,
+            stageKey: `${examStagePrefix}::${suffix}`,
             stageEl: el,
             canvasEl: cvs,
             padEl: null,
@@ -1511,6 +1532,7 @@
         if (solStageEl && solCanvasEl) {
           solInk = new window.QuestionInkController({
             key: `exam::${this.currentSession.client_session_id}::${q.id}::sol`,
+            stageKey: `${examStagePrefix}::sol`,
             stageEl: solStageEl,
             canvasEl: solCanvasEl,
             padEl: solPadEl,
@@ -1842,6 +1864,58 @@
           });
         }
       });
+    }
+
+    // Live Classroom Realtime: apply incoming teacher red-pen ink on student's exam paper!
+    applyRemoteTeacherInk(payload) {
+      if (!payload || !payload.qId || !this.currentSession || !this.currentExam) return;
+      if (payload.examId && payload.examId !== this.currentExam.id) return;
+      if (this.teacherAnnotateMode) return;
+      const qId = payload.qId;
+      const strokes = Array.isArray(payload.strokes) ? payload.strokes : [];
+      if (!this.currentSession.teacher_strokes_by_question) {
+        this.currentSession.teacher_strokes_by_question = {};
+      }
+      this.currentSession.teacher_strokes_by_question[qId] = strokes;
+
+      const tea = window.QuestionInkController.splitLayers(strokes);
+      const ink = this.inkControllers.get(qId);
+      const solInk = this.solInkControllers.get(qId);
+      const ag = this.assistInkControllers.get(qId) || {};
+      ink?.setOverlayStrokes(tea.qStrokes);
+      solInk?.setOverlayStrokes(tea.solStrokes);
+      ag.bar?.setOverlayStrokes(tea.assistBarStrokes);
+      ag.concept?.setOverlayStrokes(tea.conceptStrokes);
+      ag.hint?.setOverlayStrokes(tea.hintStrokes);
+
+      // Unhide student's "老師批改：顯示" toggle pill automatically!
+      const slideEl = document.querySelector(`#examDocStack .exam-q-slide[data-qid="${CSS.escape(qId)}"]`);
+      const toggleBtn = slideEl?.querySelector("[data-exam-toggle-teacher-ink]");
+      if (toggleBtn) {
+        toggleBtn.classList.toggle("hidden", strokes.length === 0);
+      }
+    }
+
+    // Live Classroom Realtime: apply incoming student ink on teacher's inspection view!
+    applyRemoteStudentInk(payload) {
+      if (!payload || !payload.qId || !this.currentSession || !this.currentExam) return;
+      if (payload.examId && payload.examId !== this.currentExam.id) return;
+      if (!this.teacherAnnotateMode) return;
+      const qId = payload.qId;
+      const strokes = Array.isArray(payload.strokes) ? payload.strokes : [];
+      this.currentSession.strokes_by_question[qId] = {
+        strokes,
+        pad_height: payload.pad_height || this.currentSession.strokes_by_question?.[qId]?.pad_height || 260
+      };
+      const stu = window.QuestionInkController.splitLayers(strokes);
+      const ink = this.inkControllers.get(qId);
+      const solInk = this.solInkControllers.get(qId);
+      const ag = this.assistInkControllers.get(qId) || {};
+      ink?.setBackgroundStrokes(stu.qStrokes);
+      solInk?.setBackgroundStrokes(stu.solStrokes);
+      ag.bar?.setBackgroundStrokes(stu.assistBarStrokes);
+      ag.concept?.setBackgroundStrokes(stu.conceptStrokes);
+      ag.hint?.setBackgroundStrokes(stu.hintStrokes);
     }
   }
 
