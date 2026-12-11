@@ -37,6 +37,7 @@
       this.editingQuestion = null;
       this.tokenData = null;
       this.tokenOpenStudentId = null;
+      this.attentionSort = { key: "attention", dir: "desc" };
 
       this.bindShellEvents();
     }
@@ -426,7 +427,11 @@
       const chartSvg = this.buildMasteryChartSvg(catArr, maxSlots);
 
       const studentMap = new Map(this.overviewData.students.map((s) => [s.id, s]));
-      const recent = attempts.slice(0, 8);
+      // Newest student activity first; the teacher's own marking doesn't count as activity.
+      const recent = attempts
+        .slice()
+        .sort((a, b) => this.timeOf(b.student_updated_at || b.updated_at) - this.timeOf(a.student_updated_at || a.updated_at))
+        .slice(0, 8);
       const examSessions = (this.overviewData.examSessions || []).filter((s) => {
         if (!studentIds.has(s.user_id)) return false;
         if (this.selectedSubjectId !== "all") {
@@ -476,6 +481,8 @@
            </div>`;
 
       return `
+        ${this.buildAttentionHtml(students, attempts, examSessions)}
+
         <div class="kpi-grid">
           <div class="kpi-card">
             <div class="kpi-head"><span>學員人數</span></div>
@@ -542,7 +549,7 @@
                         <div style="font-size:12px; color:var(--fg-muted); margin-top:3px;">
                           解題 ${F.formatSeconds(a.solve_seconds)} ・ 訂正 ${F.formatSeconds(a.review_seconds)}
                           ${a.opened_concept ? " ・ 展開觀念" : ""}${a.opened_hint ? " ・ 展開思路" : ""}
-                          ・ ${F.formatShortDate(a.updated_at)}
+                          ・ ${F.formatShortDate(a.student_updated_at || a.updated_at)}
                         </div>
                       </div>
                       <button type="button" class="btn sm" data-jump-stu="${F.escapeHtml(a.user_id)}" data-jump-q="${F.escapeHtml(a.question_id)}">檢視</button>
@@ -562,6 +569,168 @@
           ${examTableHtml}
         </div>
       `;
+    }
+
+    timeOf(iso) {
+      const t = iso ? new Date(iso).getTime() : NaN;
+      return Number.isNaN(t) ? 0 : t;
+    }
+
+    // ------------------------------------------------------------------------
+    // 需要關注的學員: one row per student with last activity, recent accuracy,
+    // wrong answers the teacher hasn't marked, latest mock exam and a 7-day flag.
+    // ------------------------------------------------------------------------
+    attentionRows(students, attempts, examSessions) {
+      const DAY = 86400000;
+      const now = Date.now();
+      const recentSince = now - 14 * DAY;
+      const feedbackKnown = this.sync.feedbackAvailable();
+      const byUser = new Map(students.map((s) => [s.id, { atts: [], exams: [] }]));
+      for (const a of attempts) byUser.get(a.user_id)?.atts.push(a);
+      for (const e of examSessions) byUser.get(e.user_id)?.exams.push(e);
+
+      return students.map((stu) => {
+        const { atts, exams } = byUser.get(stu.id) || { atts: [], exams: [] };
+        let last = 0;
+        for (const a of atts) last = Math.max(last, this.timeOf(a.student_updated_at || a.updated_at));
+        for (const e of exams) {
+          last = Math.max(last, this.timeOf(e.started_at), this.timeOf(e.submitted_at));
+          if (e.status !== "submitted") last = Math.max(last, this.timeOf(e.updated_at));
+        }
+
+        const recent = atts.filter((a) => a.is_revealed && typeof a.is_correct === "boolean"
+          && this.timeOf(a.student_updated_at || a.updated_at) >= recentSince);
+        const recentCorrect = recent.filter((a) => a.is_correct).length;
+        const accuracy = recent.length ? Math.round((recentCorrect / recent.length) * 100) : null;
+
+        const unmarked = atts.filter((a) => {
+          const wrong = a.is_correct === false
+            || (a.review_status === "needs_review" || (a.bookmarked && a.review_status !== "mastered"));
+          if (!wrong || a.review_status === "mastered") return false;
+          if ((a.teacher_note || "").trim()) return false;
+          return feedbackKnown ? !a.teacher_feedback_at : true;
+        });
+
+        const submitted = exams
+          .filter((e) => e.status === "submitted")
+          .sort((a, b) => this.timeOf(b.submitted_at || b.updated_at) - this.timeOf(a.submitted_at || a.updated_at));
+        const lastExam = submitted[0] || null;
+        const examPct = lastExam && Number(lastExam.max_score) > 0
+          ? Math.round((Number(lastExam.total_score) / Number(lastExam.max_score)) * 100)
+          : null;
+
+        const daysAway = last ? Math.floor((now - last) / DAY) : null;
+        const away = daysAway === null || daysAway >= 7;
+        // Higher = look first: away a week, then low accuracy, then unmarked wrong answers.
+        const attention = (away ? 1000 : 0)
+          + (accuracy !== null && accuracy < 60 ? 300 : 0)
+          + (examPct !== null && examPct < 60 ? 200 : 0)
+          + Math.min(unmarked.length, 99);
+        return { stu, last, daysAway, away, accuracy, recentCount: recent.length, unmarked, lastExam, examPct, attention };
+      });
+    }
+
+    buildAttentionHtml(students, attempts, examSessions) {
+      if (!students.length) return "";
+      const rows = this.attentionRows(students, attempts, examSessions);
+      const { key, dir } = this.attentionSort;
+      const val = (r) => {
+        if (key === "name") return r.stu.display_name || r.stu.email || "";
+        if (key === "last") return r.last;
+        if (key === "accuracy") return r.accuracy === null ? -1 : r.accuracy;
+        if (key === "unmarked") return r.unmarked.length;
+        if (key === "exam") return r.examPct === null ? -1 : r.examPct;
+        return r.attention;
+      };
+      rows.sort((a, b) => {
+        const va = val(a), vb = val(b);
+        const c = typeof va === "string" ? va.localeCompare(vb, "zh-Hant") : va - vb;
+        return dir === "asc" ? c : -c;
+      });
+      const flagged = rows.filter((r) => r.away || (r.accuracy !== null && r.accuracy < 60) || r.unmarked.length > 0).length;
+      const th = (k, label, cls = "") => {
+        const active = key === k;
+        const arrow = active ? (dir === "asc" ? " ▲" : " ▼") : "";
+        return `<th class="${cls}"><button type="button" class="th-sort ${active ? "active" : ""}" data-attn-sort="${k}">${label}${arrow}</button></th>`;
+      };
+      const exams = this.sync.catalog.byMockExamId;
+      return `
+        <div class="panel-card attention-card" style="margin-bottom:16px;">
+          <div class="panel-head">
+            <div>
+              <h3>需要關注的學員</h3>
+              <p>正確率看最近 14 天核對過的題目；錯題未批改＝答錯、還沒有紅筆或批註。點欄位名稱可以排序。</p>
+            </div>
+            <span class="badge ${flagged ? "warn" : "ok"}">${flagged ? `${flagged} 位需要留意` : "大家都正常"}</span>
+          </div>
+          <div class="data-table-wrap">
+            <table class="data-table attention-table">
+              <thead>
+                <tr>
+                  ${th("name", "學員")}
+                  ${th("last", "最後上線")}
+                  ${th("accuracy", "近 14 天正確率", "num")}
+                  ${th("unmarked", "錯題未批改", "num")}
+                  ${th("exam", "最近模考", "num")}
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.map((r) => {
+                  const lastText = r.last
+                    ? `${F.escapeHtml(F.formatShortDate(new Date(r.last).toISOString()))}${r.daysAway >= 1 ? `<div class="attn-sub">${r.daysAway} 天前</div>` : `<div class="attn-sub">今天</div>`}`
+                    : `<span class="attn-sub">還沒練習過</span>`;
+                  const accText = r.accuracy === null
+                    ? `<span class="attn-sub">—</span>`
+                    : `<span class="${r.accuracy < 60 ? "attn-bad" : ""}">${r.accuracy}%</span><div class="attn-sub">${r.recentCount} 題</div>`;
+                  const ex = r.lastExam ? exams?.get(r.lastExam.exam_id) : null;
+                  const examText = r.examPct === null
+                    ? `<span class="attn-sub">—</span>`
+                    : `<span class="${r.examPct < 60 ? "attn-bad" : ""}">${r.examPct}%</span><div class="attn-sub">${F.escapeHtml(ex?.title || r.lastExam.exam_id)}</div>`;
+                  return `
+                    <tr class="${r.away ? "attn-away" : ""}">
+                      <td><strong>${F.escapeHtml(r.stu.display_name || "學員")}</strong>${r.away ? ` <span class="badge warn">7 天沒上線</span>` : ""}</td>
+                      <td style="white-space:nowrap;">${lastText}</td>
+                      <td class="num">${accText}</td>
+                      <td class="num">${r.unmarked.length ? `<strong>${r.unmarked.length}</strong>` : `<span class="attn-sub">0</span>`}</td>
+                      <td class="num">${examText}</td>
+                      <td style="text-align:right; white-space:nowrap;">
+                        ${r.unmarked.length ? `<button type="button" class="btn sm" data-attn-review="${F.escapeHtml(r.stu.id)}">批改錯題</button>` : ""}
+                        <button type="button" class="btn primary sm" data-attn-inspect="${F.escapeHtml(r.stu.id)}">檢視作答</button>
+                      </td>
+                    </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
+    bindAttentionEvents() {
+      document.querySelectorAll("[data-attn-sort]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const k = btn.dataset.attnSort;
+          if (this.attentionSort.key === k) {
+            this.attentionSort.dir = this.attentionSort.dir === "asc" ? "desc" : "asc";
+          } else {
+            this.attentionSort = { key: k, dir: k === "name" ? "asc" : "desc" };
+          }
+          this.renderActiveTab();
+        });
+      });
+      document.querySelectorAll("[data-attn-inspect]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          window.withButtonLoading(btn, () => this.onJumpToStudentQuestion(btn.dataset.attnInspect, null));
+        });
+      });
+      document.querySelectorAll("[data-attn-review]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          this.reviewFilter = { ...this.reviewFilter, studentId: btn.dataset.attnReview, status: "unmarked_wrong" };
+          this.activeTab = "review";
+          this.updateNavState();
+          this.renderActiveTab();
+        });
+      });
     }
 
     buildMasteryChartSvg(catArr, studentCount) {
@@ -589,6 +758,7 @@
     }
 
     bindOverviewEvents() {
+      this.bindAttentionEvents();
       document.getElementById("exportCsvBtn")?.addEventListener("click", () => this.exportCsvReport());
       document.querySelectorAll("[data-jump-q]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -815,6 +985,10 @@
         if (f.status === "mastered" && a.review_status !== "mastered") return false;
         if (f.status === "with_note" && !(a.teacher_note || "").trim() && !a.teacher_feedback_at) return false;
         if (f.status === "feedback_unseen" && this.feedbackState(a) !== "unseen") return false;
+        if (f.status === "unmarked_wrong") {
+          const wrong = a.is_correct === false || a.review_status === "needs_review" || (a.bookmarked && a.review_status !== "mastered");
+          if (!wrong || a.review_status === "mastered" || (a.teacher_note || "").trim() || a.teacher_feedback_at) return false;
+        }
         if (f.status === "wrong" && a.is_correct !== false) return false;
         const q = this.sync.catalog.byQuestionId.get(a.question_id);
         if (f.format !== "all" && q?.question_type !== f.format) return false;
@@ -849,6 +1023,7 @@
               <option value="all" ${f.status === "all" ? "selected" : ""}>全部作答紀錄</option>
               <option value="needs_review" ${f.status === "needs_review" ? "selected" : ""}>錯題本待複習</option>
               <option value="wrong" ${f.status === "wrong" ? "selected" : ""}>曾答錯</option>
+              <option value="unmarked_wrong" ${f.status === "unmarked_wrong" ? "selected" : ""}>錯題還沒批改</option>
               <option value="mastered" ${f.status === "mastered" ? "selected" : ""}>已攻克</option>
               <option value="with_note" ${f.status === "with_note" ? "selected" : ""}>已有老師批改（紅筆或批註）</option>
               ${this.sync.feedbackAvailable() ? `<option value="feedback_unseen" ${f.status === "feedback_unseen" ? "selected" : ""}>學生還沒看的批改</option>` : ""}
