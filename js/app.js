@@ -2334,22 +2334,33 @@
       });
     });
 
-    // Teacher Single-Column Note Save
-    slideEl.querySelector('[data-action="save-note"]')?.addEventListener("click", async () => {
-      if (!sync.requireOnline("儲存老師批註")) return;
-      const ta = slideEl.querySelector("[data-note-input]");
-      if (!ta) return;
-      setTopLoading(true);
-      try {
-        await sync.saveTeacherNote(sync.viewingStudentId, q.id, ta.value);
-        att.teacher_note = ta.value;
-        showToast("已儲存老師批註（不影響學員筆跡）");
-      } catch (err) {
-        showToast("批註儲存失敗：" + err.message);
-      } finally {
-        setTopLoading(false);
-      }
-    });
+    // Teacher note: saves itself a moment after typing stops and when the box loses
+    // focus (kept on this device and retried if the connection drops). The button
+    // still saves right away.
+    const noteTa = slideEl.querySelector("[data-note-input]");
+    if (noteTa && sync.isViewingStudent()) {
+      const studentId = sync.viewingStudentId;
+      const queueNote = (immediate) => {
+        if (noteTa.value === (att.teacher_note || "") && !immediate) return undefined;
+        att.teacher_note = noteTa.value;
+        return sync.scheduleSaveTeacherNote(studentId, q.id, noteTa.value, { immediate });
+      };
+      noteTa.addEventListener("input", () => queueNote(false));
+      noteTa.addEventListener("blur", () => {
+        if (noteTa.value !== (att.teacher_note || "") || sync.teacherInkPendingCount() > 0) queueNote(true);
+      });
+      slideEl.querySelector('[data-action="save-note"]')?.addEventListener("click", async () => {
+        setTopLoading(true);
+        try {
+          const ok = await queueNote(true);
+          showToast(ok === false
+            ? "批註還沒存到雲端，已暫存在這台裝置，恢復連線後會自動上傳"
+            : "已儲存老師批註（不影響學員筆跡）");
+        } finally {
+          setTopLoading(false);
+        }
+      });
+    }
   }
 
   async function hydrateQuestionCard(q, itemEl) {
