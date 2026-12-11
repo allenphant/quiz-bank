@@ -1176,7 +1176,7 @@
         ? `<ul>${sol.prerequisite_concepts.map((c) => `<li>${F.formatRichText(c)}</li>`).join("")}</ul>`
         : `<div style="color:var(--fg-muted);">本題無額外前置觀念補充。</div>`;
       const strategyHtml = (sol.thinking_strategy || []).length > 0
-        ? `<ol>${sol.thinking_strategy.map((s) => `<li>${F.formatRichText(s)}</li>`).join("")}</ol>`
+        ? `<ol>${sol.thinking_strategy.map((s) => `<li>${F.formatRichText(s)}</li>`).join("")}</ol>${window.CueArrows ? window.CueArrows.listHtml(q, F) : ""}`
         : `<div style="color:var(--fg-muted);">先整理題幹已知條件與所求目標再列式。</div>`;
 
       const assistHtml = isSubmitted
@@ -1643,6 +1643,9 @@
         }
 
         // Assist accordions (sync canvas immediately on open!)
+        // 條件 → 公式 arrows (solution.cues): the assists exist only after the exam is
+        // handed in, so they show only then, and only while 解題思路 is open.
+        const cueArrows = window.CueArrows?.attach(slideEl.querySelector(".q-card"), q);
         const setAssist = (kind, open) => {
           const tBtn = slideEl.querySelector(`[data-assist-toggle="${kind}"]`);
           const panel = slideEl.querySelector(`[data-assist-panel="${kind}"]`);
@@ -1652,6 +1655,7 @@
           const lbl = tBtn.querySelector(".assist-pill-state");
           if (lbl) lbl.textContent = open ? "收合" : "點擊展開";
           panel.classList.toggle("hidden", !open);
+          if (kind === "hint") cueArrows?.setVisible(open);
           if (open) {
             const targetCtrl = kind === "concept" ? conceptInk : hintInk;
             requestAnimationFrame(() => {

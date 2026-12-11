@@ -23,6 +23,7 @@ const LOCAL_SHELL_ASSETS = [
   "./js/formatter.js",
   "./js/canvas.js",
   "./js/zoom_pan.js",
+  "./js/cue_arrows.js",
   "./js/timer.js",
   "./js/supabase_sync.js",
   "./js/mock_exam.js",

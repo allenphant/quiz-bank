@@ -2146,7 +2146,7 @@
       : `<div style="color:var(--fg-muted);">本題無額外前置觀念補充。</div>`;
 
     const strategyHtml = (sol.thinking_strategy || []).length > 0
-      ? `<ol>${sol.thinking_strategy.map((s) => `<li>${F.formatRichText(s)}</li>`).join("")}</ol>`
+      ? `<ol>${sol.thinking_strategy.map((s) => `<li>${F.formatRichText(s)}</li>`).join("")}</ol>${window.CueArrows ? window.CueArrows.listHtml(q, F) : ""}`
       : `<div style="color:var(--fg-muted);">先整理題幹已知條件與所求目標再列式。</div>`;
 
     const optsList = q.options || [];
@@ -2637,6 +2637,8 @@
     });
 
     // Dual independent assist pill toggles + full-width drawable panels
+    // 條件 → 公式 arrows (solution.cues): shown only while 解題思路 is open.
+    const cueArrows = window.CueArrows?.attach(slideEl.querySelector(".q-card"), q);
     const setAssistOpen = (kind, isOpen) => {
       const btn = slideEl.querySelector(`[data-assist-toggle="${kind}"]`);
       const panel = slideEl.querySelector(`[data-assist-panel="${kind}"]`);
@@ -2646,6 +2648,7 @@
       const stateEl = btn.querySelector(".assist-pill-state");
       if (stateEl) stateEl.textContent = isOpen ? "收合" : "點擊展開";
       panel.classList.toggle("hidden", !isOpen);
+      if (kind === "hint") cueArrows?.setVisible(isOpen);
       if (isOpen) {
         const targetCtrl = kind === "concept" ? conceptInk : hintInk;
         requestAnimationFrame(() => {
