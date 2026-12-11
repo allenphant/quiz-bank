@@ -1,5 +1,5 @@
 -- ============================================================================
--- 高中選修化學平板互動練習題庫 v4 — Supabase PostgreSQL Schema & RLS Policies
+-- 互動練習題庫 v4 — Supabase PostgreSQL Schema & RLS Policies
 -- 使用方式：複製整份內容貼到 Supabase Dashboard -> SQL Editor -> Run
 -- 特點：
 --   1. 完全冪等（可重複執行），不會清除既有學員作答資料
@@ -17,12 +17,12 @@ create table if not exists public.profiles (
   email text not null,
   display_name text not null default '',
   role text not null default 'student' check (role in ('student', 'teacher', 'editor')),
-  allowed_subjects text[] not null default array['elective_chem_1']::text[],
+  allowed_subjects text[] not null default '{}'::text[],
   created_at timestamptz not null default now()
 );
 
 alter table public.profiles
-  add column if not exists allowed_subjects text[] not null default array['elective_chem_1']::text[];
+  add column if not exists allowed_subjects text[] not null default '{}'::text[];
 
 -- 確保既有專案的 profiles.role 檢查條件亦支援最小權限 editor 角色
 alter table public.profiles drop constraint if exists profiles_role_check;
@@ -36,7 +36,7 @@ select
   coalesce(u.email, ''),
   coalesce(u.raw_user_meta_data->>'display_name', split_part(coalesce(u.email, ''), '@', 1)),
   'student',
-  array['elective_chem_1']::text[]
+  '{}'::text[]
 from auth.users u
 on conflict (id) do nothing;
 
@@ -51,8 +51,13 @@ create table if not exists public.subjects (
   description text not null default '',
   sort_order integer not null default 1,
   is_active boolean not null default true,
+  -- true：新建立的學員帳號自動開放這科（見 handle_new_user）
+  grant_new_students boolean not null default false,
   updated_at timestamptz not null default now()
 );
+
+alter table public.subjects
+  add column if not exists grant_new_students boolean not null default false;
 
 create table if not exists public.chapters (
   id text primary key,
@@ -226,6 +231,22 @@ create trigger trg_question_attempts_updated_at
   before update on public.question_attempts
   for each row execute function public.set_updated_at();
 
+-- 新帳號預設開放的科目：subjects.grant_new_students = true 的啟用中科目
+create or replace function public.default_subjects_for_new_user()
+returns text[]
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(array_agg(s.id order by s.sort_order, s.id), '{}'::text[])
+    from public.subjects s
+   where s.grant_new_students = true
+     and s.is_active = true;
+$$;
+
+revoke all on function public.default_subjects_for_new_user() from public, anon;
+
 -- 新建立 Auth 使用者時自動建立預設 student profile
 create or replace function public.handle_new_user()
 returns trigger
@@ -240,7 +261,7 @@ begin
     coalesce(new.email, ''),
     coalesce(new.raw_user_meta_data->>'display_name', split_part(coalesce(new.email, ''), '@', 1)),
     'student',
-    array['elective_chem_1']::text[]
+    public.default_subjects_for_new_user()
   )
   on conflict (id) do nothing;
   return new;
