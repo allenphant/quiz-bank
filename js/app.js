@@ -703,7 +703,11 @@
     clearBtn?.classList.add("hidden");
     reauthBtn?.classList.add("hidden");
 
-    if (!online) {
+    if (!online && !sync?.user) {
+      // Login screen: nothing is on this iPad yet, so don't promise offline work.
+      banner.classList.remove("hidden");
+      bannerText.textContent = "目前沒有網路・登入需要網路，連上後再試";
+    } else if (!online) {
       banner.classList.remove("hidden");
       bannerText.textContent = pendingCount > 0
         ? `離線模式・已於本機暫存 ${pendingCount} 筆作答紀錄，恢復網路連線將自動同步`
