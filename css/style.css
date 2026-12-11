@@ -3259,3 +3259,20 @@ body.app-is-offline [data-action="save-note"] {
 @media (max-width: 400px) {
   .topbar .brand-mark { display: none; }
 }
+
+
+/* Narrow screens: the pen toolbar wraps onto a second row instead of hiding
+   the sizes and 僅筆繪 off the right edge */
+@media (max-width: 820px) {
+  .pencil-dock {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 4px;
+    border-radius: 18px;
+  }
+  .dock-group { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+}
+@media (max-width: 640px) {
+  .dock-sep { display: none; }
+}
+
