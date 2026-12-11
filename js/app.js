@@ -2756,6 +2756,8 @@
       await window.withButtonLoading(btn, async () => {
         try {
           await sync.signIn(rawEmail, pw);
+          // Don't leave the password in the form (a shared iPad shows it to the next student).
+          document.getElementById("loginPassword").value = "";
           await routeAfterAuth();
         } catch (err) {
           msgEl.textContent = "登入失敗：" + (err.message || "請確認帳號與密碼");
@@ -2771,7 +2773,14 @@
           const ok = await sync.signOut();
           if (!ok) return;
           state.attempts = {};
+          // Shared iPads: the next student must not find the last one's id and password
+          // in the form, or their pen settings and cached work in memory. Start clean.
+          document.getElementById("loginEmail").value = "";
+          document.getElementById("loginPassword").value = "";
           showView("login");
+          const url = new URL(window.location.href);
+          url.search = "";
+          window.location.replace(url.toString());
         });
       });
     });
