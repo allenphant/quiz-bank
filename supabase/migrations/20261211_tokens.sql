@@ -4,11 +4,12 @@
 -- 為什麼放在資料庫：學生可以改自己的作答列（含自評對錯），模考分數也是平板算的。
 -- 所以代幣全部由資料庫觸發器判斷與發放，學生無法直接寫入代幣帳本。
 --
--- 四個成就（獎勵學習過程，不獎勵分數；數值都在 token_rules，可直接在 Table Editor 改）：
+-- 四個成就（以獎勵學習過程為主；數值都在 token_rules，可直接在 Table Editor 改）：
 --   fix_mistake   訂正成功：之前答錯的題目，隔天以後重做答對（每題一次）
 --   teacher_redo  看懂紅筆：老師紅筆批改過、封存後重做答對（每次批改一次）
 --   steady_week   穩定練習：一週（週一到週日）有 4 天練習；每月可補一次只差一天的週
---   beat_self     超越自己：模考成績比自己上一份模考高（同科目，各卷第一次交卷）
+--   exam_score    模考達標：模考第一次交卷的得分率達級距就給（60% +10、75% +20、90% +30，取最高一級；
+--                 每份考卷一次，級距在 params.tiers，可直接改）
 --
 -- 對錯怎麼判斷：
 --   單選、多選：資料庫用「按下看詳解那一刻」的選項和答案比對，不看學生自評。
@@ -45,7 +46,8 @@ insert into public.token_rules (code, title, description, tokens, daily_limit, w
   ('teacher_redo', '看懂紅筆', '老師用紅筆批改過的題目，重做時答對。', 15, 3, 10, '{}'::jsonb, 2),
   ('steady_week', '穩定練習', '一週（週一到週日）有 4 天練習，每天至少作答 3 題或交一份模考。每個月可以補一次只差一天的週。', 30, null, null,
      '{"days_per_week": 4, "min_answers_per_day": 3, "grace_per_month": 1}'::jsonb, 3),
-  ('beat_self', '超越自己', '模考成績比自己上一份模考高（同一科目，每份考卷看第一次交卷）。', 30, null, null, '{}'::jsonb, 4)
+  ('exam_score', '模考達標', '模考第一次交卷的得分率達 60% 得 10、達 75% 得 20、達 90% 得 30（取最高一級，每份考卷一次）。', 30, null, null,
+     '{"tiers": [{"min_pct": 90, "tokens": 30}, {"min_pct": 75, "tokens": 20}, {"min_pct": 60, "tokens": 10}]}'::jsonb, 4)
 on conflict (code) do nothing;
 
 drop trigger if exists trg_token_rules_updated_at on public.token_rules;
@@ -73,6 +75,13 @@ create unique index if not exists idx_token_ledger_once
   where rule_code is not null;
 create index if not exists idx_token_ledger_user
   on public.token_ledger (user_id, created_at desc);
+
+-- 舊版（v2026.12.08.39）的「超越自己」（比上一份高）已改成「模考達標」：
+-- 沒發過就刪掉；已經發過的保留紀錄，只把規則停用。
+delete from public.token_rules r
+ where r.code = 'beat_self'
+   and not exists (select 1 from public.token_ledger l where l.rule_code = 'beat_self');
+update public.token_rules set is_active = false where code = 'beat_self';
 
 -- 作答事件（由觸發器寫入，學生不能直接寫）：每一次「看詳解／交卷」時的對錯
 create table if not exists public.answer_events (
@@ -175,13 +184,16 @@ as $$
 $$;
 
 -- 發代幣（每個 rule + ref 只發一次；超過每日／每週次數就先不發，之後再遇到同樣情況還能拿）
+-- p_amount 給了就用它（例如模考級距），沒給就用規則的 tokens。
+drop function if exists public.token_award(uuid, text, text, text, text, jsonb);
 create or replace function public.token_award(
   p_user_id uuid,
   p_rule text,
   p_ref text,
   p_subject_id text default null,
   p_question_id text default null,
-  p_detail jsonb default '{}'::jsonb
+  p_detail jsonb default '{}'::jsonb,
+  p_amount integer default null
 )
 returns integer
 language plpgsql
@@ -194,9 +206,14 @@ declare
   v_week date := date_trunc('week', public.token_today())::date;
   v_n integer;
   v_id bigint;
+  v_amount integer;
 begin
   select * into v_rule from public.token_rules where code = p_rule and is_active = true;
   if not found then
+    return 0;
+  end if;
+  v_amount := coalesce(p_amount, v_rule.tokens);
+  if v_amount is null or v_amount <= 0 then
     return 0;
   end if;
 
@@ -222,11 +239,11 @@ begin
   end if;
 
   insert into public.token_ledger (user_id, amount, rule_code, ref_key, subject_id, question_id, detail, created_on)
-  values (p_user_id, v_rule.tokens, p_rule, p_ref, p_subject_id, p_question_id, coalesce(p_detail, '{}'::jsonb), v_today)
+  values (p_user_id, v_amount, p_rule, p_ref, p_subject_id, p_question_id, coalesce(p_detail, '{}'::jsonb), v_today)
   on conflict do nothing
   returning id into v_id;
 
-  return case when v_id is null then 0 else v_rule.tokens end;
+  return case when v_id is null then 0 else v_amount end;
 end;
 $$;
 
@@ -545,7 +562,8 @@ declare
   v_score numeric := 0;
   v_max numeric := 0;
   v_first boolean;
-  v_prev record;
+  v_pct numeric;
+  v_tier jsonb;
 begin
   if auth.uid() is null or auth.uid() <> new.user_id or new.status <> 'submitted' then
     return null;
@@ -627,25 +645,23 @@ begin
       (new.id, new.user_id, new.exam_id, v_exam.subject_id, v_score, v_max, v_first, public.token_today())
     on conflict (session_id) do nothing;
 
-    -- 超越自己：這份考卷第一次交卷，且比同科目上一份考卷（第一次交卷）的得分率高
+    -- 模考達標：這份考卷第一次交卷，得分率達到的最高級距（級距在 token_rules.params.tiers）
     if v_first and v_max > 0 then
-      select verified_score, verified_max, exam_id into v_prev
-        from public.exam_results
-       where user_id = new.user_id
-         and subject_id is not distinct from v_exam.subject_id
-         and is_first_for_exam = true
-         and exam_id <> new.exam_id
-         and verified_max > 0
-         and session_id <> new.id
-       order by submitted_at desc, session_id desc
+      v_pct := round(100 * v_score / v_max, 1);
+      select t into v_tier
+        from public.token_rules r,
+             jsonb_array_elements(case when jsonb_typeof(r.params->'tiers') = 'array'
+                                       then r.params->'tiers' else '[]'::jsonb end) t
+       where r.code = 'exam_score'
+         and (t->>'min_pct') ~ '^[0-9]+(\.[0-9]+)?$'
+         and (t->>'tokens') ~ '^[0-9]+$'
+         and v_pct >= (t->>'min_pct')::numeric
+       order by (t->>'min_pct')::numeric desc
        limit 1;
-      if found and (v_score / v_max) > (v_prev.verified_score / v_prev.verified_max) then
-        perform public.token_award(new.user_id, 'beat_self', 'exam:' || new.exam_id, v_exam.subject_id, null,
-          jsonb_build_object(
-            'exam_id', new.exam_id,
-            'pct', round(100 * v_score / v_max, 1),
-            'prev_exam_id', v_prev.exam_id,
-            'prev_pct', round(100 * v_prev.verified_score / v_prev.verified_max, 1)));
+      if v_tier is not null then
+        perform public.token_award(new.user_id, 'exam_score', 'exam:' || new.exam_id, v_exam.subject_id, null,
+          jsonb_build_object('exam_id', new.exam_id, 'pct', v_pct, 'tier_pct', (v_tier->>'min_pct')::numeric),
+          (v_tier->>'tokens')::integer);
       end if;
     end if;
 
@@ -696,7 +712,7 @@ end;
 $$;
 
 -- 內部函式不開放給前端直接呼叫（只有 token_adjust 可以）
-revoke all on function public.token_award(uuid, text, text, text, text, jsonb) from public, anon, authenticated;
+revoke all on function public.token_award(uuid, text, text, text, text, jsonb, integer) from public, anon, authenticated;
 revoke all on function public.token_practice_days(uuid, date, integer) from public, anon, authenticated;
 revoke all on function public.token_check_steady_week(uuid) from public, anon, authenticated;
 revoke all on function public.token_on_correct_answer(uuid, text, text, text, text) from public, anon, authenticated;
