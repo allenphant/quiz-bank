@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cue arrows test</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  body { margin: 0; background: var(--bg, #f8fafc); }
+  #host { width: 100%; overflow: hidden; padding-top: 14px; }
+  #stack { transform-origin: 0 0; margin: 0; }
+  #info { font: 12px sans-serif; padding: 4px 14px; }
+</style>
+</head>
+<body>
+<div id="info"></div>
+<div id="host"><div id="stack" class="q-doc-stack"></div></div>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="../js/formatter.js"></script>
+<script src="../js/cue_arrows.js"></script>
+<script>
+const F = window.ChemFormat;
+const demo = [
+  { id: "demo1", stem_html: "示範一：甲、乙兩種氣體在<b>同壓、同重量</b>時，量出其體積隨攝氏溫度變化的直線，比較兩者的分子量。這一行再多寫一些字，讓它折到第二行，看看箭頭會不會壓到字。",
+    svg: '<svg width="198" height="120" viewBox="0 0 250 150"><rect x="10" y="10" width="230" height="130" fill="#eef2ff" stroke="#94a3b8"/><line x1="20" y1="130" x2="230" y2="20" stroke="#2563eb" stroke-width="2"/></svg>',
+    strategy: ["先看條件，同壓同重量時體積和分子量的關係。", "再到圖上同一溫度讀兩條線的體積。"],
+    cues: [
+      { stem_text: "同壓、同重量", strategy_index: 0, formula: "PV = \\dfrac{W}{M}RT \;\\Rightarrow\; V \\propto \\dfrac{1}{M}", note: "壓力和重量相同，同溫下體積只看分子量。" },
+      { stem_text: "體積隨攝氏溫度變化", strategy_index: 1, formula: "\\dfrac{M_A}{M_B} = \\dfrac{V_B}{V_A}", note: "同一溫度讀兩條線。" }
+    ] },
+  { id: "demo2", stem_html: "示範二：某氣體在 1.0 atm 時，純氣體對水的溶解度為 <b>3.00 × 10<sup>−3</sup> g / 100 mL 水</b>。若改用<b>1.0 atm 的混合氣體</b>（其中該氣體體積百分率為 25%）與 <b>300 mL 的水</b>達平衡，問可溶解多少 g？",
+    strategy: ["找出改變的兩個變因。", "算分壓。", "乘上分壓比例和水量比例。"],
+    cues: [
+      { stem_text: "3.00 × 10−3 g / 100 mL 水", strategy_index: 0, formula: "S = k_H \\cdot P", note: "溶解量和分壓成正比。" },
+      { stem_text: "體積百分率為 25%", strategy_index: 1, formula: "P_i = P_{\\text{總}} \\times X_i", note: "代分壓，不代總壓。" },
+      { stem_text: "300 mL 的水", strategy_index: 2, formula: "w \\propto V_{\\text{水}}", note: "水量變幾倍，溶得的量就變幾倍。" }
+    ] },
+  { id: "demo3", stem_html: "示範三：取質量相同的三種固體，以相同穩定熱源加熱（甲 100→400 s 為水平段）。試回答：<br>(1) 熔點高低。<br>(2) 熔化熱比。<br>(3) 丙固體加熱至 700 秒時，固液質量比。",
+    strategy: ["看水平段高度。", "熱源相同，熱量看時間。", "比熱看斜線段。", "水平段裡按時間分固液。"],
+    cues: [
+      { stem_text: "以相同穩定熱源", strategy_index: 1, formula: "Q \\propto t", note: "熱量只看加熱幾秒。" },
+      { stem_text: "100→400 s", strategy_index: 1, formula: "L_{\\text{熔}} \\propto \\Delta t_{\\text{平}}", note: "水平段多久，熔化熱多大。" },
+      { stem_text: "加熱至 700 秒", strategy_index: 3, formula: "\\dfrac{m_{\\text{固}}}{m_{\\text{液}}} = \\dfrac{t_{\\text{未熔}}}{t_{\\text{已熔}}}", note: "已熔化的時間對應液體。" }
+    ] }
+];
+const stack = document.getElementById("stack");
+demo.forEach((d) => {
+  const q = { id: d.id, solution: { thinking_strategy: d.strategy, cues: d.cues } };
+  const item = document.createElement("div");
+  item.className = "q-doc-item";
+  item.innerHTML = `<article class="q-card">
+    <div class="q-card-header"><strong>${d.id}</strong></div>
+    <div class="assist-section">
+      <div class="assist-bar-ink-stage"><canvas class="q-canvas assist-canvas"></canvas>
+        <div class="assist-pill-bar">
+          <button type="button" class="assist-pill-btn" data-assist-toggle="hint"><span>解題思路</span><span class="assist-pill-state">點擊展開</span></button>
+        </div></div>
+      <div class="assist-panels">
+        <div class="assist-card hidden" data-assist-panel="hint"><div class="assist-ink-stage"><canvas class="q-canvas assist-canvas"></canvas>
+          <div class="assist-card-head"><span>解題思路</span></div>
+          <div class="assist-body"><ol>${d.strategy.map((s) => `<li>${F.formatRichText(s)}</li>`).join("")}</ol>${CueArrows.listHtml(q, F)}</div>
+        </div></div>
+      </div>
+    </div>
+    <div class="q-stage-viewport"><div class="q-stage-sizer"><div class="q-stage"><canvas class="q-canvas"></canvas>
+      <div class="q-body"><div class="q-stem-grid"><div class="q-stem-text"><div>${F.formatRichText(d.stem_html)}</div></div>
+      ${d.svg ? `<div class="q-svg-box">${d.svg}</div>` : ""}</div></div>
+      <div class="q-pad" style="height:160px;"><span class="q-pad-label">手寫作答區</span></div>
+    </div></div></div>
+  </article>`;
+  stack.appendChild(item);
+  const card = item.querySelector(".q-card");
+  const ctl = CueArrows.attach(card, q);
+  const btn = card.querySelector("[data-assist-toggle]");
+  const panel = card.querySelector("[data-assist-panel]");
+  const set = (open) => { btn.classList.toggle("open", open); panel.classList.toggle("hidden", !open); ctl.setVisible(open); };
+  btn.addEventListener("click", () => set(!btn.classList.contains("open")));
+  if (location.hash !== "#closed") set(true);
+});
+function fit() {
+  const w = document.getElementById("host").clientWidth;
+  const s = Math.min(1020, w - 28) / 792;
+  stack.style.transform = `translateX(14px) scale(${s})`;
+  document.getElementById("host").style.height = (stack.offsetHeight * s + 40) + "px";
+  document.getElementById("info").textContent = `width ${w}, scale ${s.toFixed(3)}`;
+}
+fit(); window.addEventListener("resize", fit);
+</script>
+</body>
+</html>
