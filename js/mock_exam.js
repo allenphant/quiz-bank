@@ -509,7 +509,7 @@
       if (!grid) return;
 
       if (exams.length === 0) {
-        grid.innerHTML = `<div class="empty-state">目前尚未發布模擬考卷。管理員完成資料庫遷移與同步後，模擬考卷將顯示於此處。</div>`;
+        grid.innerHTML = `<div class="empty-state">老師還沒有發布模擬考卷，發布後會顯示在這裡。</div>`;
         return;
       }
 

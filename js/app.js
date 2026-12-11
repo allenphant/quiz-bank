@@ -1386,7 +1386,10 @@
 
     const listEl = document.getElementById("filterResultsList");
     if (matches.length === 0) {
-      listEl.innerHTML = `<div class="empty-state">目前篩選條件下沒有題目，可點右上角「清除條件」重新組合。</div>`;
+      const onlyMistakes = isMistakeMode && f.statuses.size === 1 && !f.chapters.size && !f.categories.size && !f.formats.size && !f.tags.size;
+      listEl.innerHTML = onlyMistakes
+        ? `<div class="empty-state">錯題本目前是空的。核對後自評答錯的題目、模擬考答錯的題目，或按題目上的星號，都會收進這裡。</div>`
+        : `<div class="empty-state">目前篩選條件下沒有題目，可點右上角「清除條件」重新組合。</div>`;
       return;
     }
 
