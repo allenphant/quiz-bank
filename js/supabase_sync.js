@@ -325,15 +325,23 @@
       }, delayMs);
     }
 
+    // Keeps trying while the device says it has a network (Wi-Fi that drops in and out
+    // never fires an "offline" event). It used to stop after 3 tries (~17 s), after which
+    // the app stayed in offline mode and nothing uploaded until the student switched apps.
     scheduleReplayRetry() {
-      if (this.retryTimer || this.retryCount >= 3) return;
+      if (this.retryTimer) return;
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
-      const delays = [2000, 5000, 10000];
+      const delays = [2000, 5000, 10000, 20000, 30000];
       const wait = delays[Math.min(this.retryCount, delays.length - 1)];
       this.retryCount += 1;
       this.retryTimer = setTimeout(() => {
         this.retryTimer = null;
         if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+        if (!this.user) return;
+        if (this.replaying) {
+          this.scheduleReplayRetry();
+          return;
+        }
         this.isOnline = true;
         this.replayOfflineQueue({ manual: false });
       }, wait);
