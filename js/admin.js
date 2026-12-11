@@ -813,7 +813,8 @@
         if (f.chapterId !== "all" && a.chapter_id !== f.chapterId) return false;
         if (f.status === "needs_review" && !(a.review_status === "needs_review" || (a.bookmarked && a.review_status !== "mastered"))) return false;
         if (f.status === "mastered" && a.review_status !== "mastered") return false;
-        if (f.status === "with_note" && !(a.teacher_note || "").trim()) return false;
+        if (f.status === "with_note" && !(a.teacher_note || "").trim() && !a.teacher_feedback_at) return false;
+        if (f.status === "feedback_unseen" && this.feedbackState(a) !== "unseen") return false;
         if (f.status === "wrong" && a.is_correct !== false) return false;
         const q = this.sync.catalog.byQuestionId.get(a.question_id);
         if (f.format !== "all" && q?.question_type !== f.format) return false;
@@ -849,7 +850,8 @@
               <option value="needs_review" ${f.status === "needs_review" ? "selected" : ""}>錯題本待複習</option>
               <option value="wrong" ${f.status === "wrong" ? "selected" : ""}>曾答錯</option>
               <option value="mastered" ${f.status === "mastered" ? "selected" : ""}>已攻克</option>
-              <option value="with_note" ${f.status === "with_note" ? "selected" : ""}>已有老師批註</option>
+              <option value="with_note" ${f.status === "with_note" ? "selected" : ""}>已有老師批改（紅筆或批註）</option>
+              ${this.sync.feedbackAvailable() ? `<option value="feedback_unseen" ${f.status === "feedback_unseen" ? "selected" : ""}>學生還沒看的批改</option>` : ""}
             </select>
             <select id="rvFormatSel" class="select" style="width:auto; min-width:115px; font-size:13px;">
               <option value="all" ${f.format === "all" ? "selected" : ""}>全部題型</option>
@@ -875,7 +877,7 @@
                       <th>狀態 / 練習次數</th>
                       <th>解題 / 訂正耗時</th>
                       <th>輔助診斷</th>
-                      <th>批註摘要</th>
+                      <th>批改</th>
                       <th style="text-align:right;">操作</th>
                     </tr>
                   </thead>
@@ -904,7 +906,11 @@
                             ${a.opened_hint ? `<span class="badge info">思路</span>` : ""}
                             ${(!a.opened_concept && !a.opened_hint) ? `<span style="font-size:12px; color:var(--fg-muted);">獨立作答</span>` : ""}
                           </td>
-                          <td style="max-width:180px; font-size:12.5px; color:var(--fg-muted);">${F.escapeHtml((a.teacher_note || "").slice(0, 36)) || "—"}</td>
+                          <td style="max-width:180px; font-size:12.5px; color:var(--fg-muted);">
+                            ${this.feedbackBadgeHtml(a)}
+                            ${(a.teacher_note || "").trim() ? `<div style="margin-top:3px;">${F.escapeHtml((a.teacher_note || "").slice(0, 36))}</div>` : ""}
+                            ${(!a.teacher_feedback_at && !(a.teacher_note || "").trim()) ? "—" : ""}
+                          </td>
                           <td style="text-align:right; white-space:nowrap;">
                             <button type="button" class="btn primary sm rv-open-btn" data-stu="${F.escapeHtml(a.user_id)}" data-q="${F.escapeHtml(a.question_id)}">檢視筆跡與批註</button>
                           </td>
@@ -915,6 +921,21 @@
               </div>`}
         </div>
       `;
+    }
+
+    // "none" | "unseen" | "seen" — whether the student has opened the teacher's
+    // latest marking (columns from 20261211_feedback_and_activity.sql).
+    feedbackState(a) {
+      if (!a?.teacher_feedback_at) return "none";
+      if (!a.feedback_seen_at) return "unseen";
+      return new Date(a.feedback_seen_at).getTime() < new Date(a.teacher_feedback_at).getTime() ? "unseen" : "seen";
+    }
+
+    feedbackBadgeHtml(a) {
+      const st = this.feedbackState(a);
+      if (st === "unseen") return `<span class="badge warn">學生還沒看</span>`;
+      if (st === "seen") return `<span class="badge ok">學生已看 ${F.escapeHtml(F.formatShortDate(a.feedback_seen_at))}</span>`;
+      return "";
     }
 
     bindReviewEvents() {
