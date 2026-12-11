@@ -5,6 +5,7 @@
  *   2. students  — Searchable Data Table, inline rename, per-student subject permissions, study time stats
  *   3. review    — Multi-dimension Review Queue (timing, concept/hint telemetry, 1-click jump to student canvas)
  *   4. questions — Online Question & 7-Block Structured Solution Editor, Soft Archive, 1-Click JSON Import/Export
+ *   5. tokens    — 代幣與成就: per-student balance, achievements, ledger, manual adjust
  */
 (function () {
   const F = window.ChemFormat;
@@ -13,7 +14,8 @@
     overview: "總覽 Overview",
     students: "學員管理",
     review: "錯題與批註追蹤",
-    questions: "題庫與詳解管理"
+    questions: "題庫與詳解管理",
+    tokens: "代幣與成就"
   };
 
   class AdminDashboard {
@@ -33,6 +35,8 @@
       this.reviewFilter = { studentId: "all", chapterId: "all", status: "all", format: "all", assist: "all" };
       this.qFilter = { chapterId: "all", tier: "all", search: "" };
       this.editingQuestion = null;
+      this.tokenData = null;
+      this.tokenOpenStudentId = null;
 
       this.bindShellEvents();
     }
@@ -131,6 +135,7 @@
       await this.sync.loadCatalog(true);
       this.populateSubjectSelect();
       this.overviewData = await this.sync.fetchAdminOverview();
+      this.tokenData = null;
       this.renderActiveTab();
     }
 
@@ -196,10 +201,172 @@
       } else if (this.activeTab === "questions") {
         container.innerHTML = emptyBanner + this.buildQuestionsHtml();
         this.bindQuestionsEvents();
+      } else if (this.activeTab === "tokens") {
+        container.innerHTML = this.buildTokensHtml();
+        this.bindTokensEvents();
+        if (!this.tokenData) this.loadTokens();
       }
 
       document.getElementById("quickImportSeedBtn")?.addEventListener("click", () => {
         document.getElementById("seedImportFileInput").click();
+      });
+    }
+
+    // ------------------------------------------------------------------------
+    // TAB 5: TOKENS（代幣與成就）. The database awards tokens; this tab only reads
+    // the ledger and lets the teacher add or take away tokens with a reason.
+    // ------------------------------------------------------------------------
+    async loadTokens() {
+      try {
+        this.tokenData = await this.sync.loadAllTokenData();
+      } catch (err) {
+        this.tokenData = { available: false, error: err?.message || String(err), rules: [], ledger: [] };
+      }
+      if (this.activeTab === "tokens") this.renderActiveTab();
+    }
+
+    tokenEntryText(row, rulesByCode) {
+      const d = row.detail || {};
+      if (!row.rule_code) return { title: "老師調整", sub: d.reason || "" };
+      const title = rulesByCode.get(row.rule_code)?.title || row.rule_code;
+      let sub = "";
+      if (row.question_id) {
+        const q = this.sync.catalog.byQuestionId.get(row.question_id);
+        const ch = q ? this.sync.catalog.byChapterId.get(q.chapter_id) : null;
+        sub = q ? [ch?.code, q.label].filter(Boolean).join(" ") : "";
+      } else if (row.rule_code === "beat_self") {
+        const ex = this.sync.catalog.byMockExamId?.get(d.exam_id);
+        sub = `${ex?.title || "模考"} ${d.pct ?? "-"}%（上一份 ${d.prev_pct ?? "-"}%）`;
+      } else if (row.rule_code === "steady_week") {
+        sub = `${d.week || ""} 起那週練習 ${d.days ?? "-"} 天${d.grace ? "，用掉當月補簽" : ""}`;
+      }
+      return { title, sub };
+    }
+
+    buildTokensHtml() {
+      const data = this.tokenData;
+      if (!data) {
+        return `<div class="panel-card"><div class="empty-state">正在載入代幣紀錄…</div></div>`;
+      }
+      if (!data.available) {
+        return `<div class="panel-card"><div class="empty-state">${data.error
+          ? `載入代幣紀錄失敗：${F.escapeHtml(data.error)}`
+          : `資料庫還沒有代幣功能。請在 Supabase SQL Editor 執行 <code>supabase/migrations/20261211_tokens.sql</code> 後重新整理。`}</div></div>`;
+      }
+      const rules = data.rules || [];
+      const rulesByCode = new Map(rules.map((r) => [r.code, r]));
+      const students = this.getStudentOnlyList();
+      const byUser = new Map();
+      for (const row of data.ledger || []) {
+        if (!byUser.has(row.user_id)) byUser.set(row.user_id, []);
+        byUser.get(row.user_id).push(row);
+      }
+      const ruleCols = rules.filter((r) => r.is_active !== false);
+
+      const rowsHtml = students.map((stu) => {
+        const rows = byUser.get(stu.id) || [];
+        const balance = rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+        const counts = new Map();
+        for (const r of rows) if (r.rule_code && Number(r.amount) > 0) counts.set(r.rule_code, (counts.get(r.rule_code) || 0) + 1);
+        const last = rows.find((r) => Number(r.amount) > 0);
+        const open = this.tokenOpenStudentId === stu.id;
+        const detailHtml = open ? `
+          <tr class="token-detail-row">
+            <td colspan="${ruleCols.length + 4}">
+              ${rows.length ? rows.slice(0, 60).map((r) => {
+                const t = this.tokenEntryText(r, rulesByCode);
+                const amt = Number(r.amount) || 0;
+                return `<div class="token-row">
+                    <span class="token-row-date">${F.escapeHtml(String(r.created_on || ""))}</span>
+                    <span class="token-row-main"><strong>${F.escapeHtml(t.title)}</strong>${t.sub ? `<span>${F.escapeHtml(t.sub)}</span>` : ""}</span>
+                    <span class="token-row-amt ${amt < 0 ? "neg" : ""}">${amt > 0 ? "+" : ""}${amt}</span>
+                  </div>`;
+              }).join("") : `<div class="token-empty">還沒有任何代幣紀錄。</div>`}
+              ${rows.length > 60 ? `<div class="token-empty">只顯示最近 60 筆。</div>` : ""}
+              <form class="token-adjust" data-stu="${F.escapeHtml(stu.id)}">
+                <input type="number" class="input token-adjust-amount" step="1" placeholder="例如 20 或 -10" required>
+                <input type="text" class="input token-adjust-reason" maxlength="200" placeholder="原因（學員看得到）" required>
+                <button type="submit" class="btn sm">調整代幣</button>
+              </form>
+            </td>
+          </tr>` : "";
+        return `
+          <tr>
+            <td><strong>${F.escapeHtml(stu.display_name || "學員")}</strong><div style="font-size:12px; color:var(--fg-muted);">${F.escapeHtml(stu.email || "")}</div></td>
+            <td class="num"><strong>${balance}</strong></td>
+            ${ruleCols.map((r) => `<td class="num">${counts.get(r.code) || 0}</td>`).join("")}
+            <td style="white-space:nowrap;">${last ? F.escapeHtml(String(last.created_on || "")) : "—"}</td>
+            <td style="text-align:right;"><button type="button" class="btn sm token-toggle" data-stu="${F.escapeHtml(stu.id)}">${open ? "收合" : "紀錄與調整"}</button></td>
+          </tr>${detailHtml}`;
+      }).join("");
+
+      return `
+        <div class="panel-card">
+          <div class="panel-head">
+            <div>
+              <h3>代幣與成就</h3>
+              <p>代幣由資料庫依下列規則自動發放，學員只能看不能改。目前只累積，還沒有兌換。</p>
+            </div>
+            <button type="button" class="btn sm" id="tokenReloadBtn">重新載入</button>
+          </div>
+          <div class="token-rules" style="margin-bottom:16px;">
+            ${rules.map((r) => `
+              <div class="token-rule">
+                <div class="token-rule-top"><strong>${F.escapeHtml(r.title)}</strong><span class="badge ${r.is_active === false ? "" : "ok"}">${r.is_active === false ? "已停用" : `+${Number(r.tokens) || 0}`}</span></div>
+                <div class="token-rule-desc">${F.escapeHtml(r.description || "")}</div>
+              </div>`).join("")}
+          </div>
+          <div class="data-table-wrap">
+            <table class="data-table token-admin-table">
+              <thead>
+                <tr>
+                  <th>學員</th>
+                  <th class="num">代幣</th>
+                  ${ruleCols.map((r) => `<th class="num">${F.escapeHtml(r.title)}</th>`).join("")}
+                  <th>最近獲得</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml || `<tr><td colspan="${ruleCols.length + 4}"><div class="empty-state">目前沒有學員。</div></td></tr>`}</tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
+    bindTokensEvents() {
+      const root = document.getElementById("adminContent");
+      if (!root) return;
+      document.getElementById("tokenReloadBtn")?.addEventListener("click", () => {
+        this.tokenData = null;
+        this.renderActiveTab();
+      });
+      root.querySelectorAll(".token-toggle").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.stu;
+          this.tokenOpenStudentId = this.tokenOpenStudentId === id ? null : id;
+          this.renderActiveTab();
+        });
+      });
+      root.querySelectorAll("form.token-adjust").forEach((form) => {
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const amount = Math.trunc(Number(form.querySelector(".token-adjust-amount")?.value));
+          const reason = (form.querySelector(".token-adjust-reason")?.value || "").trim();
+          if (!amount || !reason) {
+            this.showToast?.("請填入不是 0 的整數，並寫下原因");
+            return;
+          }
+          const btn = form.querySelector("button[type=submit]");
+          if (btn) btn.disabled = true;
+          try {
+            await this.sync.adjustTokens(form.dataset.stu, amount, reason);
+            this.showToast?.(`已${amount > 0 ? "加上" : "扣除"} ${Math.abs(amount)} 代幣`);
+            await this.loadTokens();
+          } catch (err) {
+            this.showToast?.(`調整失敗：${err?.message || err}`);
+            if (btn) btn.disabled = false;
+          }
+        });
       });
     }
 
