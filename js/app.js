@@ -1096,7 +1096,7 @@
       return `
         <article class="hub-card">
           <div class="hub-card-top">
-            <span class="badge dark">${F.escapeHtml(sub.subtitle || "108 課綱")}</span>
+            ${sub.subtitle ? `<span class="badge dark">${F.escapeHtml(sub.subtitle)}</span>` : "<span></span>"}
             <span class="badge">${sub.chapters.length} 章節・${subQs.length} 題</span>
           </div>
           <h3>${F.escapeHtml(sub.title)}</h3>
@@ -1137,7 +1137,7 @@
       return;
     }
     document.getElementById("chHubTitle").textContent = sub.title;
-    document.getElementById("chHubSub").textContent = sub.subtitle || "108 課綱";
+    document.getElementById("chHubSub").textContent = sub.subtitle || "";
     document.getElementById("chHubHeading").textContent = sub.title;
 
     const subQs = (sync.catalog.activeQuestions || []).filter((q) => q.subject_id === sub.id);
