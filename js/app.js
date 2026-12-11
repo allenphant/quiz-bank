@@ -1282,6 +1282,11 @@
 
   // "+30", or "+10～30" when the rule pays by tiers (模考達標).
   function tokenRuleAmountText(rule) {
+    // 寫新題：答對與答錯給的不一樣
+    const wrong = Number(rule?.params?.wrong_tokens);
+    if (rule?.params?.wrong_tokens !== undefined && Number.isFinite(wrong)) {
+      return `答對 +${Number(rule?.tokens) || 0}・答錯 +${wrong}`;
+    }
     const tiers = Array.isArray(rule?.params?.tiers) ? rule.params.tiers : [];
     const amounts = tiers.map((t) => Number(t.tokens)).filter((n) => Number.isFinite(n) && n > 0);
     if (amounts.length > 1) return `+${Math.min(...amounts)}～${Math.max(...amounts)}`;
@@ -1323,6 +1328,10 @@
     } else if (row.rule_code === "steady_week") {
       const wk = String(d.week || "").slice(5).replace("-", "/");
       sub = `${wk} 那週練習 ${d.days ?? "-"} 天${d.grace ? "（用掉本月補簽）" : ""}`;
+    }
+    if (row.rule_code === "answer_question" && typeof d.correct === "boolean") {
+      const mark = d.correct ? "答對" : "答錯";
+      sub = sub ? `${sub}・${mark}` : mark;
     }
     if (d.backfill) sub = sub ? `${sub}（依過去紀錄補發）` : "依過去紀錄補發";
     return { title, sub };
@@ -1381,7 +1390,7 @@
                   <span class="token-row-amt ${amt < 0 ? "neg" : ""}">${amt > 0 ? "+" : ""}${amt}</span>
                 </div>`;
             }).join("")
-          : `<div class="token-empty">還沒有紀錄。答錯的題目隔天再做對，就會拿到第一筆代幣。</div>`}
+          : `<div class="token-empty">還沒有紀錄。寫完一題看詳解，就會拿到第一筆代幣。</div>`}
       </div>`;
   }
 
