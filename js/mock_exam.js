@@ -1364,6 +1364,7 @@
           this.sync.emitRealtimeInkSync("teacher_ink_sync", {
             kind: "exam",
             examId: this.currentExam?.id,
+            sessionId: this.currentSession.client_session_id,
             qId: q.id,
             strokes: merged
           });
@@ -1382,6 +1383,7 @@
         this.sync.emitRealtimeInkSync("student_ink_sync", {
           kind: "exam",
           examId: this.currentExam?.id,
+          sessionId: this.currentSession.client_session_id,
           qId: q.id,
           strokes: merged,
           pad_height: qExp.pad_height
@@ -1389,7 +1391,9 @@
         this.renderExamDots();
       };
 
-      const examStagePrefix = `e:${this.currentExam?.id || "exam"}:${q.id}`;
+      // Keyed by the exam attempt (client_session_id), not just the exam, so a retake
+      // never shows live strokes or laser on an older paper of the same exam.
+      const examStagePrefix = `e:${this.currentSession.client_session_id || this.currentExam?.id || "exam"}:${q.id}`;
       const sharedExamInkHooks = {
         getToolState: () => this.tool,
         getScale: () => (this.zoomPan ? this.zoomPan.getScale() : 1),
@@ -1870,6 +1874,8 @@
     applyRemoteTeacherInk(payload) {
       if (!payload || !payload.qId || !this.currentSession || !this.currentExam) return;
       if (payload.examId && payload.examId !== this.currentExam.id) return;
+      // Only the same attempt: a retake of this exam is a different paper.
+      if (!payload.sessionId || payload.sessionId !== this.currentSession.client_session_id) return;
       if (this.teacherAnnotateMode) return;
       const qId = payload.qId;
       const strokes = Array.isArray(payload.strokes) ? payload.strokes : [];
@@ -1900,9 +1906,14 @@
     applyRemoteStudentInk(payload) {
       if (!payload || !payload.qId || !this.currentSession || !this.currentExam) return;
       if (payload.examId && payload.examId !== this.currentExam.id) return;
+      // Only the same attempt: a retake of this exam is a different paper.
+      if (!payload.sessionId || payload.sessionId !== this.currentSession.client_session_id) return;
       if (!this.teacherAnnotateMode) return;
       const qId = payload.qId;
       const strokes = Array.isArray(payload.strokes) ? payload.strokes : [];
+      if (!this.currentSession.strokes_by_question) {
+        this.currentSession.strokes_by_question = {};
+      }
       this.currentSession.strokes_by_question[qId] = {
         strokes,
         pad_height: payload.pad_height || this.currentSession.strokes_by_question?.[qId]?.pad_height || 260
