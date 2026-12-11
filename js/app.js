@@ -730,7 +730,9 @@
         ? `尚有 ${pendingCount} 筆未同步（${lastSyncError}）`
         : `尚有 ${pendingCount} 筆離線紀錄等待同步`;
       retryBtn?.classList.remove("hidden");
-      if (lastSyncError) clearBtn?.classList.remove("hidden");
+      // Only offer deleting unsent work for a real error, not while Wi-Fi is unstable
+      // (uploads keep retrying then, and a student may tap it hoping to fix things).
+      if (lastSyncError && !/網路/.test(lastSyncError)) clearBtn?.classList.remove("hidden");
     } else {
       banner.classList.add("hidden");
     }
