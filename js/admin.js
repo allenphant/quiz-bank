@@ -251,6 +251,7 @@
       } else if (row.rule_code === "steady_week") {
         sub = `${d.week || ""} 起那週練習 ${d.days ?? "-"} 天${d.grace ? "，用掉當月補簽" : ""}`;
       }
+      if (d.backfill) sub = sub ? `${sub}（依過去紀錄補發）` : "依過去紀錄補發";
       return { title, sub };
     }
 
