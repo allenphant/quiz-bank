@@ -2735,6 +2735,16 @@
   // --------------------------------------------------------------------------
   // Bind Global Events & Boot
   // --------------------------------------------------------------------------
+  // Login errors from Supabase come in English ("Invalid login credentials", "Load failed").
+  function loginErrorText(err) {
+    const raw = String(err?.message || err || "");
+    if (/invalid login|invalid_credentials|invalid_grant|email not confirmed/i.test(raw)) return "帳號或密碼不正確，請再試一次";
+    if (/rate limit|too many/i.test(raw)) return "嘗試次數太多，請稍等一分鐘再試";
+    if (/fetch|network|load failed|abort|timeout|offline/i.test(raw)) return "無法連上伺服器，請確認網路後再試";
+    if (/尚未設定 Supabase/.test(raw)) return "無法載入登入元件，請確認網路後重新開啟 App";
+    return "登入失敗，請稍後再試或詢問老師";
+  }
+
   function bindEvents() {
     // Login form
     document.getElementById("loginForm").addEventListener("submit", async (e) => {
@@ -2760,7 +2770,7 @@
           document.getElementById("loginPassword").value = "";
           await routeAfterAuth();
         } catch (err) {
-          msgEl.textContent = "登入失敗：" + (err.message || "請確認帳號與密碼");
+          msgEl.textContent = loginErrorText(err);
           msgEl.className = "form-msg show err";
         }
       });
