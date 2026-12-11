@@ -1096,7 +1096,7 @@
       const optLayoutCls = maxOptLen <= 16 ? "q-options compact" : "q-options stacked";
       const optionsHtml = optsList.length > 0
         ? `<div class="${optLayoutCls}">${optsList.map((opt, i) => {
-            const letter = (opt.match(/\(([A-E])\)/) || [])[1] || String.fromCharCode(65 + i);
+            const letter = (opt.match(/^\s*(?:<[^>]+>\s*)*\(([A-E])\)/) || [])[1] || String.fromCharCode(65 + i);
             const isSel = selected.includes(letter);
             const isKey = keys.includes(letter);
             let cls = "opt-btn";
@@ -1132,7 +1132,7 @@
                    sqPtsBadge = `<span class="badge exam-subq-pts ${got > 0 ? "ok" : "err"}">${got > 0 ? `+${got}` : "0"} / ${sq.points} 分</span>`;
                  }
                  const btnsHtml = sqOpts.map((opt, i) => {
-                   const letter = (opt.match(/\(([A-E])\)/) || [])[1] || String.fromCharCode(65 + i);
+                   const letter = (opt.match(/^\s*(?:<[^>]+>\s*)*\(([A-E])\)/) || [])[1] || String.fromCharCode(65 + i);
                    const isSel = picked === letter;
                    const isKey = key === letter;
                    let cls = "opt-btn";

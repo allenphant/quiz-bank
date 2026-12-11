@@ -1728,7 +1728,7 @@
     const optLayoutCls = maxOptLen <= 16 ? "q-options compact" : "q-options stacked";
     const optionsHtml = optsList.length > 0
       ? `<div class="${optLayoutCls}">${optsList.map((opt, i) => {
-          const letter = (opt.match(/\(([A-E])\)/) || [])[1] || String.fromCharCode(65 + i);
+          const letter = (opt.match(/^\s*(?:<[^>]+>\s*)*\(([A-E])\)/) || [])[1] || String.fromCharCode(65 + i);
           const sel = (att.selected_options || []).includes(letter);
           const cls = sel ? "opt-btn selected" : "opt-btn";
           return `<button type="button" class="${cls}" data-letter="${letter}">${F.formatRichText(opt)}</button>`;
