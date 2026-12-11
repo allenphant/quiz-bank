@@ -236,6 +236,7 @@
   const LASER_BATCH_FADE_MS = 700;
   const LASER_BATCH_TOTAL_MS = LASER_BATCH_HOLD_MS + LASER_BATCH_FADE_MS;
   const REMOTE_LASER_WATCHDOG_MS = 4000;
+  const REMOTE_LIVE_STROKE_TIMEOUT_MS = 8000;
 
   function createLaserTrack() {
     return {
@@ -739,6 +740,17 @@
     setRemoteLiveStroke(stroke, layer = "overlay") {
       this.remoteLiveStroke = stroke || null;
       this.remoteLiveLayer = layer === "bg" ? "bg" : "overlay";
+      // The finished stroke normally replaces this preview within a moment. If that
+      // message never arrives (dropped connection), don't leave a ghost stroke behind.
+      if (this._remoteLiveTimer) clearTimeout(this._remoteLiveTimer);
+      this._remoteLiveTimer = this.remoteLiveStroke
+        ? setTimeout(() => {
+          this._remoteLiveTimer = 0;
+          if (!this.remoteLiveStroke) return;
+          this.remoteLiveStroke = null;
+          this.redrawAll();
+        }, REMOTE_LIVE_STROKE_TIMEOUT_MS)
+        : 0;
       this.redrawAll();
     }
 
@@ -1584,6 +1596,10 @@
     }
 
     destroy() {
+      if (this._remoteLiveTimer) {
+        clearTimeout(this._remoteLiveTimer);
+        this._remoteLiveTimer = 0;
+      }
       if (this.stageKey && QuestionInkController.stageRegistry.get(this.stageKey) === this) {
         QuestionInkController.stageRegistry.delete(this.stageKey);
       }
