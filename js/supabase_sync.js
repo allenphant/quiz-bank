@@ -868,7 +868,10 @@
             .order("id", { ascending: true })),
           fetchAllPages(() => this.client
             .from("attempt_revisions")
-            .select("id, question_id, revision_no, mode, selected_options, is_correct, duration_seconds, opened_concept, opened_hint, strokes, pad_height, created_at")
+            // "*" so the archived red pen (teacher_strokes, added by
+            // 20261211_archive_teacher_ink.sql) comes along once that SQL has run,
+            // without breaking before it has.
+            .select("*")
             .eq("user_id", uid)
             .order("revision_no", { ascending: true })
             .order("id", { ascending: true }))
@@ -1013,7 +1016,7 @@
           fetchAttemptRow(),
           this.client
             .from("attempt_revisions")
-            .select("id, revision_no, mode, selected_options, is_correct, duration_seconds, opened_concept, opened_hint, strokes, pad_height, created_at")
+            .select("*")
             .eq("user_id", targetUserId)
             .eq("question_id", questionId)
             .order("revision_no", { ascending: true })
@@ -1789,7 +1792,13 @@
         created_at: new Date().toISOString()
       };
 
-      const localInserted = { id: `local_${Date.now()}_${nextRevNo}`, ...revisionRow };
+      // The teacher's red pen belongs to the attempt being archived. The database
+      // copies it into the revision itself (students can't write teacher fields);
+      // the local copy here only keeps the screen right until the next load.
+      const archivedTeacherInk = Array.isArray(currentRecord.teacher_strokes)
+        ? currentRecord.teacher_strokes
+        : (Array.isArray(detail.teacher_strokes) ? detail.teacher_strokes : []);
+      const localInserted = { id: `local_${Date.now()}_${nextRevNo}`, ...revisionRow, teacher_strokes: archivedTeacherInk };
 
       if (!this.checkOnline()) {
         // Offline retry: save archived revision in IndexedDB + queue for auto-sync on reconnect!
@@ -1817,7 +1826,10 @@
             .select()
             .maybeSingle();
           if (error && String(error.code) !== "23505") throw error;
-          detail.revisions = [...(detail.revisions || []), inserted || localInserted];
+          const savedRev = inserted
+            ? { ...inserted, teacher_strokes: Array.isArray(inserted.teacher_strokes) ? inserted.teacher_strokes : archivedTeacherInk }
+            : localInserted;
+          detail.revisions = [...(detail.revisions || []), savedRev];
         } catch (err) {
           if (isLikelyNetworkError(err)) {
             this.isOnline = false;
@@ -1842,10 +1854,12 @@
         strokes: [],
         has_strokes: false,
         stroke_count: 0,
-        pad_height: 260
+        pad_height: 260,
+        teacher_strokes: []
       };
 
       detail.strokes = [];
+      detail.teacher_strokes = [];
       detail.pad_height = 260;
       this.detailCache.set(`${uid}::${qId}`, detail);
       await this.store?.setDetail(uid, qId, detail);
