@@ -38,6 +38,9 @@
       this.tokenData = null;
       this.tokenOpenStudentId = null;
       this.attentionSort = { key: "attention", dir: "desc" };
+      this.showArchived = false;
+      this.newStudentOpen = false;
+      this.newStudentResult = null;
 
       this.bindShellEvents();
     }
@@ -168,8 +171,55 @@
       return all.filter((a) => a.subject_id === this.selectedSubjectId);
     }
 
+    // Disabled (archived) students are left out of the overview, the attention table and tokens.
     getStudentOnlyList() {
-      return (this.overviewData.students || []).filter((s) => s.role === "student");
+      return (this.overviewData.students || []).filter((s) => s.role === "student" && !s.is_archived);
+    }
+
+    static makePassword() {
+      const chars = "abcdefghjkmnpqrstuvwxyz23456789";
+      const buf = new Uint32Array(8);
+      crypto.getRandomValues(buf);
+      return [...buf].map((n) => chars[n % chars.length]).join("");
+    }
+
+    buildNewStudentHtml(subjects) {
+      const r = this.newStudentResult;
+      const resultHtml = r ? `
+        <div class="account-result">
+          <strong>已建立帳號，請把下面的帳號和密碼交給學員：</strong>
+          <div>名稱：${F.escapeHtml(r.display_name || "—")}</div>
+          <div>帳號：<code>${F.escapeHtml(r.email)}</code></div>
+          <div>密碼：<code>${F.escapeHtml(r.password)}</code></div>
+          <div class="account-hint">關掉這個區塊後就看不到這組密碼了；忘記的話可以再按「重設密碼」。</div>
+        </div>` : "";
+      if (!this.newStudentOpen) return resultHtml;
+      return `
+        ${resultHtml}
+        <form class="account-form" id="newStudentForm" autocomplete="off">
+          <div class="account-form-grid">
+            <label><span>顯示名稱</span><input type="text" class="input" name="display_name" maxlength="40" placeholder="例如 王小明" required></label>
+            <label><span>登入帳號（email 格式）</span><input type="email" class="input" name="email" placeholder="例如 s01@example.com" autocapitalize="off" required></label>
+            <label><span>密碼（至少 6 個字）</span>
+              <span class="account-pw-row">
+                <input type="text" class="input" name="password" minlength="6" value="${AdminDashboard.makePassword()}" autocapitalize="off" spellcheck="false" required>
+                <button type="button" class="btn sm" id="newStudentPwBtn">換一組</button>
+              </span>
+            </label>
+          </div>
+          <div class="account-subjects">
+            <span>開放科目</span>
+            ${subjects.map((sub) => `
+              <label class="sub-perm-chip">
+                <input type="checkbox" name="subject" value="${F.escapeHtml(sub.id)}" ${sub.grant_new_students ? "checked" : ""}>
+                <span>${F.escapeHtml(sub.title)}</span>
+              </label>`).join("") || `<span style="color:var(--fg-muted); font-size:12px;">尚無科目</span>`}
+          </div>
+          <div class="account-form-actions">
+            <button type="button" class="btn sm" id="newStudentCancelBtn">取消</button>
+            <button type="submit" class="btn primary sm">建立帳號</button>
+          </div>
+        </form>`;
     }
 
     renderActiveTab() {
@@ -825,7 +875,9 @@
       const totalQ = Math.max(1, activeQs.length);
       const term = this.studentSearch.trim().toLowerCase();
 
+      const archivedCount = (this.overviewData.students || []).filter((s) => s.is_archived).length;
       const list = (this.overviewData.students || []).filter((s) => {
+        if (s.is_archived && !this.showArchived) return false;
         if (!term) return true;
         return (s.display_name || "").toLowerCase().includes(term) || (s.email || "").toLowerCase().includes(term);
       });
@@ -843,8 +895,17 @@
               <h3>學員名單與多科目權限管理</h3>
               <p>可即時修改顯示名稱、勾選開放科目權限，並檢視每位學員有效學習時長與作答筆跡</p>
             </div>
-            <input type="search" class="input" id="studentSearchInput" value="${F.escapeHtml(this.studentSearch)}" placeholder="搜尋姓名或帳號..." style="width:240px;">
+            <div class="account-toolbar">
+              <input type="search" class="input" id="studentSearchInput" value="${F.escapeHtml(this.studentSearch)}" placeholder="搜尋姓名或帳號..." style="width:220px;">
+              <button type="button" class="btn primary sm" id="newStudentToggleBtn">${this.newStudentOpen ? "收起" : "新增學員"}</button>
+            </div>
           </div>
+          ${this.buildNewStudentHtml(subjects)}
+          ${archivedCount ? `
+            <label class="account-archived-toggle">
+              <input type="checkbox" id="showArchivedChk" ${this.showArchived ? "checked" : ""}>
+              <span>顯示已停用的學員（${archivedCount}）</span>
+            </label>` : ""}
 
           <div class="data-table-wrap">
             <table class="data-table">
@@ -886,6 +947,7 @@
                           <input type="text" class="input stu-name-input" data-stu="${F.escapeHtml(stu.id)}" value="${F.escapeHtml(stu.display_name || "")}" style="width:112px; padding:4px 8px; font-size:13px;">
                           <button type="button" class="btn sm stu-name-save" data-stu="${F.escapeHtml(stu.id)}">存名</button>
                           ${isAdmin ? `<span class="badge dark">管理員</span>` : isEditor ? `<span class="badge info">題庫專帳</span>` : ""}
+                          ${stu.is_archived ? `<span class="badge warn">已停用</span>` : ""}
                         </div>
                         <div style="font-size:12px; color:var(--fg-muted);">${F.escapeHtml(stu.email)}</div>
                       </td>
@@ -908,6 +970,13 @@
                         ${!isEditor
                           ? `<button type="button" class="btn ${isAdmin ? "" : "primary "}sm stu-inspect-btn" data-stu="${F.escapeHtml(stu.id)}">${isAdmin ? "檢視自己作答" : "檢視作答"}</button>`
                           : `<span style="font-size:12px; color:var(--fg-muted);">僅限題庫維護</span>`}
+                        ${stu.role === "student" ? `
+                          <div class="account-row-actions">
+                            ${stu.is_archived
+                              ? `<button type="button" class="btn sm stu-account-btn" data-act="enable" data-stu="${F.escapeHtml(stu.id)}">恢復</button>`
+                              : `<button type="button" class="btn sm stu-account-btn" data-act="reset_password" data-stu="${F.escapeHtml(stu.id)}">重設密碼</button>
+                                 <button type="button" class="btn danger sm stu-account-btn" data-act="disable" data-stu="${F.escapeHtml(stu.id)}">停用</button>`}
+                          </div>` : ""}
                       </td>
                     </tr>`;
                 }).join("")}
@@ -915,7 +984,7 @@
             </table>
           </div>
           <div style="margin-top:12px; font-size:12.5px; color:var(--fg-muted);">
-            新增學員帳號或重設密碼請於 Supabase Dashboard 的 <strong>Authentication → Users → Add user</strong>（勾選 Auto Confirm）建立，完成後點擊右上角「重新整理」即可設定顯示名稱與開放科目。
+            停用的學員不能登入，作答紀錄、筆跡和模考都會保留，隨時可以按「恢復」。老師與題庫帳號請到 Supabase 後台管理。
           </div>
         </div>
       `;
@@ -954,8 +1023,88 @@
             await this.sync.updateStudentProfile(stuId, { allowed_subjects: allowed });
             this.showToast("已更新學員開放科目權限");
           } catch (err) {
+            chk.checked = !chk.checked; // show what is really saved
             this.showToast("權限更新失敗：" + err.message);
           }
+        });
+      });
+
+      document.getElementById("newStudentToggleBtn")?.addEventListener("click", () => {
+        this.newStudentOpen = !this.newStudentOpen;
+        this.newStudentResult = null;
+        this.renderActiveTab();
+      });
+      document.getElementById("showArchivedChk")?.addEventListener("change", (e) => {
+        this.showArchived = e.target.checked;
+        this.renderActiveTab();
+      });
+      document.getElementById("newStudentCancelBtn")?.addEventListener("click", () => {
+        this.newStudentOpen = false;
+        this.renderActiveTab();
+      });
+      document.getElementById("newStudentPwBtn")?.addEventListener("click", () => {
+        const inp = document.querySelector('#newStudentForm input[name="password"]');
+        if (inp) inp.value = AdminDashboard.makePassword();
+      });
+      const form = document.getElementById("newStudentForm");
+      form?.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const fd = new FormData(form);
+        const payload = {
+          display_name: String(fd.get("display_name") || "").trim(),
+          email: String(fd.get("email") || "").trim().toLowerCase(),
+          password: String(fd.get("password") || ""),
+          allowed_subjects: fd.getAll("subject").map(String)
+        };
+        const btn = form.querySelector('button[type="submit"]');
+        window.withButtonLoading(btn, async () => {
+          try {
+            await this.sync.manageAccount("create", payload);
+            this.newStudentOpen = false;
+            this.newStudentResult = { display_name: payload.display_name, email: payload.email, password: payload.password };
+            await this.sync.fetchStudents();
+            this.overviewData.students = this.sync.students;
+            this.renderActiveTab();
+            this.showToast("已建立學員帳號");
+          } catch (err) {
+            this.showToast("建立失敗：" + err.message);
+          }
+        });
+      });
+
+      document.querySelectorAll(".stu-account-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const stu = (this.overviewData.students || []).find((x) => x.id === btn.dataset.stu);
+          if (!stu) return;
+          const name = stu.display_name || stu.email;
+          const act = btn.dataset.act;
+          let payload = { user_id: stu.id };
+          if (act === "reset_password") {
+            const pw = prompt(`給「${name}」的新密碼（至少 6 個字）。按確定後，舊密碼就不能用了。`, AdminDashboard.makePassword());
+            if (pw === null) return;
+            if (pw.trim().length < 6) {
+              this.showToast("密碼至少 6 個字");
+              return;
+            }
+            payload.password = pw.trim();
+          } else if (act === "disable") {
+            if (!confirm(`停用「${name}」？\n\n停用後這個帳號不能登入，名單上會藏起來。作答紀錄、筆跡和模考都會保留，之後可以按「恢復」。`)) return;
+          }
+          window.withButtonLoading(btn, async () => {
+            try {
+              await this.sync.manageAccount(act, payload);
+              if (act === "reset_password") {
+                alert(`已重設「${name}」的密碼：\n\n帳號：${stu.email}\n新密碼：${payload.password}\n\n請把新密碼交給學員。`);
+              } else {
+                await this.sync.fetchStudents();
+                this.overviewData.students = this.sync.students;
+                this.renderActiveTab();
+                this.showToast(act === "disable" ? `已停用「${name}」` : `已恢復「${name}」`);
+              }
+            } catch (err) {
+              this.showToast("操作失敗：" + err.message);
+            }
+          });
         });
       });
 
