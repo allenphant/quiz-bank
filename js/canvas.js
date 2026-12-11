@@ -656,14 +656,14 @@
       this.lassoMenuEl.addEventListener("touchstart", (e) => e.stopPropagation(), { passive: true });
 
       this.lassoMenuEl.querySelector('[data-lasso-action="duplicate"]')?.addEventListener("click", () => {
-        this.duplicateSelected();
+        this.duplicateGroup();
       });
       this.lassoMenuEl.querySelector('[data-lasso-action="delete"]')?.addEventListener("click", () => {
-        this.deleteSelected();
+        this.runOnLassoGroup((m) => m.deleteSelected());
       });
       this.lassoMenuEl.querySelectorAll("[data-lasso-color]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          this.recolorSelected(btn.dataset.lassoColor);
+          this.runOnLassoGroup((m) => m.recolorSelected(btn.dataset.lassoColor));
         });
       });
     }
@@ -1004,19 +1004,24 @@
         // 1. LASSO MODE
         if (tool.mode === "lasso") {
           if (this.selectionBox && this.isPointInSelectionBox(lx, ly)) {
+            // Dragging moves the whole selection, also the parts in other areas.
+            const members = this.lassoMembers();
             this.lassoDrag = {
               startX: lx,
               startY: ly,
               lastX: lx,
               lastY: ly,
-              prevStrokes: deepCloneStrokes(this.strokes),
+              members: members.map((m) => ({ ctrl: m, prevStrokes: deepCloneStrokes(m.strokes) })),
               moved: false
             };
-            this.lassoMenuEl.classList.add("hidden");
+            for (const m of members) m.lassoMenuEl.classList.add("hidden");
             return;
           }
           this.clearSelection(false);
-          this.lassoPath = [{ x: lx, y: ly }];
+          for (const sib of this.siblingStages()) sib.clearSelection(true);
+          const lp = this.clientToLogical(e);
+          this.lassoPath = [lp];
+          this.lassoClient = [{ x: e.clientX, y: e.clientY }];
           this.redrawAll();
           return;
         }
@@ -1094,30 +1099,43 @@
 
         // Lasso dragging selected strokes
         if (this.lassoDrag) {
-          const pt = this.getLocalPoint(e);
-          const lx = pt.nx * w;
-          const ly = pt.y;
-          const dx = lx - this.lassoDrag.lastX;
-          const dy = ly - this.lassoDrag.lastY;
+          const lp = this.clientToLogical(e);
+          let dx = lp.x - this.lassoDrag.lastX;
+          let dy = lp.y - this.lassoDrag.lastY;
           if (Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1) {
+            // Keep the selection inside its areas (as one block, so its shape stays).
+            for (const { ctrl } of this.lassoDrag.members) {
+              const ext = ctrl.selectionExtent();
+              if (!ext) continue;
+              const cw = ctrl.logicalWidth || 1;
+              dx = Math.max(dx, -ext.minX);
+              dx = Math.min(dx, cw - ext.maxX);
+              dy = Math.max(dy, -ext.minY);
+            }
             this.lassoDrag.moved = true;
-            this.lassoDrag.lastX = lx;
-            this.lassoDrag.lastY = ly;
-            this.translateSelected(dx, dy);
-            this.redrawAll();
+            this.lassoDrag.lastX += dx;
+            this.lassoDrag.lastY += dy;
+            for (const { ctrl } of this.lassoDrag.members) {
+              ctrl.translateSelected(dx, dy);
+              ctrl.redrawAll();
+            }
           }
           return;
         }
 
-        // Lasso drawing freehand selection loop
+        // Lasso drawing freehand selection loop (it may go on over other areas)
         if (this.lassoPath) {
-          const pt = this.getLocalPoint(e);
-          const lx = pt.nx * w;
-          const ly = pt.y;
+          const lp = this.clientToLogical(e);
           const prev = this.lassoPath[this.lassoPath.length - 1];
-          if ((lx - prev.x) * (lx - prev.x) + (ly - prev.y) * (ly - prev.y) >= 9) {
-            this.lassoPath.push({ x: lx, y: ly });
+          if ((lp.x - prev.x) * (lp.x - prev.x) + (lp.y - prev.y) * (lp.y - prev.y) >= 9) {
+            this.lassoPath.push(lp);
+            this.lassoClient.push({ x: e.clientX, y: e.clientY });
             this.redrawAll();
+            for (const sib of this.siblingStages()) {
+              if (!sib.stageAcceptsPen()) continue;
+              sib.lassoGhost = this.lassoClient.map((c) => sib.clientToLogical({ clientX: c.x, clientY: c.y }));
+              sib.redrawAll();
+            }
           }
           return;
         }
@@ -1204,22 +1222,24 @@
         if (this.lassoDrag) {
           const drag = this.lassoDrag;
           this.lassoDrag = null;
-          this.recomputeSelectionBox();
-          this.positionLassoMenu();
-          if (drag.moved) {
-            this.pushUndo({ type: "replaceAll", prevStrokes: drag.prevStrokes });
-            this.onChange(this);
+          for (const { ctrl, prevStrokes } of drag.members) {
+            ctrl.recomputeSelectionBox();
+            if (drag.moved) {
+              ctrl.pushUndo({ type: "replaceAll", prevStrokes });
+              ctrl.onChange(ctrl);
+            }
+            ctrl.redrawAll();
           }
-          this.redrawAll();
+          QuestionInkController.showLassoMenu(this);
           return;
         }
 
         // Finish Lasso Loop Selection
         if (this.lassoPath) {
-          const poly = this.lassoPath;
+          const polyClient = this.lassoClient || [];
           this.lassoPath = null;
-          this.selectStrokesInPolygon(poly);
-          this.redrawAll();
+          this.lassoClient = null;
+          this.selectInClientPolygon(polyClient);
           return;
         }
 
@@ -1607,6 +1627,105 @@
       this.positionLassoMenu();
     }
 
+    // Viewport point -> this area's logical px (not clamped; may be outside the area).
+    clientToLogical(c) {
+      const pt = this.getLocalPoint(c, { unclampedX: true });
+      return { x: pt.nx * (this.logicalWidth || 1), y: pt.y };
+    }
+
+    // The areas that share the current lasso selection (just this one if it isn't shared).
+    lassoMembers() {
+      const g = QuestionInkController.lassoGroup;
+      return g.includes(this) ? g.slice() : [this];
+    }
+
+    // A lasso loop drawn in viewport coordinates selects strokes in every area it covers,
+    // plus the other pieces of any stroke that crossed areas.
+    selectInClientPolygon(polyClient) {
+      QuestionInkController.clearLassoGroup();
+      const members = [this, ...this.siblingStages().filter((c) => c.stageAcceptsPen())];
+      for (const m of members) {
+        if (m.lassoGhost) { m.lassoGhost = null; m.redrawAll(); }
+      }
+      if (!polyClient || polyClient.length < 3) {
+        this.clearSelection(true);
+        return;
+      }
+      const gids = new Set();
+      for (const m of members) {
+        const poly = polyClient.map((c) => m.clientToLogical({ clientX: c.x, clientY: c.y }));
+        m.selectStrokesInPolygon(poly);
+        for (const idx of m.selectedIndices) if (m.strokes[idx]?.gid) gids.add(m.strokes[idx].gid);
+      }
+      for (const m of members) {
+        if (!gids.size) break;
+        const set = new Set(m.selectedIndices);
+        m.strokes.forEach((st, idx) => { if (st.gid && gids.has(st.gid)) set.add(idx); });
+        m.selectedIndices = [...set].sort((a, b) => a - b);
+        m.recomputeSelectionBox();
+      }
+      const group = members.filter((m) => m.selectedIndices.length > 0);
+      QuestionInkController.lassoGroup = group.length > 1 ? group : [];
+      for (const m of members) m.redrawAll();
+      QuestionInkController.showLassoMenu(group.includes(this) ? this : group[0]);
+    }
+
+    // Logical extent of the selected points that lie inside this area.
+    selectionExtent() {
+      if (!this.selectedIndices.length) return null;
+      const w = this.logicalWidth || 1;
+      const h = this.logicalHeight || Infinity;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity;
+      for (const idx of this.selectedIndices) {
+        for (const p of this.strokes[idx]?.pts || []) {
+          if (p.nx < 0 || p.nx > 1 || p.y < 0 || p.y > h) continue;
+          const x = p.nx * w;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (p.y < minY) minY = p.y;
+        }
+      }
+      return isFinite(minX) ? { minX, maxX, minY } : null;
+    }
+
+    // Run a lasso menu action on every area of the selection, as one 復原 step.
+    runOnLassoGroup(fn) {
+      const members = this.lassoMembers();
+      QuestionInkController.beginGesture();
+      try {
+        members.forEach((m) => fn(m));
+      } finally {
+        QuestionInkController.endGesture();
+      }
+      if (members.some((m) => m.selectedIndices.length)) {
+        QuestionInkController.showLassoMenu(members.find((m) => m.selectedIndices.length && !m.lassoMenuEl.classList.contains("hidden")) || this);
+      }
+    }
+
+    // 複製: copy every part of the selection, and put all of it on the clipboard in this
+    // area's coordinates so 貼上 places it as one block.
+    duplicateGroup() {
+      const members = this.lassoMembers();
+      if (members.length === 1) return this.duplicateSelected();
+      const gidMap = new Map();
+      const clip = [];
+      this.runOnLassoGroup((m) => {
+        const picked = m.duplicateSelected(gidMap, { skipClipboard: true });
+        for (const st of picked || []) {
+          st.pts = st.pts.map((p) => {
+            const c = m.localToClient(p);
+            return this.getLocalPoint({ clientX: c.x, clientY: c.y }, { unclampedX: true });
+          });
+          clip.push(st);
+        }
+      });
+      if (clip.length) {
+        window.__INK_CLIPBOARD__ = { sourceWidth: this.logicalWidth || 1, strokes: clip };
+        this.onClipboardChange(true);
+      }
+      return true;
+    }
+
     recomputeSelectionBox() {
       if (!this.selectedIndices.length) {
         this.selectionBox = null;
@@ -1655,14 +1774,20 @@
       this.lassoMenuEl.classList.remove("hidden");
     }
 
-    clearSelection(redraw = true) {
-      const had = this.selectedIndices.length > 0 || Boolean(this.selectionBox || this.lassoPath || this.lassoDrag);
+    clearSelection(redraw = true, onlyHere = false) {
+      const had = this.selectedIndices.length > 0 || Boolean(this.selectionBox || this.lassoPath || this.lassoDrag || this.lassoGhost);
       this.selectedIndices = [];
       this.selectionBox = null;
       this.lassoPath = null;
+      this.lassoClient = null;
+      this.lassoGhost = null;
       this.lassoDrag = null;
       this.lassoMenuEl.classList.add("hidden");
       if (redraw && had) this.redrawAll();
+      // A selection spread over several areas is cleared everywhere at once.
+      if (!onlyHere && QuestionInkController.lassoGroup.includes(this)) {
+        QuestionInkController.clearLassoGroup();
+      }
     }
 
     translateSelected(dx, dy) {
@@ -1672,25 +1797,28 @@
         const s = this.strokes[idx];
         if (!s || !s.pts) continue;
         for (const p of s.pts) {
-          p.nx = round4(Math.max(0, Math.min(1, p.nx + dnx)));
-          p.y = round1(Math.max(0, p.y + dy));
+          p.nx = round4(Math.max(-1, Math.min(2, p.nx + dnx)));
+          p.y = round1(Math.max(-INK_BLEED_Y, p.y + dy));
         }
       }
       this.recomputeSelectionBox();
     }
 
-    duplicateSelected(gidMap = new Map()) {
+    duplicateSelected(gidMap = new Map(), opts = {}) {
       if (!this.selectedIndices.length || this.previewMode || this.isReadOnly()) return false;
       const w = this.logicalWidth || 1;
       const prevStrokes = deepCloneStrokes(this.strokes);
       const picked = renewGroupIds(this.selectedIndices.map((idx) => deepCloneStrokes([this.strokes[idx]])[0]).filter(Boolean), gidMap);
 
       // Save clean copy to cross-question clipboard!
-      window.__INK_CLIPBOARD__ = {
-        sourceWidth: w,
-        strokes: deepCloneStrokes(picked)
-      };
-      this.onClipboardChange(true);
+      const forClipboard = deepCloneStrokes(picked);
+      if (!opts.skipClipboard) {
+        window.__INK_CLIPBOARD__ = {
+          sourceWidth: w,
+          strokes: forClipboard
+        };
+        this.onClipboardChange(true);
+      }
 
       // Immediately paste an offset copy on the current question and select it for easy dragging!
       const offsetNx = 18 / w;
@@ -1711,7 +1839,7 @@
       this.positionLassoMenu();
       this.redrawAll();
       this.onChange(this);
-      return true;
+      return opts.skipClipboard ? forClipboard : true;
     }
 
     pasteFromClipboard() {
@@ -1769,7 +1897,7 @@
       const toRemove = new Set(this.selectedIndices);
       this.strokes = this.strokes.filter((_, idx) => !toRemove.has(idx));
       this.pushUndo({ type: "replaceAll", prevStrokes });
-      this.clearSelection(false);
+      this.clearSelection(false, true);
       this.redrawAll();
       this.onChange(this);
       return true;
@@ -1935,13 +2063,14 @@
         }
       }
 
-      // Draw active freehand Lasso loop
-      if (this.lassoPath && this.lassoPath.length >= 2) {
+      // Draw active freehand Lasso loop (or the part of one drawn from another area)
+      const loop = this.lassoPath || this.lassoGhost;
+      if (loop && loop.length >= 2) {
         ctx.save();
         ctx.beginPath();
-        ctx.moveTo(this.lassoPath[0].x, this.lassoPath[0].y);
-        for (let i = 1; i < this.lassoPath.length; i++) {
-          ctx.lineTo(this.lassoPath[i].x, this.lassoPath[i].y);
+        ctx.moveTo(loop[0].x, loop[0].y);
+        for (let i = 1; i < loop.length; i++) {
+          ctx.lineTo(loop[i].x, loop[i].y);
         }
         ctx.closePath();
         ctx.fillStyle = "rgba(37, 99, 235, 0.08)";
@@ -1998,6 +2127,21 @@
   };
   QuestionInkController.endGesture = function () {
     QuestionInkController._gestureOpen = null;
+  };
+  // Areas that share the current lasso selection (empty when it is in one area only).
+  QuestionInkController.lassoGroup = [];
+  QuestionInkController.clearLassoGroup = function () {
+    const g = QuestionInkController.lassoGroup;
+    QuestionInkController.lassoGroup = [];
+    for (const m of g) m.clearSelection(true, true);
+  };
+  // One menu for the whole selection, on the given area; the others hide theirs.
+  QuestionInkController.showLassoMenu = function (primary) {
+    if (!primary) return;
+    for (const m of primary.lassoMembers()) {
+      if (m !== primary) m.lassoMenuEl.classList.add("hidden");
+    }
+    primary.positionLassoMenu();
   };
   QuestionInkController.newGroupId = function () {
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
