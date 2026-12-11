@@ -1434,7 +1434,9 @@
         onLiveStroke: (stageKey, stroke) => {
           this.sync.emitRealtimeLiveStroke(stageKey, stroke, this.teacherAnnotateMode ? "overlay" : "bg");
         },
-        onChange: () => commitExamStrokes()
+        onChange: () => commitExamStrokes(),
+        // Let one pen stroke run across the question, the guide bar/panels and the solution notes.
+        getHandoffTargets: () => [ink, assistBarInk, conceptInk, hintInk, solInk].filter(Boolean)
       };
 
       const ink = new window.QuestionInkController({
