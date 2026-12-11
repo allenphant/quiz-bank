@@ -1709,7 +1709,7 @@
     document.getElementById("filterMatchCount").textContent = `符合條件：${matches.length} 題`;
     const startBtn = document.getElementById("startFilteredPracticeBtn");
     startBtn.textContent = isMistakeMode
-      ? `開始全新錯題重練（${matches.length} 題）`
+      ? `全部重練（${matches.length} 題）`
       : `開始連續練習這 ${matches.length} 題`;
     startBtn.disabled = matches.length === 0;
 
@@ -1747,7 +1747,10 @@
               ${starred ? STAR_FILLED : STAR_OUTLINE}
               <span>${starred ? "錯題本" : "收藏"}</span>
             </button>
-            <button type="button" class="btn sm primary" data-open-idx="${idx}">${isMistakeMode ? "重練" : "作答"}</button>
+            ${isMistakeMode && hasAttemptWork(att) && !sync.isViewingStudent()
+              ? `<button type="button" class="btn sm" data-open-idx="${idx}">看上次作答</button>
+            <button type="button" class="btn sm primary" data-retry-idx="${idx}">重練這題</button>`
+              : `<button type="button" class="btn sm primary" data-open-idx="${idx}">作答</button>`}
           </div>
         </div>`;
     }).join("");
@@ -1755,7 +1758,20 @@
     listEl.querySelectorAll("[data-open-idx]").forEach((el) => {
       el.addEventListener("click", () => {
         const startIdx = Number(el.dataset.openIdx) || 0;
-        window.withButtonLoading(el, () => launchFilteredPlaylist(matches, startIdx));
+        // Opening a question from the list shows the last attempt as it is
+        // (teacher red pen included). Nothing gets archived here.
+        window.withButtonLoading(el, () => launchFilteredPlaylist(matches, startIdx, { archive: [] }));
+      });
+    });
+
+    listEl.querySelectorAll("[data-retry-idx]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const startIdx = Number(el.dataset.retryIdx) || 0;
+        const q = matches[startIdx];
+        if (!q) return;
+        // Only this one question starts on a blank page; the rest keep their last attempt.
+        window.withButtonLoading(el, () => launchFilteredPlaylist(matches, startIdx, { archive: [q] }));
       });
     });
 
@@ -1806,20 +1822,24 @@
     return archivedCount;
   }
 
-  async function launchFilteredPlaylist(questions, startIndex = 0) {
+  // archive: the questions whose last attempt is put away (to the history list)
+  // before opening, so they start on a blank page. Leave it out to archive none.
+  async function launchFilteredPlaylist(questions, startIndex = 0, { archive = [] } = {}) {
     if (!questions.length) return;
     const isMistakeMode = state.filter.statuses.has("needs_review");
     let archivedCount = 0;
-    if (isMistakeMode && !sync.isViewingStudent()) {
-      archivedCount = await prepareFreshMistakeSession(questions);
+    if (isMistakeMode && archive.length && !sync.isViewingStudent()) {
+      archivedCount = await prepareFreshMistakeSession(archive);
     }
     const timerOn = document.getElementById("optTimerEnable").checked;
     const timerMode = document.getElementById("optTimerMode").value;
     const timerMin = Number(document.getElementById("optTimerMinutes").value) || 15;
     practiceClock.configure({ enabled: timerOn, mode: timerMode, limitMinutes: timerMin });
     await openPlaylistWorkspace(questions, startIndex, "filter", { isMistakeMode });
-    if (archivedCount > 0) {
-      showToast(`已自動封存 ${archivedCount} 題前次筆跡，開啟全新空白錯題頁`);
+    if (archivedCount === 1 && archive.length === 1) {
+      showToast("這題的上次作答已收進歷次紀錄，開了一張空白頁");
+    } else if (archivedCount > 0) {
+      showToast(`${archivedCount} 題的上次作答已收進歷次紀錄，開了空白頁`);
     }
   }
 
@@ -1904,7 +1924,7 @@
       const idx = overrideIdx !== null ? overrideIdx : state.playlistIndex;
       const q = state.playlistQuestions[idx];
       const ch = q ? sync.catalog.byChapterId.get(q.chapter_id) : null;
-      document.getElementById("wsTitle").textContent = state.wsIsMistakeMode ? "錯題本重練" : "自訂練習清單";
+      document.getElementById("wsTitle").textContent = state.wsIsMistakeMode ? "錯題本" : "自訂練習清單";
       document.getElementById("wsSub").textContent = `${ch?.code || ""}・${q?.label || ""}（${idx + 1} / ${state.playlistQuestions.length}）`;
     }
   }
@@ -3295,7 +3315,19 @@
 
     const startFilteredBtn = document.getElementById("startFilteredPracticeBtn");
     startFilteredBtn.addEventListener("click", () => {
-      window.withButtonLoading(startFilteredBtn, () => launchFilteredPlaylist(getFilteredQuestions(), 0));
+      const list = getFilteredQuestions();
+      if (!state.filter.statuses.has("needs_review") || sync.isViewingStudent()) {
+        window.withButtonLoading(startFilteredBtn, () => launchFilteredPlaylist(list, 0));
+        return;
+      }
+      // 全部重練: say how many get archived before doing it.
+      const withWork = list.filter((q) => hasAttemptWork(state.attempts[q.id]));
+      if (withWork.length && !confirm(
+        `全部重練會把 ${withWork.length} 題的上次作答（含筆跡和老師紅筆）收進歷次紀錄，每題換成空白頁。\n\n`
+        + `舊的作答不會刪掉，之後可以在題目上方的歷次紀錄看到。\n\n`
+        + `只想看上次怎麼寫或老師的批改，請按清單裡的「看上次作答」。\n\n確定全部重練嗎？`
+      )) return;
+      window.withButtonLoading(startFilteredBtn, () => launchFilteredPlaylist(list, 0, { archive: withWork }));
     });
 
     // Workspace back & navigation
