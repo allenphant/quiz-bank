@@ -804,6 +804,29 @@
     return att.review_status === "needs_review" || !!att.bookmarked;
   }
 
+  // Marking the student hasn't opened yet (teacher_feedback_at comes from the database;
+  // see supabase/migrations/20261211_feedback_and_activity.sql).
+  function hasUnseenFeedback(att) {
+    if (!att?.teacher_feedback_at) return false;
+    if (!att.feedback_seen_at) return true;
+    return new Date(att.feedback_seen_at).getTime() < new Date(att.teacher_feedback_at).getTime();
+  }
+
+  function unseenFeedbackQuestions(questions) {
+    return (questions || [])
+      .filter((q) => hasUnseenFeedback(state.attempts[q.id]))
+      .sort((a, b) => new Date(state.attempts[b.id].teacher_feedback_at) - new Date(state.attempts[a.id].teacher_feedback_at));
+  }
+
+  function noteFeedbackSeen(q) {
+    const att = state.attempts[q?.id];
+    if (!att || sync.isViewingStudent() || !hasUnseenFeedback(att)) return;
+    att.feedback_seen_at = new Date().toISOString();
+    const badge = document.querySelector(`#questionDocStack .q-doc-item[data-qid="${CSS.escape(q.id)}"] [data-new-feedback-badge]`);
+    if (badge) badge.textContent = "老師批改";
+    sync.markFeedbackSeen([q.id]).catch(() => {});
+  }
+
   function isAttemptDone(att) {
     if (!att) return false;
     return typeof att.is_correct === "boolean" || att.review_status === "mastered";
@@ -924,14 +947,17 @@
     let latestAtt = null;
     let latestTs = -1;
     for (const att of Object.values(state.attempts || {})) {
-      if (!att?.question_id || !att.updated_at) continue;
+      // student_updated_at: only the student's own saves move it, so the teacher's
+      // marking doesn't become the student's "last progress".
+      const at = att?.student_updated_at || att?.updated_at;
+      if (!att?.question_id || !at) continue;
       const q = sync.catalog.byQuestionId.get(att.question_id);
       if (!q || q.is_active === false || !visibleSubIds.has(q.subject_id)) continue;
       if (q.is_exam_only && !isInMistakeBook(att)) continue;
-      const ts = new Date(att.updated_at).getTime();
+      const ts = new Date(at).getTime();
       if (!Number.isNaN(ts) && ts > latestTs) {
         latestTs = ts;
-        latestAtt = { q, updatedAt: att.updated_at, ts };
+        latestAtt = { q, updatedAt: at, ts };
       }
     }
     if (latestAtt) candidates.push(latestAtt);
@@ -990,6 +1016,9 @@
     const allScopedQs = (sync.catalog.allActiveQuestions || scopedQs).filter((q) => visibleSubIds.has(q.subject_id));
     const mistakeCount = allScopedQs.filter((q) => isInMistakeBook(state.attempts[q.id])).length;
     const visibleExams = sync.getVisibleMockExams();
+
+    renderFeedbackCard(allScopedQs);
+    sync.markFeedbackSeen([]).catch(() => {});
 
     // Render "Resume Last Progress" 1-tap shortcut card when history exists
     const resumeWrap = document.getElementById("resumeProgressWrap");
@@ -1135,6 +1164,57 @@
 
     grid.querySelectorAll(".enter-sub-btn").forEach((btn) => {
       btn.addEventListener("click", () => window.withButtonLoading(btn, () => openChapterHub(btn.dataset.sub)));
+    });
+  }
+
+  // "老師新批改 N 題": opens the questions the teacher marked that the student
+  // hasn't opened since, newest marking first.
+  function renderFeedbackCard(questions) {
+    let wrap = document.getElementById("feedbackCardWrap");
+    if (!wrap) {
+      const anchor = document.getElementById("resumeProgressWrap");
+      if (!anchor) return;
+      wrap = document.createElement("div");
+      wrap.id = "feedbackCardWrap";
+      wrap.className = "resume-progress-wrap hidden";
+      anchor.parentNode.insertBefore(wrap, anchor);
+    }
+    const list = sync.isViewingStudent() ? [] : unseenFeedbackQuestions(questions);
+    if (!list.length) {
+      wrap.classList.add("hidden");
+      wrap.innerHTML = "";
+      return;
+    }
+    const names = list.slice(0, 3).map((q) => {
+      const ch = sync.catalog.byChapterId.get(q.chapter_id);
+      return [ch?.code, q.label].filter(Boolean).join(" ");
+    });
+    const more = list.length > 3 ? ` 等 ${list.length} 題` : "";
+    const newest = state.attempts[list[0].id]?.teacher_feedback_at;
+    wrap.classList.remove("hidden");
+    wrap.innerHTML = `
+      <button type="button" class="resume-card feedback-card" id="feedbackCardBtn">
+        <div class="resume-card-left">
+          <div class="resume-icon feedback-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>
+          </div>
+          <div style="min-width:0;">
+            <div class="resume-eyebrow">
+              <span class="badge err">老師新批改</span>
+              ${newest ? `<span>${F.escapeHtml(F.formatShortDate(newest))}</span>` : ""}
+            </div>
+            <div class="resume-title">老師批改了 ${list.length} 題，你還沒看</div>
+            <div class="resume-sub">${F.escapeHtml(names.join("、") + more)}</div>
+          </div>
+        </div>
+        <span class="resume-cta">
+          <span>去看批改</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
+        </span>
+      </button>`;
+    const btn = document.getElementById("feedbackCardBtn");
+    btn?.addEventListener("click", () => {
+      window.withButtonLoading(btn, () => openPlaylistWorkspace(list, 0, "subjects", { isMistakeMode: false }));
     });
   }
 
@@ -1950,6 +2030,12 @@
             <span class="badge dark">${F.escapeHtml(q.variant_label)}</span>
             <strong>${F.escapeHtml(q.label)}</strong>
             <span class="${statusMeta.cls ? `badge ${statusMeta.cls}` : "badge"}" data-q-status-badge>${statusMeta.text}</span>
+            ${(!sync.isViewingStudent() && hasUnseenFeedback(att)) ? `<span class="badge err" data-new-feedback-badge>老師新批改</span>` : ""}
+            ${(sync.isViewingStudent() && att.teacher_feedback_at)
+              ? (hasUnseenFeedback(att)
+                ? `<span class="badge warn" title="學生還沒打開這題看你的批改">學生還沒看批改</span>`
+                : `<span class="badge ok" title="學生打開這題看批改的時間">學生已看 ${F.escapeHtml(F.formatShortDate(att.feedback_seen_at))}</span>`)
+              : ""}
             <span class="badge">${F.getTypeLabel(q.question_type)}</span>
             ${(q.tags || []).map((t) => `<span class="badge">${F.escapeHtml(t)}</span>`).join("")}
           </div>
@@ -2829,6 +2915,7 @@
       recordLastProgress(q);
       const att = getAttempt(q);
       timeTracker.focusQuestion(q.id, att.is_revealed ? "review" : "solve");
+      noteFeedbackSeen(q);
     }
   }
 

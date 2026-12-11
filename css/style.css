@@ -3144,3 +3144,12 @@ body.app-is-offline [data-action="save-note"] {
   animation: btnInlineSpin 0.65s linear infinite;
 }
 
+
+/* 老師新批改卡片（學生首頁） */
+.feedback-card {
+  border-color: var(--err-border);
+  background: linear-gradient(0deg, var(--err-bg), var(--err-bg)), var(--surface);
+}
+.feedback-card:hover { border-color: var(--err); }
+.feedback-card .feedback-icon { background: var(--err); color: #fff; }
+.feedback-card .resume-cta { background: var(--err); color: #fff; }
