@@ -225,7 +225,15 @@
       if (this.activeTab === "tokens") this.renderActiveTab();
     }
 
-    tokenEntryText(row, rulesByCode) {
+    tokenRuleAmountText(rule) {
+      const tiers = Array.isArray(rule?.params?.tiers) ? rule.params.tiers : [];
+      const amounts = tiers.map((t) => Number(t.tokens)).filter((n) => Number.isFinite(n) && n > 0);
+      if (amounts.length > 1) return `+${Math.min(...amounts)}～${Math.max(...amounts)}`;
+      if (amounts.length === 1) return `+${amounts[0]}`;
+      return `+${Number(rule?.tokens) || 0}`;
+    }
+
+        tokenEntryText(row, rulesByCode) {
       const d = row.detail || {};
       if (!row.rule_code) return { title: "老師調整", sub: d.reason || "" };
       const title = rulesByCode.get(row.rule_code)?.title || row.rule_code;
@@ -234,6 +242,9 @@
         const q = this.sync.catalog.byQuestionId.get(row.question_id);
         const ch = q ? this.sync.catalog.byChapterId.get(q.chapter_id) : null;
         sub = q ? [ch?.code, q.label].filter(Boolean).join(" ") : "";
+      } else if (row.rule_code === "exam_score") {
+        const ex = this.sync.catalog.byMockExamId?.get(d.exam_id);
+        sub = `${ex?.title || "模考"} ${d.pct ?? "-"}%（達 ${d.tier_pct ?? "-"}% 級距）`;
       } else if (row.rule_code === "beat_self") {
         const ex = this.sync.catalog.byMockExamId?.get(d.exam_id);
         sub = `${ex?.title || "模考"} ${d.pct ?? "-"}%（上一份 ${d.prev_pct ?? "-"}%）`;
@@ -312,7 +323,7 @@
           <div class="token-rules" style="margin-bottom:16px;">
             ${rules.map((r) => `
               <div class="token-rule">
-                <div class="token-rule-top"><strong>${F.escapeHtml(r.title)}</strong><span class="badge ${r.is_active === false ? "" : "ok"}">${r.is_active === false ? "已停用" : `+${Number(r.tokens) || 0}`}</span></div>
+                <div class="token-rule-top"><strong>${F.escapeHtml(r.title)}</strong><span class="badge ${r.is_active === false ? "" : "ok"}">${r.is_active === false ? "已停用" : this.tokenRuleAmountText(r)}</span></div>
                 <div class="token-rule-desc">${F.escapeHtml(r.description || "")}</div>
               </div>`).join("")}
           </div>
