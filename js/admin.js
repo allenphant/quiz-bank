@@ -317,12 +317,12 @@
           <div class="panel-head">
             <div>
               <h3>代幣與成就</h3>
-              <p>代幣由資料庫依下列規則自動發放，學員只能看不能改。目前只累積，還沒有兌換。</p>
+              <p>代幣由資料庫依下列規則自動發放，學員只能看不能改。目前只累積，還沒有兌換。停用的成就不會顯示，已發出的代幣仍算在合計裡。</p>
             </div>
             <button type="button" class="btn sm" id="tokenReloadBtn">重新載入</button>
           </div>
           <div class="token-rules" style="margin-bottom:16px;">
-            ${rules.map((r) => `
+            ${ruleCols.map((r) => `
               <div class="token-rule">
                 <div class="token-rule-top"><strong>${F.escapeHtml(r.title)}</strong><span class="badge ${r.is_active === false ? "" : "ok"}">${r.is_active === false ? "已停用" : this.tokenRuleAmountText(r)}</span></div>
                 <div class="token-rule-desc">${F.escapeHtml(r.description || "")}</div>
