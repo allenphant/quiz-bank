@@ -1067,7 +1067,26 @@
         </div>
         <div class="quick-count">${scopedQs.length}</div>
       </button>
+      <button type="button" class="quick-card ${tokenCardVisible() ? "" : "hidden"}" id="subTokenCard" aria-expanded="${tokenState.open}" aria-controls="tokenPanel">
+        <div class="quick-card-left">
+          <div class="quick-icon" style="color:var(--ok);">${TOKEN_ICON}</div>
+          <div>
+            <div class="quick-title">${sync.isViewingStudent() ? "學員的代幣與成就" : "我的代幣與成就"}</div>
+            <div class="quick-sub">訂正、看懂紅筆、穩定練習、超越自己都能累積</div>
+          </div>
+        </div>
+        <div class="quick-count" id="subTokenCount">${tokenCardCountText()}</div>
+      </button>
     `;
+
+    document.getElementById("subTokenCard")?.addEventListener("click", () => {
+      tokenState.open = !tokenState.open;
+      document.getElementById("subTokenCard")?.setAttribute("aria-expanded", String(tokenState.open));
+      renderTokenPanel();
+      if (tokenState.open) refreshTokens({ quiet: true });
+    });
+    renderTokenPanel();
+    refreshTokens();
 
     const subMistakeEl = document.getElementById("subMistakeCard");
     subMistakeEl.addEventListener("click", () => {
@@ -1117,6 +1136,168 @@
     grid.querySelectorAll(".enter-sub-btn").forEach((btn) => {
       btn.addEventListener("click", () => window.withButtonLoading(btn, () => openChapterHub(btn.dataset.sub)));
     });
+  }
+
+  // --------------------------------------------------------------------------
+  // Tokens（代幣與成就）: the database awards them (supabase/migrations/20261211_tokens.sql);
+  // the app only shows the balance, the achievements and why each token was given.
+  // Hidden until that SQL has run, for teachers' own view, and offline with nothing loaded.
+  // --------------------------------------------------------------------------
+  const TOKEN_ICON = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5h3.25a1.75 1.75 0 0 1 0 3.5H11a1.75 1.75 0 0 0 0 3.5h3.5"></path><path d="M12 7.5v1.5"></path><path d="M12 16.5V18"></path></svg>`;
+  const tokenState = { userId: null, data: null, open: false, loading: false, seq: 0 };
+
+  function tokenTargetUserId() {
+    if (sync.isViewingStudent()) return sync.viewingStudentId;
+    if (sync.isTeacher() || sync.profile?.role === "editor") return null;
+    return sync.user?.id || null;
+  }
+
+  function tokenDataForCurrentUser() {
+    const uid = tokenTargetUserId();
+    return uid && tokenState.userId === uid && tokenState.data?.available ? tokenState.data : null;
+  }
+
+  function tokenCardVisible() {
+    return Boolean(tokenDataForCurrentUser());
+  }
+
+  function tokenBalance(data) {
+    return (data?.ledger || []).reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+  }
+
+  function tokenCardCountText() {
+    const data = tokenDataForCurrentUser();
+    return data ? String(tokenBalance(data)) : "";
+  }
+
+  function tokenEntryText(row, rulesByCode) {
+    const d = row.detail || {};
+    if (!row.rule_code) return { title: "老師調整", sub: d.reason || "" };
+    const rule = rulesByCode.get(row.rule_code);
+    const title = rule?.title || row.rule_code;
+    let sub = "";
+    if (row.question_id) {
+      const q = sync.catalog.byQuestionId?.get(row.question_id);
+      const ch = q ? sync.catalog.byChapterId.get(q.chapter_id) : null;
+      sub = q ? [ch?.code, q.label].filter(Boolean).join(" ") : "";
+    } else if (row.rule_code === "beat_self") {
+      const ex = sync.catalog.byMockExamId?.get(d.exam_id);
+      const prev = sync.catalog.byMockExamId?.get(d.prev_exam_id);
+      sub = `${ex?.title || "模考"} 得分率 ${d.pct ?? "-"}%，上一份 ${prev?.title ? `${prev.title} ` : ""}${d.prev_pct ?? "-"}%`;
+    } else if (row.rule_code === "steady_week") {
+      const wk = String(d.week || "").slice(5).replace("-", "/");
+      sub = `${wk} 那週練習 ${d.days ?? "-"} 天${d.grace ? "（用掉本月補簽）" : ""}`;
+    }
+    return { title, sub };
+  }
+
+  function renderTokenPanel() {
+    const panel = document.getElementById("tokenPanel");
+    if (!panel) return;
+    const data = tokenDataForCurrentUser();
+    if (!tokenState.open || !data) {
+      panel.classList.add("hidden");
+      panel.innerHTML = "";
+      return;
+    }
+    const rules = (data.rules || []).filter((r) => r.is_active !== false);
+    const rulesByCode = new Map((data.rules || []).map((r) => [r.code, r]));
+    const earnedCount = new Map();
+    for (const row of data.ledger || []) {
+      if (row.rule_code && Number(row.amount) > 0) earnedCount.set(row.rule_code, (earnedCount.get(row.rule_code) || 0) + 1);
+    }
+    const recent = (data.ledger || []).slice(0, 15);
+    const viewing = sync.isViewingStudent();
+    panel.classList.remove("hidden");
+    panel.innerHTML = `
+      <div class="token-head">
+        <div>
+          <div class="token-balance"><span>${tokenBalance(data)}</span> 代幣</div>
+          <div class="token-note">${viewing ? "學員目前累積的代幣。" : "代幣會一直保留，獎品之後公布。"}練習過程做到下面這些就會自動拿到。</div>
+        </div>
+      </div>
+      <div class="token-rules">
+        ${rules.map((r) => {
+          const n = earnedCount.get(r.code) || 0;
+          return `
+            <div class="token-rule ${n ? "earned" : ""}">
+              <div class="token-rule-top">
+                <strong>${F.escapeHtml(r.title)}</strong>
+                <span class="badge ${n ? "ok" : ""}">+${Number(r.tokens) || 0}</span>
+              </div>
+              <div class="token-rule-desc">${F.escapeHtml(r.description || "")}</div>
+              <div class="token-rule-count">${n ? `已達成 ${n} 次` : "還沒達成"}</div>
+            </div>`;
+        }).join("")}
+      </div>
+      <div class="token-history">
+        <div class="token-history-title">最近紀錄</div>
+        ${recent.length
+          ? recent.map((row) => {
+              const t = tokenEntryText(row, rulesByCode);
+              const amt = Number(row.amount) || 0;
+              const day = String(row.created_on || "").slice(5).replace("-", "/");
+              return `
+                <div class="token-row">
+                  <span class="token-row-date">${F.escapeHtml(day)}</span>
+                  <span class="token-row-main"><strong>${F.escapeHtml(t.title)}</strong>${t.sub ? `<span>${F.escapeHtml(t.sub)}</span>` : ""}</span>
+                  <span class="token-row-amt ${amt < 0 ? "neg" : ""}">${amt > 0 ? "+" : ""}${amt}</span>
+                </div>`;
+            }).join("")
+          : `<div class="token-empty">還沒有紀錄。答錯的題目隔天再做對，就會拿到第一筆代幣。</div>`}
+      </div>`;
+  }
+
+  function applyTokenCard() {
+    const card = document.getElementById("subTokenCard");
+    if (!card) return;
+    card.classList.toggle("hidden", !tokenCardVisible());
+    const cnt = document.getElementById("subTokenCount");
+    if (cnt) cnt.textContent = tokenCardCountText();
+    renderTokenPanel();
+  }
+
+  // Tell the student about tokens earned since they last looked (own account only).
+  function announceNewTokens(uid, data) {
+    if (sync.isViewingStudent() || !data?.available) return;
+    const key = `quiz_tokens_seen::${uid}`;
+    const maxId = (data.ledger || []).reduce((m, r) => Math.max(m, Number(r.id) || 0), 0);
+    let seen = null;
+    try { seen = localStorage.getItem(key); } catch (_) {}
+    try { localStorage.setItem(key, String(maxId)); } catch (_) {}
+    if (seen === null) return;
+    const fresh = (data.ledger || []).filter((r) => (Number(r.id) || 0) > Number(seen) && Number(r.amount) > 0);
+    if (!fresh.length) return;
+    const total = fresh.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+    const rulesByCode = new Map((data.rules || []).map((r) => [r.code, r]));
+    const names = [...new Set(fresh.map((r) => rulesByCode.get(r.rule_code)?.title || "老師調整"))].join("、");
+    showToast(`獲得 ${total} 代幣：${names}`);
+  }
+
+  async function refreshTokens({ quiet = false } = {}) {
+    const uid = tokenTargetUserId();
+    if (!uid) {
+      applyTokenCard();
+      return;
+    }
+    if (tokenState.userId !== uid) {
+      tokenState.userId = uid;
+      tokenState.data = null;
+    }
+    if (!sync.checkOnline()) {
+      applyTokenCard();
+      return;
+    }
+    const seq = ++tokenState.seq;
+    try {
+      const data = await sync.loadTokenData(uid);
+      if (seq !== tokenState.seq || tokenTargetUserId() !== uid) return;
+      tokenState.data = data;
+      if (!quiet) announceNewTokens(uid, data);
+    } catch (err) {
+      try { console.warn("[tokens] load failed", err); } catch (_) {}
+    }
+    applyTokenCard();
   }
 
   // --------------------------------------------------------------------------
