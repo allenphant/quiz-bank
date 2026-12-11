@@ -177,8 +177,10 @@
     out = escapeStrayLessThan(out);
 
     // 3. Legacy friendly stacked fraction syntax: [[ numerator / denominator ]] -> KaTeX dfrac!
-    out = out.replace(/\[\[\s*([^[\]/]+?)\s*\/\s*([^[\]]+?)\s*\]\]/g, (_, num, den) => {
-      if (window.katex && typeof window.katex.renderToString === "function") {
+    // The numerator may hold tags (H<sub>2</sub>O): the "/" of "</sub>" is not the fraction bar.
+    out = out.replace(/\[\[\s*((?:<[^>]*>|[^[\]/<])+?)\s*\/\s*([^[\]]+?)\s*\]\]/g, (_, num, den) => {
+      const hasMath = /@@MATHSLOT_/.test(num) || /@@MATHSLOT_/.test(den);
+      if (!hasMath && window.katex && typeof window.katex.renderToString === "function") {
         const latex = `\\dfrac{${legacySubToLatex(num.trim())}}{${legacySubToLatex(den.trim())}}`;
         return stash(renderKatex(latex, false));
       }
