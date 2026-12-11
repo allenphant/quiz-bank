@@ -1072,7 +1072,7 @@
           <div class="quick-icon" style="color:var(--ok);">${TOKEN_ICON}</div>
           <div>
             <div class="quick-title">${sync.isViewingStudent() ? "學員的代幣與成就" : "我的代幣與成就"}</div>
-            <div class="quick-sub">訂正、看懂紅筆、穩定練習、超越自己都能累積</div>
+            <div class="quick-sub">訂正、看懂紅筆、穩定練習、模考達標都能累積</div>
           </div>
         </div>
         <div class="quick-count" id="subTokenCount">${tokenCardCountText()}</div>
@@ -1161,6 +1161,15 @@
     return Boolean(tokenDataForCurrentUser());
   }
 
+  // "+30", or "+10～30" when the rule pays by tiers (模考達標).
+  function tokenRuleAmountText(rule) {
+    const tiers = Array.isArray(rule?.params?.tiers) ? rule.params.tiers : [];
+    const amounts = tiers.map((t) => Number(t.tokens)).filter((n) => Number.isFinite(n) && n > 0);
+    if (amounts.length > 1) return `+${Math.min(...amounts)}～${Math.max(...amounts)}`;
+    if (amounts.length === 1) return `+${amounts[0]}`;
+    return `+${Number(rule?.tokens) || 0}`;
+  }
+
   function tokenBalance(data) {
     return (data?.ledger || []).reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
   }
@@ -1180,6 +1189,9 @@
       const q = sync.catalog.byQuestionId?.get(row.question_id);
       const ch = q ? sync.catalog.byChapterId.get(q.chapter_id) : null;
       sub = q ? [ch?.code, q.label].filter(Boolean).join(" ") : "";
+    } else if (row.rule_code === "exam_score") {
+      const ex = sync.catalog.byMockExamId?.get(d.exam_id);
+      sub = `${ex?.title || "模考"} 得分率 ${d.pct ?? "-"}%（達 ${d.tier_pct ?? "-"}% 級距）`;
     } else if (row.rule_code === "beat_self") {
       const ex = sync.catalog.byMockExamId?.get(d.exam_id);
       const prev = sync.catalog.byMockExamId?.get(d.prev_exam_id);
@@ -1223,7 +1235,7 @@
             <div class="token-rule ${n ? "earned" : ""}">
               <div class="token-rule-top">
                 <strong>${F.escapeHtml(r.title)}</strong>
-                <span class="badge ${n ? "ok" : ""}">+${Number(r.tokens) || 0}</span>
+                <span class="badge ${n ? "ok" : ""}">${tokenRuleAmountText(r)}</span>
               </div>
               <div class="token-rule-desc">${F.escapeHtml(r.description || "")}</div>
               <div class="token-rule-count">${n ? `已達成 ${n} 次` : "還沒達成"}</div>
