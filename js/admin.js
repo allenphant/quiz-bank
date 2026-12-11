@@ -94,8 +94,18 @@
           const text = await file.text();
           const bundle = JSON.parse(text);
           const res = await this.sync.importSeedBundle(bundle);
+          let removedMsg = "";
+          const stale = res.staleQuestionIds || [];
+          if (stale.length && confirm(
+            `這份 JSON 裡少了 ${stale.length} 題目前上架中的題目（同一科目）。\n\n`
+            + "要把這些題目下架嗎？作答紀錄和筆跡都會保留，之後可以在題庫管理按「恢復」。\n\n"
+            + "如果這份 JSON 本來就只有部分題目，請按「取消」。"
+          )) {
+            const n = await this.sync.deactivateQuestions(stale);
+            removedMsg = `，並下架 ${n} 題`;
+          }
           await this.refresh();
-          this.showToast(`已匯入 ${res.questions} 題（遷移舊作答 ${res.migrated} 筆）`);
+          this.showToast(`已匯入 ${res.questions} 題${removedMsg}（遷移舊作答 ${res.migrated} 筆）`);
         } catch (err) {
           this.showToast("匯入失敗：" + err.message);
         }
