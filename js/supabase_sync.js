@@ -152,6 +152,10 @@
       this.onStatusChange = () => {};
       this.onConnectivityChange = () => {};
       this.onGuardBlocked = () => {};
+      // (clientSessionId) => void: the cloud says this exam was already handed in
+      // (on another tablet or an old tab) while this device still has it in progress.
+      this.onExamSubmittedElsewhere = () => {};
+      this.examsSubmittedElsewhere = new Set();
       this.onRealtimeEvent = () => {};
       this.onRealtimeStateChange = () => {};
       // Called when another device appears in the room (or we rejoin), so the app can
@@ -1507,6 +1511,8 @@
       if (!session || !session.client_session_id || !session.exam_id || !this.user || this.isViewingStudent()) return;
       const uid = this.user.id;
       const cid = session.client_session_id;
+      // Never push an in-progress copy of a paper the cloud already has as handed in.
+      if (session.status !== "submitted" && this.examsSubmittedElsewhere.has(cid)) return;
       const payload = {
         client_session_id: cid,
         user_id: uid,
@@ -1569,6 +1575,7 @@
       if (!payload || !this.user) return;
       this.pendingExamPayloads.delete(cid);
       const uid = this.user.id;
+      if (payload.status !== "submitted" && this.examsSubmittedElsewhere.has(cid)) return;
 
       if (!this.checkOnline() || !this.client) {
         await this.store?.putPendingExamSession(uid, cid, payload);
@@ -1577,9 +1584,20 @@
       }
 
       try {
-        const { error } = await this.client
+        const { data: savedRow, error } = await this.client
           .from("mock_exam_sessions")
-          .upsert(payload, { onConflict: "user_id,client_session_id" });
+          .upsert(payload, { onConflict: "user_id,client_session_id" })
+          .select("status")
+          .maybeSingle();
+        if (!error && payload.status === "in_progress" && savedRow?.status === "submitted") {
+          // The database kept the handed-in paper (see 20261211_keep_submitted_exam.sql).
+          // Stop this device from treating it as still in progress.
+          this.examsSubmittedElsewhere.add(cid);
+          await this.store?.delPendingExamSession(uid, cid);
+          await this.refreshPendingCount();
+          this.onExamSubmittedElsewhere(cid);
+          return;
+        }
         if (error) {
           if (isMissingTableError(error)) {
             this.lastSyncError = this.formatSyncError(error);

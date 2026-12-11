@@ -438,6 +438,11 @@
       }
 
       window.addEventListener("scroll", () => this.scheduleScrollSpy(), { passive: true });
+      // Coming back to an open paper (tablet woke up, tab re-shown): if it was handed in
+      // somewhere else meanwhile, switch to the handed-in version before saving anything.
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") this.checkSubmittedElsewhere();
+      });
     }
 
     syncToolbarUI() {
@@ -651,6 +656,47 @@
       } else {
         this.updateTimerDisplay();
       }
+    }
+
+    async checkSubmittedElsewhere() {
+      const cur = this.currentSession;
+      if (!cur || cur.status !== "in_progress" || this.readOnlyMode || this.sync.mockMode) return;
+      if (!this.sync.checkOnline() || !this.sync.client || !this.sync.user) return;
+      try {
+        const { data } = await this.sync.client
+          .from("mock_exam_sessions")
+          .select("status")
+          .eq("user_id", this.sync.user.id)
+          .eq("client_session_id", cur.client_session_id)
+          .maybeSingle();
+        if (data?.status === "submitted") {
+          this.sync.examsSubmittedElsewhere.add(cur.client_session_id);
+          this.handleSubmittedElsewhere(cur.client_session_id);
+        }
+      } catch (_) {}
+    }
+
+    // The cloud already has this paper as handed in (another tablet, or an old tab
+    // that was left open). Stop the clock and reopen the handed-in version.
+    async handleSubmittedElsewhere(clientSessionId) {
+      const cur = this.currentSession;
+      if (!cur || cur.client_session_id !== clientSessionId || cur.status === "submitted") return;
+      if (this.timerHandle) {
+        clearInterval(this.timerHandle);
+        this.timerHandle = null;
+      }
+      const examId = cur.exam_id;
+      let fresh = null;
+      try {
+        fresh = await this.sync.loadMockExamSessionDetail(clientSessionId);
+      } catch (_) {}
+      if (!fresh || fresh.status !== "submitted") return;
+      const idx = this.sessions.findIndex((s) => s.client_session_id === clientSessionId);
+      if (idx >= 0) this.sessions[idx] = { ...fresh };
+      if (this.sync.user) this.sync.store?.putExamSession(this.sync.user.id, clientSessionId, fresh);
+      if (this.currentSession?.client_session_id !== clientSessionId) return;
+      this.showToast("這份模考已在另一台裝置交卷，已改為顯示交卷後的成績與筆跡");
+      this.openExamSession(examId, fresh);
     }
 
     cleanupPaper() {
