@@ -204,8 +204,11 @@
 
   function sanitizeSvg(svg) {
     if (!svg) return "";
-    let s = sanitizeHtml(String(svg).trim());
-    if (!s.startsWith("<svg")) return "";
+    // Files saved from Inkscape / Illustrator start with <?xml ...>, a DOCTYPE or comments.
+    const body = String(svg).trim()
+      .replace(/^(?:\s*(?:<\?xml[\s\S]*?\?>|<!DOCTYPE[^>]*>|<!--[\s\S]*?-->))+\s*/i, "");
+    let s = sanitizeHtml(body);
+    if (!/^<svg\b/i.test(s)) return "";
     // Guarantee explicit width/height from viewBox so flex containers on Safari/WebKit never collapse SVG to 0px
     s = s.replace(/<svg\b([^>]*)>/i, (full, attrs) => {
       const hasW = /\bwidth\s*=/i.test(attrs);
