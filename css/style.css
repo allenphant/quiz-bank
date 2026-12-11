@@ -814,6 +814,13 @@ html, body {
   overflow: hidden;
 }
 .filter-item-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+@media (max-width: 640px) {
+  /* Mistake book rows carry two buttons; on a phone put them under the question
+     so the question text keeps the full width. */
+  .filter-item { flex-wrap: wrap; }
+  .filter-item-main { flex-basis: 100%; }
+  .filter-item-right { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+}
 
 /* ----------------------------------------------------------------------------
    Layer 4: Question Workspace (Integrated Header Dots + Top Sticky Pencil Bar)
