@@ -2239,14 +2239,24 @@
       }
       if (!this.client || !this.isTeacher()) return [];
       if (!this.requireOnline("載入學員名單")) throw new Error("離線模式無法讀取學員名單");
-      const { data, error } = await fetchAllPages(() => this.client
+      const baseCols = "id, email, display_name, role, allowed_subjects, created_at";
+      const loadProfiles = (cols) => fetchAllPages(() => this.client
         .from("profiles")
-        .select("id, email, display_name, role, allowed_subjects, created_at")
+        .select(cols)
         .order("created_at", { ascending: true })
         .order("id", { ascending: true }));
+      // is_archived / archived_at come from 20261211_student_accounts.sql.
+      let { data, error } = this._archiveColsMissing
+        ? await loadProfiles(baseCols)
+        : await loadProfiles(`${baseCols}, is_archived, archived_at`);
+      if (error && !this._archiveColsMissing && /42703|is_archived|archived_at/.test(`${error.code || ""} ${error.message || ""}`)) {
+        this._archiveColsMissing = true;
+        ({ data, error } = await loadProfiles(baseCols));
+      }
       if (!error && Array.isArray(data)) {
         this.students = data.map((s) => ({
           ...s,
+          is_archived: s.is_archived === true,
           allowed_subjects: Array.isArray(s.allowed_subjects) ? s.allowed_subjects : []
         }));
       }
@@ -2336,6 +2346,32 @@
       });
       if (error) throw error;
       return true;
+    }
+
+    // Create a student, reset a password, disable or restore a student. Runs in the
+    // Supabase Edge Function admin-accounts, which holds the service-role key;
+    // the app never has it. action: "create" | "reset_password" | "disable" | "enable".
+    async manageAccount(action, payload = {}) {
+      if (!this.isTeacher()) throw new Error("只有老師帳號可以管理學員帳號");
+      if (!this.requireOnline("管理學員帳號")) throw new Error("目前離線，無法管理學員帳號");
+      if (this.mockMode) throw new Error("示範模式無法管理帳號");
+      const { data, error } = await this.client.functions.invoke("admin-accounts", {
+        body: { action, ...payload }
+      });
+      if (error) {
+        let msg = "";
+        try {
+          const body = await error.context?.json?.();
+          msg = body?.error || "";
+        } catch (_) {}
+        const status = Number(error.context?.status) || 0;
+        if (!msg && (status === 404 || /not found|Failed to send|FunctionsRelayError|FunctionsFetchError/i.test(`${error.name || ""} ${error.message || ""}`))) {
+          msg = "伺服器上還沒有部署 admin-accounts 功能，請照說明在 Supabase 部署後再試";
+        }
+        throw new Error(msg || error.message || "操作失敗");
+      }
+      if (data && data.error) throw new Error(data.error);
+      return data || { ok: true };
     }
 
     async updateStudentProfile(studentId, patch) {
