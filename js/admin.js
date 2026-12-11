@@ -277,6 +277,11 @@
     }
 
     tokenRuleAmountText(rule) {
+      // 寫新題：答對與答錯給的不一樣
+      const wrong = Number(rule?.params?.wrong_tokens);
+      if (rule?.params?.wrong_tokens !== undefined && Number.isFinite(wrong)) {
+        return `答對 +${Number(rule?.tokens) || 0}・答錯 +${wrong}`;
+      }
       const tiers = Array.isArray(rule?.params?.tiers) ? rule.params.tiers : [];
       const amounts = tiers.map((t) => Number(t.tokens)).filter((n) => Number.isFinite(n) && n > 0);
       if (amounts.length > 1) return `+${Math.min(...amounts)}～${Math.max(...amounts)}`;
@@ -301,6 +306,10 @@
         sub = `${ex?.title || "模考"} ${d.pct ?? "-"}%（上一份 ${d.prev_pct ?? "-"}%）`;
       } else if (row.rule_code === "steady_week") {
         sub = `${d.week || ""} 起那週練習 ${d.days ?? "-"} 天${d.grace ? "，用掉當月補簽" : ""}`;
+      }
+      if (row.rule_code === "answer_question" && typeof d.correct === "boolean") {
+        const mark = d.correct ? "答對" : "答錯";
+        sub = sub ? `${sub}・${mark}` : mark;
       }
       if (d.backfill) sub = sub ? `${sub}（依過去紀錄補發）` : "依過去紀錄補發";
       return { title, sub };
