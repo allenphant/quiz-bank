@@ -2115,8 +2115,12 @@
         return;
       }
 
+      // Private channel: Realtime checks the RLS policies on realtime.messages
+      // (supabase/migrations/20261211_private_classroom_realtime.sql), so only the
+      // student and teacher accounts can join, listen or send in this room.
       const channel = this.client.channel(topic, {
         config: {
+          private: true,
           broadcast: { self: false, ack: false },
           presence: { key: this.realtimeClientId }
         }
@@ -2143,26 +2147,38 @@
       });
 
       this.realtimeChannel = channel;
-      channel.subscribe(async (status) => {
+      const subscribeWhenAuthed = async () => {
+        // Private channels authorize with the signed-in user's token.
+        try {
+          if (this.client.realtime && typeof this.client.realtime.setAuth === "function") {
+            const { data } = await this.client.auth.getSession();
+            const token = data?.session?.access_token;
+            if (token) await this.client.realtime.setAuth(token);
+          }
+        } catch (_) {}
         if (this.realtimeChannel !== channel) return;
-        if (status === "SUBSCRIBED") {
-          this.realtimeStatus = "connected";
-          this.emitRealtimeState();
-          try {
-            await channel.track({
-              clientId: this.realtimeClientId,
-              role: myRole,
-              name: myName,
-              joinedAt: Date.now()
-            });
-          } catch (_) {}
-        } else if (status === "CLOSED" || status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          this.realtimeStatus = "disconnected";
-          this.realtimePeerOnline = false;
-          this.realtimePeerNames = [];
-          this.emitRealtimeState();
-        }
-      });
+        channel.subscribe(async (status) => {
+          if (this.realtimeChannel !== channel) return;
+          if (status === "SUBSCRIBED") {
+            this.realtimeStatus = "connected";
+            this.emitRealtimeState();
+            try {
+              await channel.track({
+                clientId: this.realtimeClientId,
+                role: myRole,
+                name: myName,
+                joinedAt: Date.now()
+              });
+            } catch (_) {}
+          } else if (status === "CLOSED" || status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+            this.realtimeStatus = "disconnected";
+            this.realtimePeerOnline = false;
+            this.realtimePeerNames = [];
+            this.emitRealtimeState();
+          }
+        });
+      };
+      subscribeWhenAuthed();
     }
 
     broadcastClassroom(event, payload) {
