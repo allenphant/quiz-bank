@@ -103,13 +103,33 @@
     );
   }
 
+  // fetch for the Supabase client with a time limit. On classroom Wi-Fi that is
+  // connected but passes nothing, a request could hang for minutes: the app stayed on
+  // its loading screen or login spinner, and the uploads of that question queued up
+  // behind it. The limit covers waiting for the server's answer to start, plus time to
+  // send the body (about 50 KB/s), so large ink uploads on slow Wi-Fi still get through.
+  // An aborted request counts as a network error, so the save is kept and retried.
+  const FETCH_WAIT_MS = 20000;
+  function timedFetch(input, init = {}) {
+    const ctrl = new AbortController();
+    const outer = init && init.signal;
+    if (outer) {
+      if (outer.aborted) ctrl.abort();
+      else outer.addEventListener("abort", () => ctrl.abort(), { once: true });
+    }
+    const body = init && init.body;
+    const bodyLen = typeof body === "string" ? body.length : (body && body.size) || 0;
+    const timer = setTimeout(() => ctrl.abort(), FETCH_WAIT_MS + Math.round(bodyLen / 50));
+    return fetch(input, { ...init, signal: ctrl.signal }).finally(() => clearTimeout(timer));
+  }
+
   class SyncManager {
     constructor() {
       const cfg = window.CHEM_CONFIG || {};
       this.mockMode = Boolean(window.__QUIZ_MOCK__);
       this.configured = this.mockMode || Boolean(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY && window.supabase);
       this.client = (!this.mockMode && this.configured)
-        ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY)
+        ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, { global: { fetch: timedFetch } })
         : null;
       this.store = window.OfflineStore || null;
 
