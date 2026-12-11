@@ -3837,9 +3837,38 @@
     document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", shortName);
   }
 
+  // The pen toolbar sticks right under the page's top bar. On narrow screens the
+  // top bar wraps to two or three rows, so measure it instead of assuming 58px.
+  function initStickyPencilBars() {
+    const pairs = [
+      ["viewWorkspace", "#viewWorkspace .ws-topbar", "pencilBarWrap"],
+      ["viewExamPaper", "#viewExamPaper .ws-topbar", "examPencilBarWrap"]
+    ];
+    pairs.forEach(([viewId, headerSel, barId]) => {
+      const view = document.getElementById(viewId);
+      const header = document.querySelector(headerSel);
+      const bar = document.getElementById(barId);
+      if (!view || !header || !bar) return;
+      const measure = () => {
+        // Hidden views measure 0; keep the last real values until they show again.
+        if (header.offsetHeight > 0) view.style.setProperty("--ws-header-h", `${header.offsetHeight}px`);
+        if (bar.offsetHeight > 0) view.style.setProperty("--ws-pencil-h", `${bar.offsetHeight}px`);
+      };
+      if (typeof ResizeObserver === "function") {
+        const ro = new ResizeObserver(measure);
+        ro.observe(header);
+        ro.observe(bar);
+      } else {
+        window.addEventListener("resize", measure);
+      }
+      measure();
+    });
+  }
+
   async function boot() {
     applySiteName();
     initTheme();
+    initStickyPencilBars();
     registerOfflineServiceWorker();
     setAppLoader(true, navigator.onLine === false ? "正在載入本機離線題庫..." : "正在連線雲端題庫...");
     sync = new window.SyncManager();
