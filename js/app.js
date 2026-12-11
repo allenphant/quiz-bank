@@ -3370,7 +3370,19 @@
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
 
+  // Site name lives in config.js (SITE_NAME / SITE_SHORT_NAME); index.html only holds a fallback.
+  function applySiteName() {
+    const cfg = window.CHEM_CONFIG || {};
+    const name = String(cfg.SITE_NAME || "").trim();
+    if (!name) return;
+    document.title = name;
+    document.querySelectorAll("[data-site-name]").forEach((el) => { el.textContent = name; });
+    const shortName = String(cfg.SITE_SHORT_NAME || name).trim();
+    document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", shortName);
+  }
+
   async function boot() {
+    applySiteName();
     initTheme();
     registerOfflineServiceWorker();
     setAppLoader(true, navigator.onLine === false ? "正在載入本機離線題庫..." : "正在連線雲端題庫...");
