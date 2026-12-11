@@ -35,6 +35,46 @@
       .replace(/javascript:/gi, "");
   }
 
+  // Final pass on HTML we are about to put into the page. The regex in sanitizeHtml
+  // runs first on raw text (it must not parse "$x<y$" as markup), but regexes are
+  // easy to slip past (e.g. <img/src/onerror=...>). Here the browser's own parser
+  // reads the finished HTML exactly as innerHTML will, and we drop anything that can
+  // run script: dangerous elements, every on* handler, srcdoc, and any attribute
+  // value that turns into a javascript:/vbscript:/data:text/html URL.
+  const BLOCKED_TAGS = new Set(["script", "style", "iframe", "frame", "frameset", "object", "embed", "applet", "form", "base", "meta", "link", "template", "portal"]);
+  const DANGEROUS_URL = /(?:javascript|vbscript|livescript)\s*:|data\s*:\s*text\/html/i;
+
+  function scrubHtml(html) {
+    const str = String(html || "");
+    if (!str || str.indexOf("<") === -1) return str;
+    if (typeof DOMParser !== "function") return sanitizeHtml(str);
+    let doc;
+    try {
+      doc = new DOMParser().parseFromString(`<!doctype html><body>${str}</body>`, "text/html");
+    } catch (_) {
+      return sanitizeHtml(str);
+    }
+    const body = doc.body;
+    if (!body) return "";
+    const all = Array.from(body.querySelectorAll("*"));
+    for (const el of all) {
+      const tag = String(el.localName || el.tagName || "").toLowerCase();
+      if (BLOCKED_TAGS.has(tag)) {
+        el.remove();
+        continue;
+      }
+      for (const attr of Array.from(el.attributes)) {
+        const name = attr.name.toLowerCase();
+        // Strip control characters and whitespace browsers ignore inside URLs ("java\tscript:")
+        const value = String(attr.value || "").replace(/[\u0000-\u0020\u007f-\u009f]/g, "");
+        if (name.startsWith("on") || name === "srcdoc" || DANGEROUS_URL.test(value)) {
+          el.removeAttribute(attr.name);
+        }
+      }
+    }
+    return body.innerHTML;
+  }
+
   function renderKatex(expr, displayMode = false) {
     const clean = String(expr || "").trim();
     if (!clean) return "";
@@ -114,7 +154,7 @@
     out = out.replace(/@@MATHSLOT_(\d+)@@/g, (_, i) => mathSlots[Number(i)] || "");
     out = out.replace(/(?:<br\s*\/?>\s*)+(<div class="math-block">)/gi, "$1");
     out = out.replace(/(<\/div>)(?:\s*<br\s*\/?>)+/gi, "$1");
-    return out;
+    return scrubHtml(out);
   }
 
   function sanitizeSvg(svg) {
@@ -135,7 +175,7 @@
       if (!hasH) extra += ` height="${vbH}"`;
       return `<svg${extra}${attrs}>`;
     });
-    return s;
+    return scrubHtml(s);
   }
 
   function formatSeconds(sec) {
@@ -201,6 +241,7 @@
   window.ChemFormat = {
     escapeHtml,
     sanitizeHtml,
+    scrubHtml,
     renderKatex,
     formatRichText,
     sanitizeSvg,
