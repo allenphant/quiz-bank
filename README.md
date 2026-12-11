@@ -1,4 +1,4 @@
-# 高中選修化學｜平板互動練習題庫
+# 互動練習題庫
 
 線上入口：**https://allenphant.github.io/quiz-bank/**
 
@@ -6,7 +6,7 @@
 
 ## 主要功能
 
-- **四層式學習動線**：登入 → 科目大廳（《選修化學 I（物質與能量）》）→ 章節大廳 → 2D 觀念類題手寫工作區。
+- **四層式學習動線**：登入 → 科目大廳 → 章節大廳 → 2D 觀念類題手寫工作區。科目、章節全部來自匯入的題庫 JSON，不限定科目。
 - **錯題本與多維度標籤篩選**：依章節、觀念主題、題型格式（單選／多選／非選／附圖表）、能力標籤與個人狀態自由組題連續練習，並可依需求開啟練習計時器。
 - **結構化自學詳解**：每題獨立配置可點擊展開的「基礎觀念」與「解題思路」，核對詳解後呈現完整不跳步推導、逐選項診斷、常見分岔點與核心通則。
 - **Apple Pencil 向量手寫與歷次筆跡保存**：高解析度 Retina 畫布、筆指分離、作答區縮放（80%–220%），支援開新空白畫布重練並永久保留歷次筆跡對照。
@@ -17,3 +17,11 @@
 1. 於 Supabase Dashboard 的 **SQL Editor** 貼入並執行 [`supabase/schema.sql`](./supabase/schema.sql)（建立 7 張正規化資料表與嚴格 RLS 權限）。
 2. 於 Supabase **Authentication → Users** 建立管理員與學員帳號，並將管理員帳號於 `public.profiles` 設為 `role = 'teacher'`。
 3. 以管理員帳號登入線上網站後，進入 **題庫與詳解管理 → 匯入題庫 JSON** 上傳題庫檔案即可啟用。
+
+## 新增一個科目
+
+1. 在題庫 JSON 的 `subjects` 加一筆科目（`id` 自訂，之後不要改），`chapters`、`concept_rows`、`questions`、`mock_exams` 用這個 `subject_id`。
+2. 想讓之後新建的學員帳號自動開放這科，把該科目的 `grant_new_students` 設為 `true`（需先執行 `supabase/migrations/20261211_subjects_any_subject.sql`）。
+3. 匯入後到 **學員管理** 勾選要開放這科的學員。
+
+網站名稱在 `js/config.js` 的 `SITE_NAME`／`SITE_SHORT_NAME`，加入主畫面的名稱在 `manifest.webmanifest`。
