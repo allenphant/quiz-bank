@@ -3315,3 +3315,65 @@ body.app-is-offline [data-action="save-note"] {
   .dock-sep { display: none; }
 }
 
+
+/* 條件 → 公式 arrows (js/cue_arrows.js). The overlay covers the card in its own layout
+   pixels, takes no touches (the pen writes through it) and shows only while 解題思路 is open. */
+.q-card.cue-host { position: relative; }
+.cue-overlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 5;
+  overflow: visible;
+  display: none;
+}
+.cue-overlay.on { display: block; }
+.cue-list {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-strong, var(--border));
+}
+.cue-list-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--fg-muted);
+  margin-bottom: 6px;
+}
+.cue-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0;
+}
+.cue-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--cue-color);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+.cue-body { min-width: 0; }
+.cue-phrase { color: var(--cue-color); font-weight: 700; }
+.cue-arrow-txt { margin: 0 4px; color: var(--fg-muted); }
+.cue-formula { font-weight: 600; }
+.cue-note { display: block; font-size: 12.5px; color: var(--fg-muted); line-height: 1.6; }
+.cue-step {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--fg-muted);
+  vertical-align: 1px;
+}
+.cue-overlay .cue-halo { stroke: var(--surface); }
