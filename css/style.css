@@ -957,6 +957,29 @@ html, body {
   padding: 14px 0 48px;
 }
 
+/* "下一組" card under the last question of a chapter set. It sits outside the
+   scaled 792px question stack so its button keeps a normal size on phones. */
+.ws-next-set {
+  max-width: 792px;
+  margin: 24px auto 0;
+  padding: 0 14px;
+}
+.ws-next-set-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+}
+.ws-next-set-text { min-width: 0; flex: 1 1 220px; }
+.ws-next-set-label { font-size: 12.5px; color: var(--fg-muted); margin-bottom: 3px; }
+.ws-next-set-title { font-weight: 700; font-size: 15px; }
+.ws-next-set-card .btn { min-height: 44px; padding-left: 18px; padding-right: 18px; }
+
 .q-doc-zoom-host {
   position: relative;
   width: 100%;
