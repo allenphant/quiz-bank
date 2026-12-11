@@ -1173,6 +1173,15 @@ html, body {
 .q-stem-text { flex: 1; min-width: 0; font-size: 15.5px; line-height: 1.75; }
 /* A wide picture in a question, option or solution shrinks to fit instead of running off the card. */
 .q-stem-text img, .opt-btn img, .sol-block img, .sol-step-body img { max-width: 100%; height: auto; }
+/* A table wider than the card scrolls sideways with a finger (the pen still writes).
+   Ink is drawn on the card, not on the table, so it does not move with the table. */
+.rt-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
 .q-given {
   margin-top: 8px;
   padding: 6px 10px;
