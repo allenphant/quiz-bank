@@ -2167,6 +2167,9 @@
 
     broadcastClassroom(event, payload) {
       if (!this.realtimeChannel || this.realtimeStatus !== "connected") return false;
+      // Nobody else is in the room: skip the send. Every stroke otherwise costs a
+      // message (and battery), and a peer who joins later loads saved ink anyway.
+      if (!this.realtimePeerOnline) return false;
       const myRole = this.isViewingStudent() ? "teacher" : (this.isTeacher() ? "teacher" : "student");
       try {
         this.realtimeChannel.send({
