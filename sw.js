@@ -7,7 +7,9 @@
  */
 const SW_VERSION = "2026.12.08.32";
 const SHELL_CACHE = `quiz-bank-shell-${SW_VERSION}`;
-const CDN_CACHE = "quiz-bank-cdn-v1";
+// Bump CDN_CACHE when a pinned CDN version changes, so old copies are dropped.
+const CDN_CACHE = "quiz-bank-cdn-v2";
+const SUPABASE_SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0";
 
 const LOCAL_SHELL_ASSETS = [
   "./",
@@ -43,7 +45,7 @@ const CDN_PRECACHE_ASSETS = [
   `${KATEX_BASE}fonts/KaTeX_Size2-Regular.woff2`,
   `${KATEX_BASE}fonts/KaTeX_Size3-Regular.woff2`,
   `${KATEX_BASE}fonts/KaTeX_Size4-Regular.woff2`,
-  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"
+  SUPABASE_SDK_URL
 ];
 
 self.addEventListener("install", (event) => {
@@ -54,12 +56,25 @@ self.addEventListener("install", (event) => {
     );
 
     const cdn = await caches.open(CDN_CACHE);
+    const oldCdnKeys = (await caches.keys()).filter((k) => k.startsWith("quiz-bank-cdn-") && k !== CDN_CACHE);
     await Promise.allSettled(
       CDN_PRECACHE_ASSETS.map(async (url) => {
         const existing = await cdn.match(url);
-        if (!existing) {
+        if (existing) return;
+        try {
           const res = await fetch(url, { mode: "cors" });
-          if (res && res.ok) await cdn.put(url, res);
+          if (res && res.ok) {
+            await cdn.put(url, res);
+            return;
+          }
+        } catch (_) {}
+        // Offline during the update: carry the same pinned file over from an older CDN cache.
+        for (const key of oldCdnKeys) {
+          const old = await (await caches.open(key)).match(url);
+          if (old) {
+            await cdn.put(url, old);
+            return;
+          }
         }
       })
     );
@@ -75,6 +90,16 @@ self.addEventListener("activate", (event) => {
         .filter((k) => k.startsWith("quiz-bank-shell-") && k !== SHELL_CACHE)
         .map((k) => caches.delete(k))
     );
+    // Drop older CDN caches (e.g. the unpinned supabase-js@2 copy) once the new one holds the SDK,
+    // so an offline update never leaves the app without its libraries.
+    const cdn = await caches.open(CDN_CACHE);
+    if (await cdn.match(SUPABASE_SDK_URL)) {
+      await Promise.all(
+        keys
+          .filter((k) => k.startsWith("quiz-bank-cdn-") && k !== CDN_CACHE)
+          .map((k) => caches.delete(k))
+      );
+    }
     await self.clients.claim();
   })());
 });
