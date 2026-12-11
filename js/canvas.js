@@ -70,6 +70,21 @@
     if (pts.length === 0) return { changed: false, pieces: [] };
     const rSq = r * r;
 
+    // Quick reject: a stroke whose box is nowhere near the eraser stays as it is.
+    // Without this every pointer move walks every point of every stroke on the page.
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const x = pts[i].nx * w;
+      const y = pts[i].y;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    if (minX - r > cx || maxX + r < cx || minY - r > cy || maxY + r < cy) {
+      return { changed: false, pieces: [stroke] };
+    }
+
     // Single dot stroke
     if (pts.length === 1) {
       const dx = pts[0].nx * w - cx;
@@ -176,12 +191,9 @@
     flushChain();
 
     if (!changed) return { changed: false, pieces: [stroke] };
-    const pieces = chains.map((chainPts) => ({
-      tool: stroke.tool,
-      color: stroke.color,
-      width: stroke.width,
-      pts: chainPts
-    }));
+    // Pieces keep the stroke's other fields: gid ties the parts of a line drawn
+    // across two areas together, so the whole-stroke eraser still removes them as one.
+    const pieces = chains.map((chainPts) => ({ ...stroke, pts: chainPts }));
     return { changed: true, pieces };
   }
 
