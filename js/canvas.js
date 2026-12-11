@@ -1066,124 +1066,7 @@
         }
       }, { passive: false });
 
-      this.stageEl.addEventListener("pointermove", (e) => {
-        const tool = this.getToolState();
-
-        // Live Eraser Radius Hover Indicator (Apple Pencil Hover + Mouse Hover!)
-        if (tool.mode === "eraser" && !this.previewMode && !this.isReadOnly() && (e.pointerType === "mouse" || e.pointerType === "pen")) {
-          this.showEraserCursor(this.getLocalPoint(e));
-        } else if (this.activePointerId === null) {
-          this.hideEraserCursor();
-        }
-
-        if (this.activePointerId !== e.pointerId) return;
-        e.preventDefault();
-
-        // Laser Pointer tracking (viewport overlay: decimated, rAF-coalesced, ZERO question canvas redraw!)
-        if (this.laserActive) {
-          LaserOverlay.move(e.clientX, e.clientY);
-          if (this.onLaserEmit && this.stageKey) {
-            // Anchor each point to the area it is over, so on the other device the laser
-            // lands on the same text even when the areas above it have different heights.
-            const over = this.stageUnderPoint(e) || this;
-            this.onLaserEmit({
-              action: "move",
-              stageKey: over.stageKey || this.stageKey,
-              pt: over.getAnchorPoint(e)
-            });
-          }
-          return;
-        }
-
-        const w = this.logicalWidth || 1;
-
-        // Lasso dragging selected strokes
-        if (this.lassoDrag) {
-          const lp = this.clientToLogical(e);
-          let dx = lp.x - this.lassoDrag.lastX;
-          let dy = lp.y - this.lassoDrag.lastY;
-          if (Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1) {
-            // Keep the selection inside its areas (as one block, so its shape stays).
-            for (const { ctrl } of this.lassoDrag.members) {
-              const ext = ctrl.selectionExtent();
-              if (!ext) continue;
-              const cw = ctrl.logicalWidth || 1;
-              dx = Math.max(dx, -ext.minX);
-              dx = Math.min(dx, cw - ext.maxX);
-              dy = Math.max(dy, -ext.minY);
-            }
-            this.lassoDrag.moved = true;
-            this.lassoDrag.lastX += dx;
-            this.lassoDrag.lastY += dy;
-            for (const { ctrl } of this.lassoDrag.members) {
-              ctrl.translateSelected(dx, dy);
-              ctrl.redrawAll();
-            }
-          }
-          return;
-        }
-
-        // Lasso drawing freehand selection loop (it may go on over other areas)
-        if (this.lassoPath) {
-          const lp = this.clientToLogical(e);
-          const prev = this.lassoPath[this.lassoPath.length - 1];
-          if ((lp.x - prev.x) * (lp.x - prev.x) + (lp.y - prev.y) * (lp.y - prev.y) >= 9) {
-            this.lassoPath.push(lp);
-            this.lassoClient.push({ x: e.clientX, y: e.clientY });
-            this.redrawAll();
-            for (const sib of this.siblingStages()) {
-              if (!sib.stageAcceptsPen()) continue;
-              sib.lassoGhost = this.lassoClient.map((c) => sib.clientToLogical({ clientX: c.x, clientY: c.y }));
-              sib.redrawAll();
-            }
-          }
-          return;
-        }
-
-        if (!this.currentStroke) return;
-        const rawCoalesced = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : null;
-        const events = rawCoalesced && rawCoalesced.length > 0 ? rawCoalesced : [e];
-        if (this.currentStroke.mode === "eraser_stroke" || this.currentStroke.mode === "eraser_partial") {
-          for (let i = 0; i < events.length; i++) {
-            const ev = events[i];
-            const next = this.findHandoffTarget(ev);
-            if (next) {
-              this.handOffEraser(next, ev, events.slice(i + 1), e.pointerId);
-              return;
-            }
-            const pt = this.getLocalPoint(ev);
-            this.showEraserCursor(pt);
-            this.eraseAt(pt);
-          }
-          return;
-        }
-
-        for (let i = 0; i < events.length; i++) {
-          const ev = events[i];
-          const next = this.findHandoffTarget(ev);
-          if (next) {
-            this.handOffStroke(next, ev, events.slice(i + 1), e.pointerId);
-            return;
-          }
-          const pt = this.penPoint(ev);
-          const pts = this.currentStroke.pts;
-          const prev = pts[pts.length - 1];
-          const dx = (pt.nx - prev.nx) * w;
-          const dy = pt.y - prev.y;
-          if (dx * dx + dy * dy >= 2.2) {
-            pts.push(pt);
-          }
-          this._lastClient = { x: ev.clientX, y: ev.clientY };
-        }
-        this.redrawAll();
-        if (this.onLiveStroke && this.stageKey) {
-          const now = performance.now();
-          if (now - this._lastLiveEmitAt >= 85) {
-            this._lastLiveEmitAt = now;
-            this.onLiveStroke(this.stageKey, this.currentStroke);
-          }
-        }
-      }, { passive: false });
+      this.stageEl.addEventListener("pointermove", (e) => this.handlePointerMove(e), { passive: false });
 
       this.stageEl.addEventListener("pointerleave", () => {
         if (this.activePointerId === null) {
@@ -1282,6 +1165,126 @@
           e.preventDefault();
         }
       }, { passive: false });
+    }
+
+    handlePointerMove(e) {
+      const tool = this.getToolState();
+
+      // Live Eraser Radius Hover Indicator (Apple Pencil Hover + Mouse Hover!)
+      if (tool.mode === "eraser" && !this.previewMode && !this.isReadOnly() && (e.pointerType === "mouse" || e.pointerType === "pen")) {
+        this.showEraserCursor(this.getLocalPoint(e));
+      } else if (this.activePointerId === null) {
+        this.hideEraserCursor();
+      }
+
+      if (this.activePointerId !== e.pointerId) return;
+      e.preventDefault();
+      if (!this.laserActive && !e.synthetic) QuestionInkController.noteAutoScroll(e);
+
+      // Laser Pointer tracking (viewport overlay: decimated, rAF-coalesced, ZERO question canvas redraw!)
+      if (this.laserActive) {
+        LaserOverlay.move(e.clientX, e.clientY);
+        if (this.onLaserEmit && this.stageKey) {
+          // Anchor each point to the area it is over, so on the other device the laser
+          // lands on the same text even when the areas above it have different heights.
+          const over = this.stageUnderPoint(e) || this;
+          this.onLaserEmit({
+            action: "move",
+            stageKey: over.stageKey || this.stageKey,
+            pt: over.getAnchorPoint(e)
+          });
+        }
+        return;
+      }
+
+      const w = this.logicalWidth || 1;
+
+      // Lasso dragging selected strokes
+      if (this.lassoDrag) {
+        const lp = this.clientToLogical(e);
+        let dx = lp.x - this.lassoDrag.lastX;
+        let dy = lp.y - this.lassoDrag.lastY;
+        if (Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1) {
+          // Keep the selection inside its areas (as one block, so its shape stays).
+          for (const { ctrl } of this.lassoDrag.members) {
+            const ext = ctrl.selectionExtent();
+            if (!ext) continue;
+            const cw = ctrl.logicalWidth || 1;
+            dx = Math.max(dx, -ext.minX);
+            dx = Math.min(dx, cw - ext.maxX);
+            dy = Math.max(dy, -ext.minY);
+          }
+          this.lassoDrag.moved = true;
+          this.lassoDrag.lastX += dx;
+          this.lassoDrag.lastY += dy;
+          for (const { ctrl } of this.lassoDrag.members) {
+            ctrl.translateSelected(dx, dy);
+            ctrl.redrawAll();
+          }
+        }
+        return;
+      }
+
+      // Lasso drawing freehand selection loop (it may go on over other areas)
+      if (this.lassoPath) {
+        const lp = this.clientToLogical(e);
+        const prev = this.lassoPath[this.lassoPath.length - 1];
+        if ((lp.x - prev.x) * (lp.x - prev.x) + (lp.y - prev.y) * (lp.y - prev.y) >= 9) {
+          this.lassoPath.push(lp);
+          this.lassoClient.push({ x: e.clientX, y: e.clientY });
+          this.redrawAll();
+          for (const sib of this.siblingStages()) {
+            if (!sib.stageAcceptsPen()) continue;
+            sib.lassoGhost = this.lassoClient.map((c) => sib.clientToLogical({ clientX: c.x, clientY: c.y }));
+            sib.redrawAll();
+          }
+        }
+        return;
+      }
+
+      if (!this.currentStroke) return;
+      const rawCoalesced = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : null;
+      const events = rawCoalesced && rawCoalesced.length > 0 ? rawCoalesced : [e];
+      if (this.currentStroke.mode === "eraser_stroke" || this.currentStroke.mode === "eraser_partial") {
+        for (let i = 0; i < events.length; i++) {
+          const ev = events[i];
+          const next = this.findHandoffTarget(ev);
+          if (next) {
+            this.handOffEraser(next, ev, events.slice(i + 1), e.pointerId);
+            return;
+          }
+          const pt = this.getLocalPoint(ev);
+          this.showEraserCursor(pt);
+          this.eraseAt(pt);
+        }
+        return;
+      }
+
+      for (let i = 0; i < events.length; i++) {
+        const ev = events[i];
+        const next = this.findHandoffTarget(ev);
+        if (next) {
+          this.handOffStroke(next, ev, events.slice(i + 1), e.pointerId);
+          return;
+        }
+        const pt = this.penPoint(ev);
+        const pts = this.currentStroke.pts;
+        const prev = pts[pts.length - 1];
+        const dx = (pt.nx - prev.nx) * w;
+        const dy = pt.y - prev.y;
+        if (dx * dx + dy * dy >= 2.2) {
+          pts.push(pt);
+        }
+        this._lastClient = { x: ev.clientX, y: ev.clientY };
+      }
+      this.redrawAll();
+      if (this.onLiveStroke && this.stageKey) {
+        const now = performance.now();
+        if (now - this._lastLiveEmitAt >= 85) {
+          this._lastLiveEmitAt = now;
+          this.onLiveStroke(this.stageKey, this.currentStroke);
+        }
+      }
     }
 
     // ------------------------------------------------------------------------
@@ -2127,6 +2130,96 @@
   };
   QuestionInkController.endGesture = function () {
     QuestionInkController._gestureOpen = null;
+    QuestionInkController.stopAutoScroll();
+  };
+
+  // ------------------------------------------------------------------------
+  // Auto-scroll: holding the pen (stroke, eraser or lasso) near the top or bottom of the
+  // screen for a moment scrolls the page, and the stroke keeps following the pen.
+  // ------------------------------------------------------------------------
+  const AUTO_SCROLL_ZONE = 56; // px from the visible edge
+  const AUTO_SCROLL_DWELL_MS = 200; // so writing the last visible line doesn't scroll at once
+  const AUTO_SCROLL_MIN = 2; // px per frame
+  const AUTO_SCROLL_MAX = 14;
+  const autoScroll = { pid: null, x: 0, y: 0, pointerType: "pen", since: 0, raf: 0, last: 0 };
+
+  function visibleEdges() {
+    const vv = window.visualViewport;
+    let top = vv ? vv.offsetTop : 0;
+    const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    // The sticky title bar and pen toolbar cover the top of the page.
+    document.querySelectorAll(".topbar, .pencil-bar-wrap").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.top <= top + 160 && r.bottom > top) top = Math.max(top, r.bottom);
+    });
+    return { top, bottom };
+  }
+
+  function autoScrollDir(y) {
+    const { top, bottom } = visibleEdges();
+    if (y > bottom - AUTO_SCROLL_ZONE) return Math.min(1, (y - (bottom - AUTO_SCROLL_ZONE)) / AUTO_SCROLL_ZONE);
+    if (y < top + AUTO_SCROLL_ZONE) return -Math.min(1, ((top + AUTO_SCROLL_ZONE) - y) / AUTO_SCROLL_ZONE);
+    return 0;
+  }
+
+  function autoScrollOwner() {
+    for (const c of QuestionInkController.stageRegistry.values()) {
+      if (c.activePointerId === autoScroll.pid && (c.currentStroke || c.lassoPath || c.lassoDrag)) return c;
+    }
+    return null;
+  }
+
+  function autoScrollTick(ts) {
+    autoScroll.raf = 0;
+    if (autoScroll.pid === null) return;
+    const owner = autoScrollOwner();
+    const dir = autoScrollDir(autoScroll.y);
+    if (!owner || !dir) {
+      autoScroll.since = 0;
+      return;
+    }
+    if (performance.now() - autoScroll.since >= AUTO_SCROLL_DWELL_MS) {
+      const dt = autoScroll.last ? Math.min(48, ts - autoScroll.last) : 16;
+      const speed = (AUTO_SCROLL_MIN + (AUTO_SCROLL_MAX - AUTO_SCROLL_MIN) * Math.abs(dir)) * (dt / 16);
+      const before = window.scrollY;
+      window.scrollBy(0, Math.sign(dir) * speed);
+      if (window.scrollY !== before) {
+        // The page moved under a pen that stayed put: continue the stroke there.
+        owner.handlePointerMove({
+          clientX: autoScroll.x,
+          clientY: autoScroll.y,
+          pointerId: autoScroll.pid,
+          pointerType: autoScroll.pointerType,
+          synthetic: true,
+          preventDefault() {}
+        });
+      }
+    }
+    autoScroll.last = ts;
+    autoScroll.raf = requestAnimationFrame(autoScrollTick);
+  }
+
+  QuestionInkController.noteAutoScroll = function (e) {
+    autoScroll.pid = e.pointerId;
+    autoScroll.x = e.clientX;
+    autoScroll.y = e.clientY;
+    autoScroll.pointerType = e.pointerType || "pen";
+    if (!autoScrollDir(e.clientY)) {
+      autoScroll.since = 0;
+      return;
+    }
+    if (!autoScroll.since) autoScroll.since = performance.now();
+    if (!autoScroll.raf) {
+      autoScroll.last = 0;
+      autoScroll.raf = requestAnimationFrame(autoScrollTick);
+    }
+  };
+
+  QuestionInkController.stopAutoScroll = function () {
+    autoScroll.pid = null;
+    autoScroll.since = 0;
+    if (autoScroll.raf) cancelAnimationFrame(autoScroll.raf);
+    autoScroll.raf = 0;
   };
   // Areas that share the current lasso selection (empty when it is in one area only).
   QuestionInkController.lassoGroup = [];
