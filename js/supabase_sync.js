@@ -2227,6 +2227,63 @@
       return { students: this.students, attempts: sortByUpdatedDesc(attRes.data || []), examSessions };
     }
 
+    // ------------------------------------------------------------------------
+    // Tokens（代幣與成就）. Awarded only by database triggers
+    // (supabase/migrations/20261211_tokens.sql); the app just reads them.
+    // Before that SQL runs the tables don't exist: available=false and the UI hides.
+    // ------------------------------------------------------------------------
+    async loadTokenData(userId = null) {
+      const empty = { available: false, rules: [], ledger: [] };
+      if (this.mockMode || !this.client || !this.user) return empty;
+      if (!this.checkOnline()) return empty;
+      const uid = userId || this.user.id;
+      const [rulesRes, ledgerRes] = await Promise.all([
+        this.client.from("token_rules").select("*").order("sort_order", { ascending: true }).order("code", { ascending: true }),
+        fetchAllPages(() => this.client
+          .from("token_ledger")
+          .select("id, user_id, amount, rule_code, ref_key, subject_id, question_id, detail, created_on, created_at")
+          .eq("user_id", uid)
+          .order("id", { ascending: true }))
+      ]);
+      const err = rulesRes.error || ledgerRes.error;
+      if (err) {
+        if (isMissingTableError(err)) return empty;
+        throw err;
+      }
+      return { available: true, rules: rulesRes.data || [], ledger: (ledgerRes.data || []).slice().reverse() };
+    }
+
+    async loadAllTokenData() {
+      const empty = { available: false, rules: [], ledger: [] };
+      if (!this.isTeacher() || this.mockMode || !this.client) return empty;
+      if (!this.requireOnline("載入代幣紀錄")) return empty;
+      const [rulesRes, ledgerRes] = await Promise.all([
+        this.client.from("token_rules").select("*").order("sort_order", { ascending: true }).order("code", { ascending: true }),
+        fetchAllPages(() => this.client
+          .from("token_ledger")
+          .select("id, user_id, amount, rule_code, ref_key, subject_id, question_id, detail, created_on, created_at, created_by")
+          .order("id", { ascending: true }))
+      ]);
+      const err = rulesRes.error || ledgerRes.error;
+      if (err) {
+        if (isMissingTableError(err)) return empty;
+        throw err;
+      }
+      return { available: true, rules: rulesRes.data || [], ledger: (ledgerRes.data || []).slice().reverse() };
+    }
+
+    async adjustTokens(studentId, amount, reason) {
+      if (!this.isTeacher()) throw new Error("僅管理員可以調整代幣");
+      if (!this.requireOnline("調整代幣")) throw new Error("離線時無法調整代幣");
+      const { error } = await this.client.rpc("token_adjust", {
+        p_user_id: studentId,
+        p_amount: Math.trunc(Number(amount) || 0),
+        p_reason: String(reason || "")
+      });
+      if (error) throw error;
+      return true;
+    }
+
     async updateStudentProfile(studentId, patch) {
       if (!this.isTeacher()) throw new Error("僅管理員可修改學員設定");
       if (!this.requireOnline("修改學員設定")) throw new Error("離線模式無法修改學員設定");
