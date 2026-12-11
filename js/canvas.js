@@ -2149,6 +2149,15 @@
       if (this.resizeObserver) this.resizeObserver.disconnect();
       if (this.eraserCursorEl?.parentNode) this.eraserCursorEl.parentNode.removeChild(this.eraserCursorEl);
       if (this.lassoMenuEl?.parentNode) this.lassoMenuEl.parentNode.removeChild(this.lassoMenuEl);
+      // iPad Safari keeps a canvas's pixels until the element itself is collected, and
+      // counts them against a small total; past it new canvases come up blank. Give the
+      // memory back now (every caller re-renders with fresh canvases after destroy).
+      if (this.canvas) {
+        try {
+          this.canvas.width = 0;
+          this.canvas.height = 0;
+        } catch (_) {}
+      }
     }
   }
 
