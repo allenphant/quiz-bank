@@ -1470,6 +1470,8 @@
       // never shows live strokes or laser on an older paper of the same exam.
       const examStagePrefix = `e:${this.currentSession.client_session_id || this.currentExam?.id || "exam"}:${q.id}`;
       const sharedExamInkHooks = {
+        // A long paper keeps only the canvases near the screen in memory.
+        releaseOffscreen: true,
         getToolState: () => this.tool,
         getScale: () => (this.zoomPan ? this.zoomPan.getScale() : 1),
         isReadOnly: () => this.readOnlyMode && !this.teacherAnnotateMode,

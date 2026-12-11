@@ -621,6 +621,9 @@
       this.laserActive = false;
       this.currentStroke = null;
       this.previewMode = false;
+      // True while the stage is far off screen and its canvas pixels were given back.
+      // The strokes stay in memory; only the drawing is dropped and redone on return.
+      this.offscreenReleased = false;
 
       if (this.stageKey) {
         QuestionInkController.stageRegistry.set(this.stageKey, this);
@@ -646,6 +649,14 @@
       this.bindEvents();
       this.resizeObserver = new ResizeObserver(() => this.syncCanvasSize());
       this.resizeObserver.observe(this.stageEl);
+      if (opts.releaseOffscreen && typeof IntersectionObserver === "function") {
+        // Start without pixels; the observer gives them to the stages near the screen
+        // right away, so a 20-question paper never allocates every canvas at once.
+        this.offscreenReleased = true;
+        this.canvas.width = 0;
+        this.canvas.height = 0;
+        QuestionInkController.watchOffscreen(this);
+      }
       this.syncCanvasSize();
     }
 
@@ -713,6 +724,18 @@
     syncCanvasSize() {
       const baseW = this.stageEl.offsetWidth;
       const baseH = this.stageEl.offsetHeight;
+      if (this.offscreenReleased) {
+        // Keep the size current for pen math; the canvas itself stays empty until it
+        // comes back on screen (restoreOffscreen sizes it and redraws).
+        if (baseW && baseH) {
+          this.logicalWidth = baseW;
+          this.logicalHeight = baseH;
+          // Grow the pad now, not when it scrolls back: a late change in height would
+          // make the page jump under the student's finger.
+          this.fitPadToOtherInk();
+        }
+        return;
+      }
       if (!baseW || !baseH) {
         // Release GPU backing store when collapsed/hidden (e.g., closed solution/assist panels)
         // so iPadOS WebKit never hits its total canvas memory ceiling and blanks visible canvases.
@@ -984,6 +1007,7 @@
         }
 
         if (!this.shouldCapturePointer(e)) return;
+        this.restoreOffscreen();
         QuestionInkController.beginGesture();
         if (e.pointerType === "pen") QuestionInkController.notePenDown();
         if (this.isInteractiveTarget(e.target)) {
@@ -1472,6 +1496,7 @@
     }
 
     beginHandoffStroke(fromStroke, entryClient, curClient, restEvents, pointerId, bridgeClient = []) {
+      this.restoreOffscreen();
       this.activePointerId = pointerId;
       try { this.stageEl.setPointerCapture(pointerId); } catch (_) {}
       if (this.selectedIndices.length > 0) this.clearSelection(false);
@@ -1530,6 +1555,7 @@
     }
 
     beginHandoffEraser(ev, restEvents, pointerId) {
+      this.restoreOffscreen();
       this.activePointerId = pointerId;
       try { this.stageEl.setPointerCapture(pointerId); } catch (_) {}
       if (this.selectedIndices.length > 0) this.clearSelection(false);
@@ -2066,7 +2092,24 @@
       }
     }
 
+    // Far off screen: give the canvas pixels back. Never while the pen, eraser, lasso
+    // or laser is busy on this stage.
+    releaseOffscreen() {
+      if (this.offscreenReleased || !this.canvas) return;
+      if (this.activePointerId != null || this.currentStroke || this.lassoDrag || this.lassoPath || this.laserActive) return;
+      this.offscreenReleased = true;
+      this.canvas.width = 0;
+      this.canvas.height = 0;
+    }
+
+    restoreOffscreen() {
+      if (!this.offscreenReleased) return;
+      this.offscreenReleased = false;
+      this.syncCanvasSize();
+    }
+
     redrawAll() {
+      if (this.offscreenReleased) return;
       const ctx = this.ctx;
       const dpr = this.dpr || 1;
       const w = this.logicalWidth || 1;
@@ -2146,6 +2189,7 @@
         LaserOverlay.clear();
       }
       this.flushPendingUndoCommit();
+      QuestionInkController.unwatchOffscreen(this);
       if (this.resizeObserver) this.resizeObserver.disconnect();
       if (this.eraserCursorEl?.parentNode) this.eraserCursorEl.parentNode.removeChild(this.eraserCursorEl);
       if (this.lassoMenuEl?.parentNode) this.lassoMenuEl.parentNode.removeChild(this.lassoMenuEl);
@@ -2162,6 +2206,34 @@
   }
 
   QuestionInkController.stageRegistry = new Map();
+
+  // ------------------------------------------------------------------------
+  // Long papers: stages far above or below the screen give their canvas pixels back
+  // (iPad Safari blanks new canvases once all canvases together pass its memory limit)
+  // and redraw from their strokes when they come near the screen again.
+  // ------------------------------------------------------------------------
+  QuestionInkController._offscreenObserver = null;
+  QuestionInkController._offscreenByEl = new Map();
+  QuestionInkController.watchOffscreen = function (ctrl) {
+    if (!ctrl?.stageEl || typeof IntersectionObserver !== "function") return;
+    if (!QuestionInkController._offscreenObserver) {
+      QuestionInkController._offscreenObserver = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          const c = QuestionInkController._offscreenByEl.get(entry.target);
+          if (!c) continue;
+          if (entry.isIntersecting) c.restoreOffscreen();
+          else c.releaseOffscreen();
+        }
+      }, { root: null, rootMargin: "150% 0px 150% 0px", threshold: 0 });
+    }
+    QuestionInkController._offscreenByEl.set(ctrl.stageEl, ctrl);
+    QuestionInkController._offscreenObserver.observe(ctrl.stageEl);
+  };
+  QuestionInkController.unwatchOffscreen = function (ctrl) {
+    if (!ctrl?.stageEl || QuestionInkController._offscreenByEl.get(ctrl.stageEl) !== ctrl) return;
+    QuestionInkController._offscreenByEl.delete(ctrl.stageEl);
+    try { QuestionInkController._offscreenObserver?.unobserve(ctrl.stageEl); } catch (_) {}
+  };
 
   // One pen touch, from pointerdown to pointerup, even when it moves across areas.
   QuestionInkController._gestureSeq = 0;
