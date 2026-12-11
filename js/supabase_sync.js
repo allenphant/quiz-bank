@@ -148,6 +148,10 @@
       // "e::cid") are left out of the pending count so the banner doesn't flash.
       this.writeAheadKeys = new Set();
       this._walWrites = new Map();
+      // One upload at a time per question / exam paper ("a::qid", "e::cid"), in the order
+      // they were started. Without this, on slow Wi-Fi an older save (or the offline
+      // queue being replayed) could reach the server after a newer one and replace it.
+      this._uploadChains = new Map();
       this.pendingCount = 0;
       this.replaying = false;
       this.lastSyncError = null;
@@ -1159,6 +1163,18 @@
       }
     }
 
+    // Runs fn after every earlier upload with the same key has finished.
+    serialUpload(key, fn) {
+      const prev = this._uploadChains.get(key) || Promise.resolve();
+      const run = prev.then(fn);
+      const tail = run.catch(() => {});
+      this._uploadChains.set(key, tail);
+      tail.then(() => {
+        if (this._uploadChains.get(key) === tail) this._uploadChains.delete(key);
+      });
+      return run;
+    }
+
     cleanAttemptForUpsert(raw) {
       const out = {
         user_id: raw.user_id,
@@ -1236,9 +1252,9 @@
 
       try {
         const clean = this.cleanAttemptForUpsert(payload);
-        const { error } = await this.client
+        const { error } = await this.serialUpload(walKey, () => this.client
           .from("question_attempts")
-          .upsert(clean, { onConflict: "user_id,question_id" });
+          .upsert(clean, { onConflict: "user_id,question_id" }));
         if (error) throw error;
         if (isLatest()) {
           await this.store?.delPendingAttempt(uid, qId);
@@ -1396,13 +1412,17 @@
         // 2. Replay pending attempt payloads
         if (!hitNetworkError && !firstHardError && this.checkOnline()) {
           for (const entry of pendingAtts) {
-            const raw = entry.value || {};
-            if (!raw.question_id) {
+            const listed = entry.value || {};
+            if (!listed.question_id) {
               await this.store.del("pending_attempts", entry.key);
               continue;
             }
-            const payload = this.cleanAttemptForUpsert({ ...raw, user_id: uid });
+            const qid = listed.question_id;
+            // A save of this question is about to upload in this session: it carries
+            // the newest copy and uploads it itself.
+            if (this.saveTimers.has(qid)) continue;
             if (this.mockMode) {
+              const payload = this.cleanAttemptForUpsert({ ...listed, user_id: uid });
               const list = window.__QUIZ_MOCK__.attempts || [];
               const idx = list.findIndex((a) => a.user_id === uid && a.question_id === payload.question_id);
               if (idx >= 0) list[idx] = { ...list[idx], ...payload, updated_at: new Date().toISOString() };
@@ -1413,12 +1433,21 @@
             }
             if (!this.client) break;
             try {
-              const { error } = await this.client
-                .from("question_attempts")
-                .upsert(payload, { onConflict: "user_id,question_id" });
-              if (error) throw error;
-              await this.store.delPendingAttempt(uid, payload.question_id);
-              synced++;
+              const done = await this.serialUpload(`a::${qid}`, async () => {
+                // Read the queue again now: a newer save may have replaced this entry
+                // (or uploaded and removed it) since the list was read.
+                const raw = await this.store.get("pending_attempts", entry.key);
+                if (!raw || this.saveTimers.has(qid)) return false;
+                const fresh = this.cleanAttemptForUpsert({ ...raw, user_id: uid });
+                const { error } = await this.client
+                  .from("question_attempts")
+                  .upsert(fresh, { onConflict: "user_id,question_id" });
+                if (error) throw error;
+                const now = await this.store.get("pending_attempts", entry.key);
+                if (now && now._queued_at === raw._queued_at) await this.store.delPendingAttempt(uid, qid);
+                return true;
+              });
+              if (done) synced++;
             } catch (err) {
               if (isLikelyNetworkError(err)) {
                 hitNetworkError = true;
@@ -1451,13 +1480,23 @@
               continue;
             }
             if (!this.client) break;
+            const cid = examRow.client_session_id;
+            if (this.examSaveTimers.has(cid)) continue;
             try {
-              const { error } = await this.client
-                .from("mock_exam_sessions")
-                .upsert({ ...examRow, user_id: uid }, { onConflict: "user_id,client_session_id" });
-              if (error) throw error;
-              await this.store.delPendingExamSession(uid, examRow.client_session_id);
-              synced++;
+              const done = await this.serialUpload(`e::${cid}`, async () => {
+                // Read the queue again: a newer save of this paper may have replaced it.
+                const fresh = await this.store.get("pending_exam_sessions", entry.key);
+                if (!fresh || this.examSaveTimers.has(cid)) return false;
+                const { _queued_at: queuedAt, id: _i, updated_at: _u, ...row } = fresh;
+                const { error } = await this.client
+                  .from("mock_exam_sessions")
+                  .upsert({ ...row, user_id: uid }, { onConflict: "user_id,client_session_id" });
+                if (error) throw error;
+                const now = await this.store.get("pending_exam_sessions", entry.key);
+                if (now && now._queued_at === queuedAt) await this.store.delPendingExamSession(uid, cid);
+                return true;
+              });
+              if (done) synced++;
             } catch (err) {
               if (isLikelyNetworkError(err)) {
                 hitNetworkError = true;
@@ -1711,11 +1750,11 @@
       }
 
       try {
-        const { data: savedRow, error } = await this.client
+        const { data: savedRow, error } = await this.serialUpload(walKey, () => this.client
           .from("mock_exam_sessions")
           .upsert(payload, { onConflict: "user_id,client_session_id" })
           .select("status")
-          .maybeSingle();
+          .maybeSingle());
         if (!error && payload.status === "in_progress" && savedRow?.status === "submitted") {
           // The database kept the handed-in paper (see 20261211_keep_submitted_exam.sql).
           // Stop this device from treating it as still in progress.
