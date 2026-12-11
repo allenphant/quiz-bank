@@ -108,6 +108,18 @@
       this.onStatusChange = () => {};
       this.onConnectivityChange = () => {};
       this.onGuardBlocked = () => {};
+      this.onRealtimeEvent = () => {};
+      this.onRealtimeStateChange = () => {};
+
+      this.realtimeClientId = "cli_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36);
+      this.realtimeChannel = null;
+      this.realtimeRoomStudentId = null;
+      this.realtimeDesiredStudentId = null;
+      this.realtimeStatus = "disconnected";
+      this.realtimePeerOnline = false;
+      this.realtimePeerNames = [];
+      this._laserBuffer = null;
+      this._laserFlushTimer = 0;
 
       window.addEventListener("online", () => this.handleOnlineEvent());
       window.addEventListener("offline", () => this.handleOfflineEvent());
@@ -119,6 +131,9 @@
           this.isOnline = true;
           if (this.pendingCount > 0 && !this.replaying) {
             this.replayOfflineQueue({ manual: false });
+          }
+          if (this.realtimeDesiredStudentId && this.realtimeStatus === "disconnected") {
+            this.connectClassroomRealtime(this.realtimeDesiredStudentId);
           }
         }
       });
@@ -217,6 +232,7 @@
       this.isOnline = false;
       this.lastSyncError = null;
       this.retryCount = 0;
+      this.disconnectClassroomRealtime({ keepDesired: true });
       this.emitConnectivity();
     }
 
@@ -233,6 +249,9 @@
         this.onlineSettleTimer = null;
         if (this.checkOnline() && this.user) {
           this.replayOfflineQueue({ manual: false });
+          if (this.realtimeDesiredStudentId) {
+            this.connectClassroomRealtime(this.realtimeDesiredStudentId);
+          }
         }
       }, delayMs);
     }
@@ -485,6 +504,7 @@
         return false;
       }
       this.cancelRetryTimers();
+      this.disconnectClassroomRealtime();
       await this.flushAllPending();
       await this.replayOfflineQueue({ manual: true });
       if (this.pendingCount > 0) {
@@ -1933,6 +1953,250 @@
         questions: this.catalog.questions,
         mock_exams: this.catalog.mockExams
       };
+    }
+
+    // ------------------------------------------------------------------------
+    // Live Classroom Realtime Broadcast & Presence (Zero Extra SQL Tables!)
+    // Room: classroom:student:<studentId>
+    // - Teacher <-> Student live ink sync (red pen overlay & student ink)
+    // - Throttled mid-stroke live preview (~85ms)
+    // - Cross-device aligned laser pointer (40ms point batching)
+    // ------------------------------------------------------------------------
+    emitRealtimeState() {
+      this.onRealtimeStateChange({
+        status: this.realtimeStatus,
+        studentId: this.realtimeRoomStudentId,
+        peerOnline: this.realtimePeerOnline,
+        peerNames: this.realtimePeerNames
+      });
+    }
+
+    disconnectClassroomRealtime({ keepDesired = false } = {}) {
+      if (this._laserFlushTimer) {
+        clearTimeout(this._laserFlushTimer);
+        this._laserFlushTimer = 0;
+      }
+      this._laserBuffer = null;
+      if (!keepDesired) {
+        this.realtimeDesiredStudentId = null;
+      }
+      const ch = this.realtimeChannel;
+      this.realtimeChannel = null;
+      this.realtimeRoomStudentId = null;
+      this.realtimeStatus = "disconnected";
+      this.realtimePeerOnline = false;
+      this.realtimePeerNames = [];
+      if (ch) {
+        try {
+          if (typeof ch.__cleanup === "function") ch.__cleanup();
+          else if (this.client && typeof this.client.removeChannel === "function") this.client.removeChannel(ch);
+          else if (typeof ch.unsubscribe === "function") ch.unsubscribe();
+        } catch (_) {}
+      }
+      this.emitRealtimeState();
+    }
+
+    connectClassroomRealtime(studentId) {
+      if (!studentId || !this.user) {
+        this.disconnectClassroomRealtime();
+        return;
+      }
+      this.realtimeDesiredStudentId = studentId;
+      if (!this.checkOnline()) {
+        this.disconnectClassroomRealtime({ keepDesired: true });
+        return;
+      }
+      if (this.realtimeRoomStudentId === studentId && this.realtimeChannel && this.realtimeStatus !== "disconnected") {
+        return;
+      }
+
+      this.disconnectClassroomRealtime({ keepDesired: true });
+      this.realtimeRoomStudentId = studentId;
+      this.realtimeStatus = "connecting";
+      this.emitRealtimeState();
+
+      const topic = `classroom:student:${studentId}`;
+      const myRole = this.isViewingStudent() ? "teacher" : (this.isTeacher() ? "teacher" : "student");
+      const myName = this.profile?.display_name || (myRole === "teacher" ? "老師" : "學員");
+
+      const dispatchIncoming = (event, payload) => {
+        if (!payload || payload.senderClientId === this.realtimeClientId) return;
+        this.onRealtimeEvent(event, payload);
+      };
+
+      // Optional test/local BroadcastChannel hook (enables deterministic two-page E2E tests!)
+      if (typeof window !== "undefined" && window.__USE_LOCAL_REALTIME_BUS__ && typeof BroadcastChannel === "function") {
+        const bc = new BroadcastChannel(topic);
+        const peers = new Map();
+        const syncPeers = () => {
+          this.realtimePeerOnline = peers.size > 0;
+          this.realtimePeerNames = [...peers.values()].map((p) => p.name || p.role);
+          this.emitRealtimeState();
+        };
+        bc.onmessage = (ev) => {
+          const msg = ev.data || {};
+          if (!msg || msg.senderClientId === this.realtimeClientId) return;
+          if (msg.type === "__presence_ping__") {
+            peers.set(msg.senderClientId, { role: msg.role, name: msg.name });
+            bc.postMessage({ type: "__presence_pong__", senderClientId: this.realtimeClientId, role: myRole, name: myName });
+            syncPeers();
+          } else if (msg.type === "__presence_pong__") {
+            peers.set(msg.senderClientId, { role: msg.role, name: msg.name });
+            syncPeers();
+          } else if (msg.type === "__presence_leave__") {
+            peers.delete(msg.senderClientId);
+            syncPeers();
+          } else if (msg.type === "broadcast") {
+            dispatchIncoming(msg.event, msg.payload);
+          }
+        };
+        this.realtimeChannel = {
+          send: (envelope) => bc.postMessage(envelope),
+          __cleanup: () => {
+            try { bc.postMessage({ type: "__presence_leave__", senderClientId: this.realtimeClientId }); } catch (_) {}
+            bc.close();
+          }
+        };
+        this.realtimeStatus = "connected";
+        this.emitRealtimeState();
+        bc.postMessage({ type: "__presence_ping__", senderClientId: this.realtimeClientId, role: myRole, name: myName });
+        return;
+      }
+
+      if (!this.client || typeof this.client.channel !== "function") {
+        this.realtimeStatus = "disconnected";
+        this.emitRealtimeState();
+        return;
+      }
+
+      const channel = this.client.channel(topic, {
+        config: {
+          broadcast: { self: false, ack: false },
+          presence: { key: this.realtimeClientId }
+        }
+      });
+
+      ["teacher_ink_sync", "student_ink_sync", "live_stroke", "laser_event"].forEach((evName) => {
+        channel.on("broadcast", { event: evName }, (msg) => {
+          dispatchIncoming(evName, msg?.payload || msg);
+        });
+      });
+
+      channel.on("presence", { event: "sync" }, () => {
+        if (this.realtimeChannel !== channel) return;
+        const pres = channel.presenceState() || {};
+        const names = [];
+        for (const [k, entries] of Object.entries(pres)) {
+          if (k === this.realtimeClientId) continue;
+          const first = Array.isArray(entries) ? entries[0] : entries;
+          if (first) names.push(first.name || (first.role === "teacher" ? "老師" : "學員"));
+        }
+        this.realtimePeerOnline = names.length > 0;
+        this.realtimePeerNames = names;
+        this.emitRealtimeState();
+      });
+
+      this.realtimeChannel = channel;
+      channel.subscribe(async (status) => {
+        if (this.realtimeChannel !== channel) return;
+        if (status === "SUBSCRIBED") {
+          this.realtimeStatus = "connected";
+          this.emitRealtimeState();
+          try {
+            await channel.track({
+              clientId: this.realtimeClientId,
+              role: myRole,
+              name: myName,
+              joinedAt: Date.now()
+            });
+          } catch (_) {}
+        } else if (status === "CLOSED" || status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          this.realtimeStatus = "disconnected";
+          this.realtimePeerOnline = false;
+          this.realtimePeerNames = [];
+          this.emitRealtimeState();
+        }
+      });
+    }
+
+    broadcastClassroom(event, payload) {
+      if (!this.realtimeChannel || this.realtimeStatus !== "connected") return false;
+      const myRole = this.isViewingStudent() ? "teacher" : (this.isTeacher() ? "teacher" : "student");
+      try {
+        this.realtimeChannel.send({
+          type: "broadcast",
+          event,
+          payload: {
+            ...payload,
+            senderClientId: this.realtimeClientId,
+            senderRole: myRole
+          }
+        });
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    flushLaserBuffer() {
+      if (this._laserFlushTimer) {
+        clearTimeout(this._laserFlushTimer);
+        this._laserFlushTimer = 0;
+      }
+      const buf = this._laserBuffer;
+      this._laserBuffer = null;
+      if (!buf || !buf.pts.length) return;
+      this.broadcastClassroom("laser_event", {
+        action: "move",
+        stageKey: buf.stageKey,
+        pts: buf.pts
+      });
+    }
+
+    emitRealtimeLaser(ev) {
+      if (!ev || !ev.action || this.realtimeStatus !== "connected") return;
+      if (ev.action === "move" && ev.pt) {
+        if (this._laserBuffer && this._laserBuffer.stageKey !== ev.stageKey) {
+          this.flushLaserBuffer();
+        }
+        if (!this._laserBuffer) {
+          this._laserBuffer = { stageKey: ev.stageKey, pts: [] };
+        }
+        this._laserBuffer.pts.push(ev.pt);
+        if (this._laserBuffer.pts.length >= 8) {
+          this.flushLaserBuffer();
+        } else if (!this._laserFlushTimer) {
+          this._laserFlushTimer = setTimeout(() => this.flushLaserBuffer(), 40);
+        }
+        return;
+      }
+      this.flushLaserBuffer();
+      this.broadcastClassroom("laser_event", {
+        action: ev.action,
+        stageKey: ev.stageKey,
+        mode: ev.mode,
+        color: ev.color,
+        pts: ev.pt ? [ev.pt] : []
+      });
+    }
+
+    emitRealtimeLiveStroke(stageKey, stroke, layer = "overlay") {
+      if (!stageKey || !stroke || this.realtimeStatus !== "connected") return;
+      this.broadcastClassroom("live_stroke", {
+        stageKey,
+        stroke: {
+          tool: stroke.tool,
+          color: stroke.color,
+          width: stroke.width,
+          pts: Array.isArray(stroke.pts) ? stroke.pts : []
+        },
+        layer
+      });
+    }
+
+    emitRealtimeInkSync(eventName, payload) {
+      if (!eventName || !payload || this.realtimeStatus !== "connected") return;
+      this.broadcastClassroom(eventName, payload);
     }
   }
 

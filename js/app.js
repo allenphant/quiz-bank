@@ -378,7 +378,134 @@
       document.getElementById(id)?.classList.toggle("active", k === viewName);
     });
     closeSyncPopover();
+    window.QuestionInkController?.clearRemoteLaser?.();
+    syncClassroomConnection(viewName);
     window.scrollTo(0, 0);
+  }
+
+  function syncClassroomConnection(viewName = state.view) {
+    if (!sync) return;
+    if (!sync.user || viewName === "login" || viewName === "admin") {
+      sync.disconnectClassroomRealtime();
+      return;
+    }
+    const targetStudentId = sync.isViewingStudent() ? sync.viewingStudentId : sync.user.id;
+    if (targetStudentId) {
+      sync.connectClassroomRealtime(targetStudentId);
+    }
+  }
+
+  function applyRemotePracticeTeacherInk(qId, strokes) {
+    if (!qId || sync.isViewingStudent()) return;
+    const list = Array.isArray(strokes) ? strokes : [];
+    const q = sync.catalog?.byQuestionId?.get(qId);
+    if (q) {
+      const att = getAttempt(q);
+      att.teacher_strokes = list;
+    }
+    const uid = sync.getTargetUserId();
+    if (uid) {
+      const cacheKey = `${uid}::${qId}`;
+      const cached = sync.detailCache.get(cacheKey);
+      if (cached) cached.teacher_strokes = list;
+      sync.store?.getDetail?.(uid, qId).then((stored) => {
+        if (stored) sync.store.setDetail(uid, qId, { ...stored, teacher_strokes: list });
+      }).catch(() => {});
+    }
+    if (isQuestionRevisionPreview(qId)) return;
+
+    const tea = window.QuestionInkController.splitLayers(list);
+    const ink = state.inkControllers.get(qId);
+    const solInk = state.solInkControllers.get(qId);
+    const ag = state.assistInkControllers.get(qId) || {};
+    ink?.setOverlayStrokes(tea.qStrokes);
+    solInk?.setOverlayStrokes(tea.solStrokes);
+    ag.bar?.setOverlayStrokes(tea.assistBarStrokes);
+    ag.concept?.setOverlayStrokes(tea.conceptStrokes);
+    ag.hint?.setOverlayStrokes(tea.hintStrokes);
+
+    const slideEl = document.querySelector(`#questionDocStack .q-doc-item[data-qid="${CSS.escape(qId)}"]`);
+    if (slideEl) {
+      updateAssistNoteDots(slideEl, {
+        concept: (ag.concept?.strokes?.length || 0) + tea.conceptStrokes.length,
+        hint: (ag.hint?.strokes?.length || 0) + tea.hintStrokes.length
+      });
+      const toggleBtn = slideEl.querySelector('[data-action="toggle-teacher-ink"]');
+      if (toggleBtn) {
+        toggleBtn.classList.toggle("hidden", list.length === 0);
+      }
+    }
+  }
+
+  function applyRemotePracticeStudentInk(qId, strokes, padHeight) {
+    if (!qId || !sync.isViewingStudent()) return;
+    const list = Array.isArray(strokes) ? strokes : [];
+    const q = sync.catalog?.byQuestionId?.get(qId);
+    if (q) {
+      const att = getAttempt(q);
+      att.strokes = list;
+      att.has_strokes = list.length > 0;
+      att.stroke_count = list.length;
+      if (typeof padHeight === "number" && padHeight >= 160) att.pad_height = padHeight;
+    }
+    const uid = sync.getTargetUserId();
+    if (uid) {
+      const cached = sync.detailCache.get(`${uid}::${qId}`);
+      if (cached) {
+        cached.strokes = list;
+        if (typeof padHeight === "number" && padHeight >= 160) cached.pad_height = padHeight;
+      }
+    }
+    if (isQuestionRevisionPreview(qId)) return;
+
+    const stu = window.QuestionInkController.splitLayers(list);
+    const ink = state.inkControllers.get(qId);
+    const solInk = state.solInkControllers.get(qId);
+    const ag = state.assistInkControllers.get(qId) || {};
+    ink?.setBackgroundStrokes(stu.qStrokes);
+    solInk?.setBackgroundStrokes(stu.solStrokes);
+    ag.bar?.setBackgroundStrokes(stu.assistBarStrokes);
+    ag.concept?.setBackgroundStrokes(stu.conceptStrokes);
+    ag.hint?.setBackgroundStrokes(stu.hintStrokes);
+
+    const slideEl = document.querySelector(`#questionDocStack .q-doc-item[data-qid="${CSS.escape(qId)}"]`);
+    if (slideEl) {
+      updateAssistNoteDots(slideEl, {
+        concept: stu.conceptStrokes.length + (ag.concept?.strokes?.length || 0),
+        hint: stu.hintStrokes.length + (ag.hint?.strokes?.length || 0)
+      });
+    }
+  }
+
+  function handleClassroomRealtimeEvent(event, payload) {
+    if (!event || !payload) return;
+    if (event === "laser_event") {
+      window.QuestionInkController?.handleRemoteLaser?.(payload);
+      return;
+    }
+    if (event === "live_stroke") {
+      // Only show teacher live stroke on student overlay, and student live stroke on teacher background
+      const expectLayer = sync.isViewingStudent() ? "bg" : "overlay";
+      if (payload.layer === expectLayer && payload.stageKey && payload.stroke) {
+        window.QuestionInkController?.applyRemoteLiveStroke?.(payload.stageKey, payload.stroke, expectLayer);
+      }
+      return;
+    }
+    if (event === "teacher_ink_sync") {
+      if (payload.kind === "exam") {
+        mockExam?.applyRemoteTeacherInk?.(payload);
+      } else if (payload.kind === "practice") {
+        applyRemotePracticeTeacherInk(payload.qId, payload.strokes);
+      }
+      return;
+    }
+    if (event === "student_ink_sync") {
+      if (payload.kind === "exam") {
+        mockExam?.applyRemoteStudentInk?.(payload);
+      } else if (payload.kind === "practice") {
+        applyRemotePracticeStudentInk(payload.qId, payload.strokes, payload.pad_height);
+      }
+    }
   }
 
   const syncStatusState = {
@@ -407,6 +534,8 @@
     const meta = document.getElementById("syncPopMeta");
     const localVerEl = document.getElementById("syncPopLocalVer");
     const verBadge = document.getElementById("syncPopVerBadge");
+    const liveRow = document.getElementById("syncPopLiveRow");
+    const liveBadge = document.getElementById("syncPopLiveBadge");
     const actions = document.getElementById("syncPopActions");
     const retryBtn = document.getElementById("syncPopRetryBtn");
     const updateBtn = document.getElementById("syncPopUpdateBtn");
@@ -429,6 +558,24 @@
     ];
     if (timeStr) parts.push(`更新 ${timeStr}`);
     if (meta) meta.textContent = parts.join("・");
+
+    if (liveRow && liveBadge) {
+      const rtStatus = sync?.realtimeStatus || "disconnected";
+      const showLive = Boolean(online && rtStatus !== "disconnected");
+      liveRow.classList.toggle("hidden", !showLive);
+      if (showLive) {
+        liveBadge.classList.remove("latest", "outdated");
+        if (rtStatus === "connecting") {
+          liveBadge.textContent = "連線中";
+        } else if (sync?.realtimePeerOnline) {
+          const peerLabel = (sync.realtimePeerNames || []).filter(Boolean)[0];
+          liveBadge.textContent = peerLabel ? `${peerLabel}在線上` : "對方在線上";
+          liveBadge.classList.add("latest");
+        } else {
+          liveBadge.textContent = "已待機";
+        }
+      }
+    }
 
     const localVer = window.CHEM_CONFIG?.APP_VERSION || "-";
     const remoteVer = syncStatusState.remoteVersion;
@@ -1839,6 +1986,11 @@
         const hTotal = (hintInk?.bgStrokes?.length || 0) + hExp.strokes.length;
         updateAssistNoteDots(slideEl, { concept: cTotal, hint: hTotal });
         sync.scheduleSaveTeacherStrokes(sync.viewingStudentId, q.id, merged);
+        sync.emitRealtimeInkSync("teacher_ink_sync", {
+          kind: "practice",
+          qId: q.id,
+          strokes: merged
+        });
         return;
       }
 
@@ -1853,8 +2005,15 @@
       });
       updateCardStatusUI(slideEl, att);
       sync.scheduleSaveAttempt(q, att);
+      sync.emitRealtimeInkSync("student_ink_sync", {
+        kind: "practice",
+        qId: q.id,
+        strokes: merged,
+        pad_height: qExp.pad_height
+      });
     };
 
+    const practiceStagePrefix = `p:${q.id}`;
     const sharedInkHooks = {
       getToolState: () => state.tool,
       getScale: () => (cardZoomPan ? cardZoomPan.getScale() : 1),
@@ -1872,11 +2031,16 @@
         state.undoHistory.push(ctrl);
         if (state.undoHistory.length > 300) state.undoHistory.shift();
       },
+      onLaserEmit: (ev) => sync.emitRealtimeLaser(ev),
+      onLiveStroke: (stageKey, stroke) => {
+        sync.emitRealtimeLiveStroke(stageKey, stroke, sync.isViewingStudent() ? "overlay" : "bg");
+      },
       onChange: () => commitCombinedStrokes()
     };
 
     const ink = new window.QuestionInkController({
       key: q.id,
+      stageKey: practiceStagePrefix,
       stageEl,
       sizerEl,
       canvasEl,
@@ -1893,6 +2057,7 @@
       if (!el || !cvs) return null;
       const ctrl = new window.QuestionInkController({
         key: `${q.id}::${suffix}`,
+        stageKey: `${practiceStagePrefix}::${suffix}`,
         stageEl: el,
         canvasEl: cvs,
         padEl: null,
@@ -1914,6 +2079,7 @@
     if (solStageEl && solCanvasEl) {
       solInk = new window.QuestionInkController({
         key: `${q.id}::sol`,
+        stageKey: `${practiceStagePrefix}::sol`,
         stageEl: solStageEl,
         canvasEl: solCanvasEl,
         padEl: solPadEl,
@@ -3090,6 +3256,8 @@
     sync.onStatusChange = (status, text) => updateSyncBadges(status, text);
     sync.onGuardBlocked = (msg) => showToast(msg);
     sync.onConnectivityChange = (info) => updateOfflineUI(info);
+    sync.onRealtimeEvent = (event, payload) => handleClassroomRealtimeEvent(event, payload);
+    sync.onRealtimeStateChange = () => renderSyncPopoverContent();
 
     timeTracker = new window.ActiveTimeTracker({
       isDisabled: () => sync.isViewingStudent() || isQuestionRevisionPreview(getActiveQuestion()?.id),
