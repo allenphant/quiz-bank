@@ -3284,6 +3284,7 @@
     sync.onGuardBlocked = (msg) => showToast(msg);
     sync.onConnectivityChange = (info) => updateOfflineUI(info);
     sync.onRealtimeEvent = (event, payload) => handleClassroomRealtimeEvent(event, payload);
+    sync.onExamSubmittedElsewhere = (cid) => mockExam?.handleSubmittedElsewhere?.(cid);
     sync.onRealtimeStateChange = () => renderSyncPopoverContent();
     sync.onRealtimePeerJoined = () => {
       realtimeResenders.forEach((resend) => resend());
