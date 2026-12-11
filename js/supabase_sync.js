@@ -892,12 +892,22 @@
       }
       const uid = this.user.id;
       try {
+        const fetchAtts = (cols) => fetchAllPages(() => this.client
+          .from("question_attempts")
+          .select(cols)
+          .eq("user_id", uid)
+          .order("id", { ascending: true }));
+        const fetchAttsWithInk = async () => {
+          if (this._teacherInkMissing) return fetchAtts("question_id, strokes, pad_height");
+          const res = await fetchAtts("question_id, strokes, pad_height, teacher_strokes");
+          if (res.error && /teacher_strokes|42703/i.test(String(res.error.message || "") + String(res.error.code || ""))) {
+            this._teacherInkMissing = true;
+            return fetchAtts("question_id, strokes, pad_height");
+          }
+          return res;
+        };
         const [attRes, revRes] = await Promise.all([
-          fetchAllPages(() => this.client
-            .from("question_attempts")
-            .select("question_id, strokes, pad_height")
-            .eq("user_id", uid)
-            .order("id", { ascending: true })),
+          fetchAttsWithInk(),
           fetchAllPages(() => this.client
             .from("attempt_revisions")
             // "*" so the archived red pen (teacher_strokes, added by
@@ -912,6 +922,9 @@
 
         const pendingAtts = await this.store.getPendingAttempts(uid);
         const pendingQidSet = new Set(pendingAtts.map((e) => e.value?.question_id));
+        // Questions saved in this session: the download may have started before the save
+        // reached the cloud, so its copy can be older than what this device has.
+        for (const qId of this.attemptSeq.keys()) pendingQidSet.add(qId);
 
         const revsByQid = new Map();
         for (const r of revRes.data || []) {
@@ -928,6 +941,7 @@
             `${uid}::${a.question_id}`,
             {
               strokes: Array.isArray(a.strokes) ? a.strokes : [],
+              teacher_strokes: Array.isArray(a.teacher_strokes) ? a.teacher_strokes : [],
               pad_height: a.pad_height || 260,
               revisions: revsByQid.get(a.question_id) || [],
               updatedAt: Date.now()
