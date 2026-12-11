@@ -157,6 +157,8 @@
       this.overtimeNotified = false;
       this.tool = { mode: "pen", eraserMode: "stroke", laserMode: "trail", color: "#18181b", width: 2.4, fingerDraw: false };
       this.inkControllers = new Map();
+      // qId -> resend this device's current ink to the live-classroom peer (see app.js)
+      this.realtimeResenders = new Map();
       this.solInkControllers = new Map();
       this.assistInkControllers = new Map();
       this.undoHistory = [];
@@ -659,6 +661,7 @@
       }
       this.forEachInkController((ctrl) => ctrl.destroy?.());
       this.inkControllers.clear();
+      this.realtimeResenders.clear();
       this.solInkControllers.clear();
       this.assistInkControllers.clear();
       this.undoHistory = [];
@@ -1337,7 +1340,7 @@
         if (hDot) hDot.classList.toggle("hidden", !(hCount > 0));
       };
 
-      const commitExamStrokes = () => {
+      const exportMergedExamInk = () => {
         const qExp = ink.exportState();
         const sExp = solInk ? solInk.exportState() : { strokes: [] };
         const barExp = assistBarInk ? assistBarInk.exportState() : { strokes: [] };
@@ -1348,6 +1351,40 @@
           concept: cExp.strokes,
           hint: hExp.strokes
         });
+        return { merged, qExp, cExp, hExp };
+      };
+
+      const emitExamInk = (merged, padHeight) => {
+        if (!this.currentSession) return;
+        if (this.teacherAnnotateMode) {
+          this.sync.emitRealtimeInkSync("teacher_ink_sync", {
+            kind: "exam",
+            examId: this.currentExam?.id,
+            sessionId: this.currentSession.client_session_id,
+            qId: q.id,
+            strokes: merged
+          });
+        } else {
+          this.sync.emitRealtimeInkSync("student_ink_sync", {
+            kind: "exam",
+            examId: this.currentExam?.id,
+            sessionId: this.currentSession.client_session_id,
+            qId: q.id,
+            strokes: merged,
+            pad_height: padHeight
+          });
+        }
+      };
+
+      const resendExamInk = () => {
+        if (this.inkControllers.get(q.id) !== ink) return;
+        const { merged, qExp } = exportMergedExamInk();
+        emitExamInk(merged, qExp.pad_height);
+      };
+
+      const commitExamStrokes = () => {
+        const { merged, qExp, cExp, hExp } = exportMergedExamInk();
+        this.realtimeResenders.set(q.id, resendExamInk);
 
         if (this.teacherAnnotateMode) {
           if (!this.currentSession.teacher_strokes_by_question) {
@@ -1361,13 +1398,7 @@
           if (this.currentSession.id) {
             this.sync.scheduleSaveExamTeacherStrokes(this.currentSession.id, this.currentSession.teacher_strokes_by_question);
           }
-          this.sync.emitRealtimeInkSync("teacher_ink_sync", {
-            kind: "exam",
-            examId: this.currentExam?.id,
-            sessionId: this.currentSession.client_session_id,
-            qId: q.id,
-            strokes: merged
-          });
+          emitExamInk(merged);
           return;
         }
 
@@ -1380,14 +1411,7 @@
           hExp.strokes.length + (hintInk?.overlayStrokes?.length || 0)
         );
         this.sync.saveMockExamSession(this.currentSession, { immediate: false });
-        this.sync.emitRealtimeInkSync("student_ink_sync", {
-          kind: "exam",
-          examId: this.currentExam?.id,
-          sessionId: this.currentSession.client_session_id,
-          qId: q.id,
-          strokes: merged,
-          pad_height: qExp.pad_height
-        });
+        emitExamInk(merged, qExp.pad_height);
         this.renderExamDots();
       };
 
@@ -1868,6 +1892,11 @@
           });
         }
       });
+    }
+
+    // Live Classroom Realtime: a peer (re)joined, resend the ink drawn on this paper.
+    resendRealtimeInk() {
+      this.realtimeResenders.forEach((resend) => resend());
     }
 
     // Live Classroom Realtime: apply incoming teacher red-pen ink on student's exam paper!

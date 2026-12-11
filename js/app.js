@@ -72,6 +72,10 @@
   let feedbackTimer = null;
   let docLazyObserver = null;
   let hydratedQids = new Set();
+  // qId -> function that resends this device's current ink for that question to the
+  // live-classroom peer. Only questions drawn on in this view are listed; the rest
+  // are already saved and the peer loads them from the database.
+  const realtimeResenders = new Map();
   let hydrateRenderSeq = 0;
   let loadingCount = 0;
 
@@ -1504,6 +1508,7 @@
       docLazyObserver = null;
     }
     hydratedQids.clear();
+    realtimeResenders.clear();
     forEachInkController((c) => c.destroy());
     state.inkControllers.clear();
     state.solInkControllers.clear();
@@ -1967,7 +1972,7 @@
     let conceptInk = null;
     let hintInk = null;
 
-    const commitCombinedStrokes = () => {
+    const exportMergedInk = () => {
       const qExp = ink.exportState();
       const sExp = solInk ? solInk.exportState() : { strokes: [] };
       const barExp = assistBarInk ? assistBarInk.exportState() : { strokes: [] };
@@ -1978,6 +1983,35 @@
         concept: cExp.strokes,
         hint: hExp.strokes
       });
+      return { merged, qExp, cExp, hExp };
+    };
+
+    const emitPracticeInk = (merged, padHeight) => {
+      if (sync.isViewingStudent()) {
+        sync.emitRealtimeInkSync("teacher_ink_sync", {
+          kind: "practice",
+          qId: q.id,
+          strokes: merged
+        });
+      } else {
+        sync.emitRealtimeInkSync("student_ink_sync", {
+          kind: "practice",
+          qId: q.id,
+          strokes: merged,
+          pad_height: padHeight
+        });
+      }
+    };
+
+    const resendPracticeInk = () => {
+      if (state.inkControllers.get(q.id) !== ink || isQuestionRevisionPreview(q.id)) return;
+      const { merged, qExp } = exportMergedInk();
+      emitPracticeInk(merged, qExp.pad_height);
+    };
+
+    const commitCombinedStrokes = () => {
+      const { merged, qExp, cExp, hExp } = exportMergedInk();
+      realtimeResenders.set(q.id, resendPracticeInk);
 
       // Teacher Inspection Mode: save strictly to independent teacher_strokes overlay — NEVER touch student strokes!
       if (sync.isViewingStudent()) {
@@ -1986,11 +2020,7 @@
         const hTotal = (hintInk?.bgStrokes?.length || 0) + hExp.strokes.length;
         updateAssistNoteDots(slideEl, { concept: cTotal, hint: hTotal });
         sync.scheduleSaveTeacherStrokes(sync.viewingStudentId, q.id, merged);
-        sync.emitRealtimeInkSync("teacher_ink_sync", {
-          kind: "practice",
-          qId: q.id,
-          strokes: merged
-        });
+        emitPracticeInk(merged);
         return;
       }
 
@@ -2005,12 +2035,7 @@
       });
       updateCardStatusUI(slideEl, att);
       sync.scheduleSaveAttempt(q, att);
-      sync.emitRealtimeInkSync("student_ink_sync", {
-        kind: "practice",
-        qId: q.id,
-        strokes: merged,
-        pad_height: qExp.pad_height
-      });
+      emitPracticeInk(merged, qExp.pad_height);
     };
 
     const practiceStagePrefix = `p:${q.id}`;
@@ -3258,6 +3283,10 @@
     sync.onConnectivityChange = (info) => updateOfflineUI(info);
     sync.onRealtimeEvent = (event, payload) => handleClassroomRealtimeEvent(event, payload);
     sync.onRealtimeStateChange = () => renderSyncPopoverContent();
+    sync.onRealtimePeerJoined = () => {
+      realtimeResenders.forEach((resend) => resend());
+      mockExam?.resendRealtimeInk?.();
+    };
 
     timeTracker = new window.ActiveTimeTracker({
       isDisabled: () => sync.isViewingStudent() || isQuestionRevisionPreview(getActiveQuestion()?.id),
