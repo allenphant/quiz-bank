@@ -517,7 +517,8 @@
         email: saved.user.email || "",
         display_name: (saved.user.email || "").split("@")[0],
         role: "student",
-        allowed_subjects: ["elective_chem_1"]
+        // null = show whatever subjects the saved bundle holds (the server only sent allowed ones)
+        allowed_subjects: null
       };
       this.hydrateCatalog(savedBundle);
       this.offlineReady = true;
@@ -551,10 +552,11 @@
         email: user.email || "",
         display_name: (user.email || "").split("@")[0],
         role: "student",
-        allowed_subjects: ["elective_chem_1"]
+        // Profile unreadable: null = show the subjects the server lets this account read (RLS)
+        allowed_subjects: null
       };
-      if (!Array.isArray(this.profile.allowed_subjects)) {
-        this.profile.allowed_subjects = ["elective_chem_1"];
+      if (this.profile.allowed_subjects !== null && !Array.isArray(this.profile.allowed_subjects)) {
+        this.profile.allowed_subjects = null;
       }
 
       await this.store?.setKV("last_auth_session", {
@@ -828,6 +830,9 @@
       const target = this.isViewingStudent()
         ? this.students.find((st) => st.id === this.viewingStudentId)
         : this.profile;
+      // Own profile that couldn't be read: the catalog already holds only subjects the
+      // database lets this account read, so show those instead of guessing a subject.
+      if (!this.isViewingStudent() && target && target.allowed_subjects === null) return all;
       const allowed = Array.isArray(target?.allowed_subjects) ? target.allowed_subjects : [];
       return all.filter((s) => allowed.includes(s.id));
     }
@@ -2188,7 +2193,7 @@
       if (!error && Array.isArray(data)) {
         this.students = data.map((s) => ({
           ...s,
-          allowed_subjects: Array.isArray(s.allowed_subjects) ? s.allowed_subjects : ["elective_chem_1"]
+          allowed_subjects: Array.isArray(s.allowed_subjects) ? s.allowed_subjects : []
         }));
       }
       return this.students;
