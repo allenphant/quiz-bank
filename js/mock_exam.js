@@ -540,8 +540,10 @@
     renderLobby() {
       const exams = this.sync.getVisibleMockExams(this.lobbySubjectId);
       const sub = this.lobbySubjectId ? this.sync.catalog.bySubjectId.get(this.lobbySubjectId) : null;
-      document.getElementById("examsTitle").textContent = sub ? `${sub.title}・模擬考卷` : "全真模擬考卷";
-      document.getElementById("examsSub").textContent = "限時實戰測驗・含未曝光新題・交卷自動計分並收錄錯題";
+      document.getElementById("examsTitle").textContent = sub ? `${sub.title}・模擬考卷` : "全部模擬考";
+      document.getElementById("examsSub").textContent = sub
+        ? "只看這一科・限時實戰測驗・交卷自動計分並收錄錯題"
+        : "所有科目・限時實戰測驗・含未曝光新題・交卷自動計分並收錄錯題";
 
       const grid = document.getElementById("examsGrid");
       if (!grid) return;
