@@ -4603,3 +4603,17 @@ body.hand-left .topbar:not(.ws-topbar) .brand-group > div:not(.brand-mark),
 body.hand-left .admin-topbar #adminTabTitle { order: 2; text-align: left; }
 body.hand-left .topbar:not(.ws-topbar) .topbar-actions,
 body.hand-left .admin-topbar .topbar-actions { order: 3; }
+
+/* Figures inside a solution (solution.figures). White box in light and dark, like .q-svg-box. */
+.sol-fig {
+  margin: 12px 0 2px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 8px 8px;
+  text-align: center;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.sol-fig svg { display: block; margin: 0 auto; height: auto; max-width: 100%; }
+.sol-fig figcaption { font-size: 12.5px; line-height: 1.5; color: #52525b; margin-top: 6px; }
