@@ -8,6 +8,15 @@
  *   5. tokens    — 代幣與成就: per-student balance, achievements, ledger, manual adjust
  */
 (function () {
+  // 學員的頭貼（設定頁上傳的 128px 小圖）；沒有頭貼就顯示名字第一個字。
+  function stuAvatarHtml(stu) {
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const data = typeof stu?.avatar_data === "string" && /^data:image\/(jpeg|png);base64,/.test(stu.avatar_data) ? stu.avatar_data : null;
+    if (data) return `<span class="settings-avatar stu-avatar"><img src="${esc(data)}" alt=""></span>`;
+    const ch = String(stu?.nickname || stu?.display_name || stu?.email || "?").trim().charAt(0) || "?";
+    return `<span class="settings-avatar stu-avatar is-initial">${esc(ch)}</span>`;
+  }
+
   const F = window.ChemFormat;
 
   const TAB_TITLES = {
@@ -748,7 +757,7 @@
                     : `<span class="${r.examPct < 60 ? "attn-bad" : ""}">${r.examPct}%</span><div class="attn-sub">${F.escapeHtml(ex?.title || r.lastExam.exam_id)}</div>`;
                   return `
                     <tr class="${r.away ? "attn-away" : ""}">
-                      <td><strong>${F.escapeHtml(r.stu.display_name || "學員")}</strong>${r.away ? ` <span class="badge warn">7 天沒上線</span>` : ""}</td>
+                      <td><span class="stu-look">${stuAvatarHtml(r.stu)}<strong>${F.escapeHtml(r.stu.display_name || "學員")}</strong>${r.stu.nickname ? `<span class="attn-sub">（${F.escapeHtml(r.stu.nickname)}）</span>` : ""}</span>${r.away ? ` <span class="badge warn">7 天沒上線</span>` : ""}</td>
                       <td style="white-space:nowrap;">${lastText}</td>
                       <td class="num">${accText}</td>
                       <td class="num">${r.unmarked.length ? `<strong>${r.unmarked.length}</strong>` : `<span class="attn-sub">0</span>`}</td>
@@ -953,12 +962,13 @@
                     <tr>
                       <td style="min-width:190px;">
                         <div style="display:flex; align-items:center; gap:6px; margin-bottom:4px; flex-wrap:wrap;">
+                          ${stuAvatarHtml(stu)}
                           <input type="text" class="input stu-name-input" data-stu="${F.escapeHtml(stu.id)}" value="${F.escapeHtml(stu.display_name || "")}" style="width:112px; padding:4px 8px; font-size:13px;">
                           <button type="button" class="btn sm stu-name-save" data-stu="${F.escapeHtml(stu.id)}">存名</button>
                           ${isAdmin ? `<span class="badge dark">管理員</span>` : isEditor ? `<span class="badge info">題庫專帳</span>` : ""}
                           ${stu.is_archived ? `<span class="badge warn">已停用</span>` : ""}
                         </div>
-                        <div style="font-size:12px; color:var(--fg-muted);">${F.escapeHtml(stu.email)}</div>
+                        <div style="font-size:12px; color:var(--fg-muted);">${F.escapeHtml(stu.email)}${stu.nickname ? `・暱稱 ${F.escapeHtml(stu.nickname)}` : ""}</div>
                       </td>
                       <td style="min-width:136px;">
                         <div style="font-size:12.5px; font-weight:600; margin-bottom:4px;">${done} / ${activeQs.length} (${pct}%)</div>
