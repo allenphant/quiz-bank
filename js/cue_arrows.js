@@ -158,12 +158,8 @@
       const roots = [cardEl.querySelector(".q-stem-text")].filter(Boolean);
       const defs = svgEl("defs");
       svg.appendChild(defs);
-      const n = cues.length;
-      const laneGap = n > 1 ? Math.min(5, (LANE_MAX_X - LANE_MIN_X) / (n - 1)) : 0;
 
-      // First find every phrase, so cues whose phrases share a line can take different
-      // heights in the gap above it (the later one lower, so it does not cross the earlier
-      // one's line up the margin).
+      // First find every phrase, so cues whose phrases share a line can be routed together.
       const found = cues.map((cue, i) => {
         const range = findPhraseRange(roots, cue.stem_text);
         const badge = panel.querySelector(`[data-cue-badge="${i}"]`);
@@ -172,14 +168,37 @@
         const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5).map(toLocal);
         return rects.length ? { rects, badge } : null;
       });
-      const sameLineRank = found.map((f, i) => {
-        if (!f) return 0;
-        let k = 0;
-        for (let j = 0; j < i; j++) {
-          if (found[j] && Math.abs(found[j].rects[0].top - f.rects[0].top) < 4) k++;
-        }
-        return k;
+      // Group cues whose phrases start on the same line (cues are in stem order, so a line's
+      // cues sit next to each other in the list).
+      const lineOf = found.map(() => -1);
+      const lineTops = [];
+      found.forEach((f, i) => {
+        if (!f) return;
+        const top = f.rects[0].top;
+        let li = lineTops.findIndex((t) => Math.abs(t - top) < 4);
+        if (li < 0) { li = lineTops.length; lineTops.push(top); }
+        lineOf[i] = li;
       });
+      // Within a line, the later (further right) cue runs higher in the gap above the line and
+      // takes a lane nearer the text. Its line then passes above the earlier cue's start instead
+      // of through it, and stays inside the earlier cue's path up the margin, so the two never
+      // cross. Between lines, earlier lines keep the lanes nearer the text, as before.
+      const posInLine = found.map(() => 0);
+      const countInLine = found.map(() => 1);
+      found.forEach((f, i) => {
+        if (!f) return;
+        const same = found.map((g, j) => (g && lineOf[j] === lineOf[i] ? j : -1)).filter((j) => j >= 0);
+        posInLine[i] = same.indexOf(i);
+        countInLine[i] = same.length;
+      });
+      const laneOrder = found
+        .map((f, i) => i)
+        .filter((i) => found[i])
+        .sort((a, b) => (lineOf[a] - lineOf[b]) || (b - a));
+      const laneRank = found.map(() => 0);
+      laneOrder.forEach((i, rank) => { laneRank[i] = rank; });
+      const laneN = laneOrder.length;
+      const laneGap = laneN > 1 ? Math.min(5, (LANE_MAX_X - LANE_MIN_X) / (laneN - 1)) : 0;
 
       cues.forEach((cue, i) => {
         const color = COLORS[i % COLORS.length];
@@ -208,25 +227,28 @@
 
         const first = rects[0];
         const b = toLocal(badge.getBoundingClientRect());
-        // Earlier cues run nearer the text: any crossing then falls in the empty margin
-        // beside the formula rows, not over the question.
-        const laneX = LANE_MAX_X - laneGap * i;
+        const laneX = LANE_MAX_X - laneGap * laneRank[i];
         // Leave the phrase from its top edge, run left along the gap above the line, up the
-        // margin, then right into the badge.
+        // margin, then right into the badge. The gap between two lines of the question is a few
+        // pixels of line spacing plus the empty top of the characters: the runs stay in the
+        // middle of it, clear of the line above (and its underlines) and of this line's text.
+        const m = countInLine[i];
+        const step = m > 1 ? Math.min(3.2, 5.5 / (m - 1)) : 0;
+        const gapMid = first.top - 0.75;
+        const gapY = gapMid + step * ((m - 1) / 2 - posInLine[i]);
         const sx = first.left + 5;
-        const sy = first.top + 1;
-        const gapY = first.top - 4.5 + sameLineRank[i] * 2.5;
+        const sy = Math.max(first.top + 2, gapY + 1);
+        const rad = Math.max(0.5, Math.min(4, sy - gapY, (sx - laneX) / 2));
         const ty = (b.top + b.bottom) / 2;
         const tx = b.left - 1.5;
-        const rad = 4;
         const d = [
           `M ${sx} ${sy}`,
           `L ${sx} ${gapY + rad}`,
           `Q ${sx} ${gapY} ${sx - rad} ${gapY}`,
-          `L ${laneX + rad} ${gapY}`,
-          `Q ${laneX} ${gapY} ${laneX} ${gapY - rad}`,
-          `L ${laneX} ${ty + rad}`,
-          `Q ${laneX} ${ty} ${laneX + rad} ${ty}`,
+          `L ${laneX + 4} ${gapY}`,
+          `Q ${laneX} ${gapY} ${laneX} ${gapY - 4}`,
+          `L ${laneX} ${ty + 4}`,
+          `Q ${laneX} ${ty} ${laneX + 4} ${ty}`,
           `L ${tx} ${ty}`
         ].join(" ");
         // An edge in the card's colour under the line keeps it readable where it passes over text.
@@ -238,7 +260,7 @@
           d, fill: "none", stroke: color, "stroke-width": 1.8,
           "stroke-linejoin": "round", "stroke-linecap": "round", "marker-end": `url(#${markerId})`
         }));
-        g.appendChild(svgEl("circle", { cx: sx, cy: sy, r: 2.6, fill: color }));
+        g.appendChild(svgEl("circle", { cx: sx, cy: sy, r: 2.3, fill: color }));
         svg.appendChild(g);
       });
     };
