@@ -218,7 +218,9 @@ html, body {
       inset: 0 0 auto;
       /* Topmost on purpose: WebKit samples the first fixed layer it hits at the top centre.
          Any menu, picker, settings page or dialog above this band ends that search and the
-         iPad goes back to the blur, so nothing may ever stack over it. */
+         iPad goes back to the blur, so nothing may ever stack over it. Never hide, fade or move
+         it either (no display:none, opacity or transform from JS): one frame without it brings the
+         blur back until the app is reopened. A theme change swaps in a fresh copy (js/app.js). */
       z-index: 2147483647;
       height: max(env(safe-area-inset-top, 0px), 12px);
       background: var(--surface);
