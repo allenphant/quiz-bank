@@ -437,6 +437,8 @@
       document.getElementById(id)?.classList.toggle("active", k === viewName);
     });
     closeSyncPopover();
+    closeAvatarMenu();
+    if (viewName !== "login") paintProfileEntryAvatar();
     window.QuestionInkController?.clearRemoteLaser?.();
     syncClassroomConnection(viewName);
     window.scrollTo(0, 0);
@@ -657,6 +659,8 @@
       }
     }
 
+    document.getElementById("syncPopRefreshBtn")?.classList.toggle("hidden", state.view === "examPaper");
+
     const showRetry = online && pend > 0;
     if (retryBtn) retryBtn.classList.toggle("hidden", !showRetry);
     if (updateBtn) {
@@ -711,6 +715,7 @@
       return;
     }
     closeSyncPopover();
+    closeAvatarMenu();
     syncStatusState.anchorBtn = btn;
     btn.setAttribute("aria-expanded", "true");
     pop.classList.remove("hidden");
@@ -1189,22 +1194,37 @@
     showView("subjects");
   }
 
-  // The round button top-left of 科目大廳: the account's photo from 設定, or the
-  // name's first character.
-  function paintProfileEntryAvatar(fallbackName) {
-    const avatarEl = document.getElementById("subProfileAvatar");
-    if (!avatarEl) return;
+  // Whose screen this is: the student being viewed, or the signed-in account.
+  function currentAccountLook(fallbackName) {
     const AS = window.AppSettings;
-    const look = sync.isViewingStudent()
-      ? (AS?.lookOf ? AS.lookOf(sync.students.find((s) => s.id === sync.viewingStudentId) || {}) : null)
+    const viewing = Boolean(sync?.isViewingStudent?.());
+    const stu = viewing ? (sync.students.find((s) => s.id === sync.viewingStudentId) || {}) : null;
+    const look = viewing
+      ? (AS?.lookOf ? AS.lookOf(stu) : null)
       : (AS?.getProfileLook ? AS.getProfileLook() : null);
-    const name = look?.displayName || fallbackName || "";
-    avatarEl.classList.toggle("has-img", Boolean(look?.avatarData));
-    if (look?.avatarData) {
+    const name = look?.displayName
+      || fallbackName
+      || (viewing ? stu.display_name : (sync?.profile?.display_name || sync?.profile?.email))
+      || "";
+    return { viewing, name, avatarData: look?.avatarData || "" };
+  }
+
+  function paintAvatarEl(avatarEl, look) {
+    if (!avatarEl) return;
+    avatarEl.classList.toggle("has-img", Boolean(look.avatarData));
+    if (look.avatarData) {
       avatarEl.innerHTML = `<img src="${F.escapeHtml(look.avatarData)}" alt="">`;
     } else {
-      avatarEl.textContent = Array.from(String(name).trim())[0] || "我";
+      avatarEl.textContent = Array.from(String(look.name).trim())[0] || "我";
     }
+  }
+
+  // The round avatar button at the right end of every top bar: the account's photo
+  // from 設定, or the name's first character.
+  function paintProfileEntryAvatar(fallbackName) {
+    if (!sync?.user) return;
+    const look = currentAccountLook(fallbackName);
+    document.querySelectorAll(".avatar-menu-btn .profile-entry-avatar").forEach((el) => paintAvatarEl(el, look));
   }
   window.addEventListener("app-settings-changed", (e) => {
     if (e.detail?.key !== "profile" && e.detail?.key !== "*") return;
@@ -1253,6 +1273,141 @@
     document.querySelectorAll(".app-settings-btn").forEach((btn) => {
       btn.addEventListener("click", () => window.AppSettings?.open?.());
     });
+  }
+
+  // ---- 右上角頭貼選單：切換身份、深淺色、設定、登出 ----
+  // 每個頁面的右上角只剩狀態圓點和頭貼；按頭貼打開這個小選單。考卷作答中不放
+  // 會離開考卷的項目（個人資料、切換身份、登出），避免一按就離開正在寫的考卷。
+  let avatarMenuAnchor = null;
+
+  function initAvatarMenu() {
+    const menu = document.getElementById("avatarMenu");
+    if (!menu || menu.dataset.bound === "1") return;
+    menu.dataset.bound = "1";
+    document.querySelectorAll(".view-screen:not(#viewLogin) .topbar-actions").forEach((bar) => {
+      if (bar.querySelector(".avatar-menu-btn")) return;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "profile-entry-btn avatar-menu-btn";
+      b.title = "帳號選單";
+      b.setAttribute("aria-label", "帳號選單");
+      b.setAttribute("aria-haspopup", "menu");
+      b.setAttribute("aria-expanded", "false");
+      b.innerHTML = '<span class="profile-entry-avatar" aria-hidden="true"></span>';
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleAvatarMenu(b);
+      });
+      bar.appendChild(b);
+    });
+    paintProfileEntryAvatar();
+    menu.addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn || !menu.contains(btn)) return;
+      if (btn.dataset.themeMode) {
+        setThemeModeFromMenu(btn.dataset.themeMode);
+        return;
+      }
+      // 登出有自己的處理（離線時會擋下來），選單先留著讓按鈕顯示處理中
+      if (btn.classList.contains("logout-btn")) return;
+      closeAvatarMenu();
+      if (btn.id === "avatarMenuProfileBtn") {
+        if (state.view === "examPaper") return;
+        if (state.view === "admin") {
+          sync.viewingStudentId = null;
+          profilePage?.open({ origin: "admin" });
+        } else {
+          profilePage?.open({ origin: "subjects" });
+        }
+        return;
+      }
+      if (btn.id === "avatarMenuSwitchBtn") {
+        if (state.view === "admin") document.getElementById("adminToPracticeBtn")?.click();
+        else drawerGo("admin");
+      }
+      // 設定：.app-settings-btn 自己會打開設定頁
+    });
+    document.addEventListener("click", (e) => {
+      if (menu.classList.contains("hidden")) return;
+      if (!menu.contains(e.target) && !e.target.closest(".avatar-menu-btn")) closeAvatarMenu();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeAvatarMenu();
+    });
+    window.addEventListener("resize", closeAvatarMenu);
+    window.addEventListener("qb-theme-mode", markAvatarMenuTheme);
+  }
+
+  function setThemeModeFromMenu(mode) {
+    const AS = window.AppSettings;
+    if (AS?.set) {
+      AS.set("themeMode", mode);
+      window.dispatchEvent(new CustomEvent("qb-theme-mode", { detail: { mode } }));
+    } else {
+      applyTheme(mode === "dark" ? "dark" : "light");
+    }
+    markAvatarMenuTheme();
+  }
+
+  function markAvatarMenuTheme() {
+    const mode = window.AppSettings?.themeMode?.()
+      || document.documentElement.getAttribute("data-theme")
+      || "light";
+    document.querySelectorAll("#avatarMenu [data-theme-mode]").forEach((b) => {
+      const on = b.dataset.themeMode === mode;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function fillAvatarMenu() {
+    const look = currentAccountLook();
+    const inExam = state.view === "examPaper";
+    paintAvatarEl(document.getElementById("avatarMenuAvatar"), look);
+    document.getElementById("avatarMenuName").textContent = look.name || "我";
+    document.getElementById("avatarMenuSub").textContent = inExam
+      ? (sync.user?.email || "")
+      : (look.viewing ? "學員個人資料" : "個人資料");
+    const head = document.getElementById("avatarMenuProfileBtn");
+    head.disabled = inExam;
+    head.title = inExam ? "" : "個人資料";
+    const switchBtn = document.getElementById("avatarMenuSwitchBtn");
+    const canSwitch = Boolean(sync.isTeacher()) && !inExam;
+    switchBtn.classList.toggle("hidden", !canSwitch);
+    document.getElementById("avatarMenuSwitchText").textContent = state.view === "admin"
+      ? "切換到答題畫面"
+      : (look.viewing ? "返回管理後台" : "切換到管理後台");
+    document.querySelector("#avatarMenu .logout-btn")?.classList.toggle("hidden", inExam);
+    markAvatarMenuTheme();
+  }
+
+  function toggleAvatarMenu(btn) {
+    const menu = document.getElementById("avatarMenu");
+    if (!menu || !btn) return;
+    if (!menu.classList.contains("hidden") && avatarMenuAnchor === btn) {
+      closeAvatarMenu();
+      return;
+    }
+    closeAvatarMenu();
+    closeSyncPopover();
+    closeAppDrawer();
+    avatarMenuAnchor = btn;
+    btn.setAttribute("aria-expanded", "true");
+    fillAvatarMenu();
+    menu.classList.remove("hidden");
+    const rect = btn.getBoundingClientRect();
+    menu.style.top = `${Math.max(12, rect.bottom + 8)}px`;
+    menu.style.right = `${Math.max(12, window.innerWidth - rect.right)}px`;
+    menu.style.left = "auto";
+  }
+
+  function closeAvatarMenu() {
+    const menu = document.getElementById("avatarMenu");
+    if (menu) menu.classList.add("hidden");
+    if (avatarMenuAnchor) {
+      avatarMenuAnchor.setAttribute("aria-expanded", "false");
+      avatarMenuAnchor = null;
+    }
   }
 
   async function drawerGo(go) {
@@ -1320,7 +1475,6 @@
       : (sync.profile?.display_name || sync.profile?.email || "");
     document.getElementById("subHubUserText").textContent = `目前帳號：${who}`;
     paintProfileEntryAvatar(who);
-    document.getElementById("subProfileBtn")?.setAttribute("aria-label", sync.isViewingStudent() ? "學員個人資料" : "個人資料");
 
     const visibleSubIds = new Set(subjects.map((s) => s.id));
     const scopedQs = (sync.catalog.activeQuestions || []).filter((q) => visibleSubIds.has(q.subject_id));
@@ -3679,6 +3833,7 @@
     });
 
     initAppDrawer();
+    initAvatarMenu();
 
     // Logout buttons (blocked when offline so unsynced local work is never lost)
     document.querySelectorAll(".logout-btn").forEach((btn) => {
@@ -3722,11 +3877,7 @@
       });
     });
 
-    // 個人資料頁：科目大廳右上角的頭貼、後台側邊欄的「我的個人資料」
-    const subProfileBtn = document.getElementById("subProfileBtn");
-    subProfileBtn?.addEventListener("click", () => {
-      window.withButtonLoading(subProfileBtn, () => profilePage?.open({ origin: "subjects" }));
-    });
+    // 個人資料頁：頭貼選單最上面那列（initAvatarMenu）、後台側邊欄的「我的個人資料」
     const adminProfileBtn = document.getElementById("adminProfileBtn");
     adminProfileBtn?.addEventListener("click", () => {
       window.withButtonLoading(adminProfileBtn, async () => {
@@ -4244,8 +4395,20 @@
       }
     };
 
-    document.querySelectorAll(".app-refresh-btn").forEach((btn) => {
-      btn.addEventListener("click", () => handleManualRefresh(btn));
+    // 「重新整理資料」在狀態圓點點開的視窗裡（右上角已沒有重新整理按鈕）
+    const syncPopRefreshBtn = document.getElementById("syncPopRefreshBtn");
+    syncPopRefreshBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (state.view === "admin") {
+        if (!sync.requireOnline("更新儀表板資料")) return;
+        window.withButtonLoading(syncPopRefreshBtn, async () => {
+          await admin.refresh();
+          admin.showToast?.("儀表板資料已更新");
+          renderSyncPopoverContent();
+        });
+        return;
+      }
+      handleManualRefresh(syncPopRefreshBtn).then(() => renderSyncPopoverContent());
     });
     document.getElementById("updateBannerReloadBtn")?.addEventListener("click", () => {
       if (!sync.requireOnline("下載最新版本")) return;
