@@ -1009,7 +1009,8 @@
                       <td style="min-width:185px;">
                         <div class="sub-perm-list">${subChecks || `<span style="color:var(--fg-muted); font-size:12px;">尚無科目</span>`}</div>
                       </td>
-                      <td style="text-align:right; white-space:nowrap;">
+                      <td class="stu-actions-cell">
+                        <div class="stu-actions">
                         ${!isEditor
                           ? `<button type="button" class="btn ${isAdmin ? "" : "primary "}sm stu-inspect-btn" data-stu="${F.escapeHtml(stu.id)}">${isAdmin ? "檢視自己作答" : "檢視作答"}</button>`
                           : `<span style="font-size:12px; color:var(--fg-muted);">僅限題庫維護</span>`}
@@ -1020,6 +1021,7 @@
                               : `<button type="button" class="btn sm stu-account-btn" data-act="reset_password" data-stu="${F.escapeHtml(stu.id)}">重設密碼</button>
                                  <button type="button" class="btn danger sm stu-account-btn" data-act="disable" data-stu="${F.escapeHtml(stu.id)}">停用</button>`}
                           </div>` : ""}
+                        </div>
                       </td>
                     </tr>`;
                 }).join("")}
