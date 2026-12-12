@@ -353,6 +353,7 @@
     if (state.view === "examPaper" || statusBarReloading) return; // never cut a mock exam short
     statusBarReloading = true;
     showToast("正在套用新的配色…");
+    rememberViewForReload();
     try {
       await Promise.race([
         Promise.resolve(sync?.flushAllPending?.()),
@@ -360,6 +361,43 @@
       ]);
     } catch (_) {}
     location.reload();
+  }
+
+  // Bring the user back to the page they were on after reloadForStatusBar().
+  const RELOAD_RESTORE_KEY = "quiz_bank_reload_restore_v1";
+  function rememberViewForReload() {
+    try {
+      sessionStorage.setItem(RELOAD_RESTORE_KEY, JSON.stringify({
+        view: state.view,
+        subjectId: state.currentSubjectId,
+        chapterId: state.currentChapterId,
+        wsMode: state.wsMode,
+        rowIndex: state.rowIndex,
+        variantIndex: state.variantIndex,
+        at: Date.now()
+      }));
+    } catch (_) {}
+  }
+
+  async function restoreViewAfterReload() {
+    let back = null;
+    try {
+      back = JSON.parse(sessionStorage.getItem(RELOAD_RESTORE_KEY) || "null");
+      sessionStorage.removeItem(RELOAD_RESTORE_KEY);
+    } catch (_) {}
+    if (!back || Date.now() - (back.at || 0) > 60000) return;
+    try {
+      const subjectOk = back.subjectId && sync.catalog.bySubjectId.has(back.subjectId);
+      if (back.view === "chapters" && subjectOk) {
+        await openChapterHub(back.subjectId);
+      } else if (back.view === "workspace" && back.wsMode === "chapter" && subjectOk
+        && back.chapterId && sync.catalog.byChapterId.has(back.chapterId)) {
+        await openChapterHub(back.subjectId);
+        await openChapterWorkspace(back.chapterId, back.rowIndex || 0, back.variantIndex || 0);
+      } else if (back.view === "admin" && sync.isTeacher?.()) {
+        await drawerGo("admin");
+      }
+    } catch (_) {}
   }
 
   function initTheme() {
@@ -4450,6 +4488,7 @@
       // Admins land on the same answering view as students (Allen, Dec 12);
       // the back office is one tap away in the left menu or the 管理後台 button.
       await openSubjectHub();
+      await restoreViewAfterReload();
       if (isOfflineBoot) {
         showToast("已啟用離線模式，可正常作答並在連網後自動同步");
       }
@@ -4746,6 +4785,9 @@
       } else {
         showView("login");
       }
+    } catch (err) {
+      console.error(err);
+      if (!sync?.user) showView("login");
     } finally {
       setAppLoader(false);
     }
