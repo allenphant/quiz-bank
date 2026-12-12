@@ -1074,11 +1074,13 @@
       // If offline, read directly from IndexedDB (never poison detailCache if missing offline!)
       if (!this.checkOnline()) {
         const stored = await this.store?.getDetail(targetUserId, questionId);
-        if (stored) {
+        // The list says this card has ink but this device's copy is empty: showing
+        // it as empty would let the next save upload [] over the ink in the cloud.
+        if (stored && !(expectStrokes && !(Array.isArray(stored.strokes) && stored.strokes.length > 0))) {
           this.detailCache.set(cacheKey, stored);
           return stored;
         }
-        // Nothing on this device: if the cloud has ink we can't see it, so the
+        // Nothing usable on this device: if the cloud has ink we can't see it, so the
         // caller must not treat this as an empty card (it would save over the ink).
         return { strokes: [], pad_height: 260, revisions: [], _loadFailed: expectStrokes };
       }
@@ -1160,7 +1162,9 @@
         }
         // Fallback to IndexedDB without caching an unverified empty placeholder into detailCache
         const stored = await this.store?.getDetail(targetUserId, questionId);
-        if (stored) {
+        // Same rule as offline: an empty local copy of a card that has ink in the
+        // cloud is not a stand-in for it (a timed-out request lands here too).
+        if (stored && !(expectStrokes && !(Array.isArray(stored.strokes) && stored.strokes.length > 0))) {
           return { teacher_strokes: [], ...stored };
         }
         return { strokes: [], teacher_strokes: [], pad_height: 260, revisions: [], _loadFailed: true };
