@@ -902,6 +902,39 @@
         && q.is_active !== false && q.review_status === "draft");
     }
 
+    // 整份發行: a paper is released as a whole. Draft questions in it get published
+    // together; returned ones stay back (the paper then stays hidden from students).
+    examReviewSummary(ex) {
+      const draft = [];
+      const returned = [];
+      let missing = 0;
+      const seen = new Set();
+      for (const qid of this.mockExamQuestionIds(ex)) {
+        if (seen.has(qid)) continue;
+        seen.add(qid);
+        const q = this.catalog.byQuestionId.get(qid);
+        if (!q) { missing += 1; continue; }
+        if (q.review_status === "draft") draft.push(q);
+        else if (q.review_status === "returned") returned.push(q);
+      }
+      return { draft, returned, missing, total: seen.size };
+    }
+
+    async publishExam(examId) {
+      const ex = this.catalog.byMockExamId.get(examId);
+      if (!ex) throw new Error("找不到這份考卷");
+      const { draft, returned } = this.examReviewSummary(ex);
+      const published = draft.length ? await this.setQuestionReview(draft.map((q) => q.id), "published") : 0;
+      return { published, returned: returned.length };
+    }
+
+    examPublishToast({ published, returned }) {
+      if (returned > 0) {
+        return `已發行 ${published} 題；另有 ${returned} 題已退回沒有發行，這份考卷要等它們也發行後學生才看得到`;
+      }
+      return `已發行 ${published} 題，整份考卷學生重新整理後就看得到`;
+    }
+
     async setQuestionReview(questionIds, status, note = "") {
       if (!this.isTeacher()) throw new Error("僅管理員可以發行或退回題目");
       if (!["draft", "published", "returned"].includes(status)) throw new Error("狀態不正確");
