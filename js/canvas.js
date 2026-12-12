@@ -2048,8 +2048,15 @@
     drawStrokeList(ctx, list, w, isDark, selectedSet) {
       if (!Array.isArray(list) || list.length === 0) return;
       for (let idx = 0; idx < list.length; idx++) {
-        const s = list[idx];
-        if (!s || !s.pts || s.pts.length === 0) continue;
+        const raw = list[idx];
+        if (!raw || !raw.pts || raw.pts.length === 0) continue;
+        // A stroke still being written (here or live from another device) keeps every
+        // raw pen point, and the tiny back-and-forth between them made it look thicker
+        // than the same stroke once the pen lifts and its points are thinned. Draw it
+        // with the same thinned points it will be saved with, so it looks the same.
+        const s = (raw === this.currentStroke || raw === this.remoteLiveStroke) && raw.pts.length > 2
+          ? { ...raw, pts: compressPoints(raw.pts, this.logicalWidth) }
+          : raw;
         ctx.save();
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
