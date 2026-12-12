@@ -1115,6 +1115,20 @@ html, body {
   flex-wrap: wrap;
 }
 .revision-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+/* 試寫區: only the teacher sees this bar, on questions not yet released to students */
+.review-bar {
+  padding: 8px 18px;
+  background: var(--warn-bg);
+  border-bottom: 1px solid var(--warn-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.review-bar-text { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.review-bar-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .rev-pill {
   padding: 3px 9px;
   border-radius: var(--radius-sm);

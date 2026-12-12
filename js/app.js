@@ -1122,7 +1122,7 @@
       const local = sync.readLocalJson("last_progress", null);
       if (local?.questionId) {
         const q = sync.catalog.byQuestionId.get(local.questionId);
-        if (q && q.is_active !== false && visibleSubIds.has(q.subject_id)) {
+        if (q && q.is_active !== false && sync.isQuestionShown(q) && visibleSubIds.has(q.subject_id)) {
           candidates.push({ q, updatedAt: local.updatedAt || "", ts: new Date(local.updatedAt || 0).getTime() || 0 });
         }
       }
@@ -1137,7 +1137,7 @@
       const at = att?.student_updated_at || att?.updated_at;
       if (!att?.question_id || !at) continue;
       const q = sync.catalog.byQuestionId.get(att.question_id);
-      if (!q || q.is_active === false || !visibleSubIds.has(q.subject_id)) continue;
+      if (!q || q.is_active === false || !sync.isQuestionShown(q) || !visibleSubIds.has(q.subject_id)) continue;
       if (q.is_exam_only && !isInMistakeBook(att)) continue;
       const ts = new Date(at).getTime();
       if (!Number.isNaN(ts) && ts > latestTs) {
@@ -1826,11 +1826,13 @@
       const done = qs.filter((q) => isAttemptDone(state.attempts[q.id])).length;
       const pct = qs.length ? Math.round((done / qs.length) * 100) : 0;
       const revCnt = qs.filter((q) => isInMistakeBook(state.attempts[q.id])).length;
+      const trialN = sync.canSeeTrialQuestions() ? sync.chapterTrialQuestions(ch.id).length : 0;
       return `
         <article class="hub-card">
           <div class="hub-card-top">
             <span class="badge dark">${F.escapeHtml(ch.code)}</span>
             <span class="badge">${ch.rows.length} 組觀念・${qs.length} 題</span>
+            ${trialN ? `<span class="badge warn" title="只有你看得到">試寫 ${trialN} 題</span>` : ""}
           </div>
           <h3>${F.escapeHtml(ch.title)}</h3>
           <p class="desc">${F.escapeHtml(ch.description || "")}</p>
@@ -1843,9 +1845,26 @@
           </div>
           <div class="hub-card-actions">
             <button type="button" class="btn primary enter-ch-btn" data-ch="${F.escapeHtml(ch.id)}"${ch.rows.length ? "" : " disabled"}>${ch.rows.length ? resume.label : "尚無題目"}</button>
+            ${trialN ? `<button type="button" class="btn publish-ch-btn" data-ch="${F.escapeHtml(ch.id)}">整章發行</button>` : ""}
           </div>
         </article>`;
     }).join("");
+
+    grid.querySelectorAll(".publish-ch-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const ch = sync.catalog.byChapterId.get(btn.dataset.ch);
+        const qs = sync.chapterTrialQuestions(btn.dataset.ch);
+        if (!qs.length) return;
+        if (!confirm(`把「${ch?.code || ""} ${ch?.title || ""}」的 ${qs.length} 題試寫題發行給學生？\n\n已退回的題目不會一起發行。`)) return;
+        try {
+          const n = await window.withButtonLoading(btn, () => sync.setQuestionReview(qs.map((q) => q.id), "published"));
+          showToast(`已發行 ${n} 題，學生重新整理後就看得到`);
+          renderChapterHub();
+        } catch (err) {
+          showToast("發行失敗：" + (err?.message || err));
+        }
+      });
+    });
 
     grid.querySelectorAll(".enter-ch-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -2490,6 +2509,8 @@
           </div>
         </div>
 
+        ${reviewBarHtml(q)}
+
         <div class="revision-bar ${showRevInitially ? "" : "hidden"}" data-rev-bar data-has-history="${hasHistoryInitially ? "1" : "0"}">
           <div class="revision-pills" data-rev-pills>
             ${hasHistoryInitially
@@ -2735,8 +2756,53 @@
     `;
   }
 
+  // 試寫區: the bar the teacher sees on a question students don't get yet.
+  function reviewBarHtml(q) {
+    if (!sync.canSeeTrialQuestions() || sync.isQuestionPublished(q)) return "";
+    const returned = q.review_status === "returned";
+    return `
+        <div class="review-bar" data-review-bar>
+          <div class="review-bar-text">
+            ${returned
+              ? `<span class="badge err">已退回</span><span>學生看不到。${q.review_note ? F.escapeHtml(q.review_note) : "修好之後再發行。"}</span>`
+              : `<span class="badge warn">試寫</span><span>只有你看得到，寫過沒問題再發行給學生。</span>`}
+          </div>
+          <div class="review-bar-actions">
+            ${returned ? "" : `<button type="button" class="btn sm" data-review-action="returned">退回</button>`}
+            <button type="button" class="btn primary sm" data-review-action="published">通過發行</button>
+          </div>
+        </div>`;
+  }
+
+  function bindReviewBar(slideEl, q) {
+    slideEl.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-review-action]");
+      if (!btn || !slideEl.contains(btn)) return;
+      const status = btn.dataset.reviewAction;
+      let note = "";
+      if (status === "returned") {
+        const answer = prompt("退回原因（哪裡有問題，可以留空）：", "");
+        if (answer === null) return;
+        note = answer;
+      }
+      try {
+        await window.withButtonLoading(btn, () => sync.setQuestionReview([q.id], status, note));
+        const bar = slideEl.querySelector("[data-review-bar]");
+        const next = reviewBarHtml(q);
+        if (bar) {
+          if (next) bar.outerHTML = next.trim();
+          else bar.remove();
+        }
+        showToast(status === "published" ? "已發行，學生重新整理後就看得到" : "已退回，學生看不到這題");
+      } catch (err) {
+        showToast("操作失敗：" + (err?.message || err));
+      }
+    });
+  }
+
   function bindQuestionCard(slideEl, q) {
     const att = getAttempt(q);
+    bindReviewBar(slideEl, q);
     inkNotReadyQids.add(q.id);
     slideEl.addEventListener("pointerdown", (e) => {
       if (e.pointerType !== "pen" && !(e.pointerType === "touch" && state.tool.fingerDraw)) return;
