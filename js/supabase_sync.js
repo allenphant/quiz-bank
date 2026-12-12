@@ -910,12 +910,31 @@
       };
     }
 
-    getVisibleMockExams(subjectId = null) {
+    // 歷屆試題 subjects (大考中心 past papers) have ids starting with "past_", e.g.
+    // past_ast_chem. They get their own page and stay out of the 科目 list on the home
+    // page, which follows the curriculum.
+    isPastPaperSubject(subjectOrId) {
+      const id = typeof subjectOrId === "string" ? subjectOrId : subjectOrId?.id;
+      return String(id || "").startsWith("past_");
+    }
+
+    getVisibleCurriculumSubjects() {
+      return this.getVisibleSubjects().filter((s) => !this.isPastPaperSubject(s));
+    }
+
+    getVisiblePastSubjects() {
+      return this.getVisibleSubjects().filter((s) => this.isPastPaperSubject(s));
+    }
+
+    // subjectId null = every visible subject. includePast false leaves out the
+    // 歷屆試題 full papers (the all-subjects 模擬考 list; they live on 歷屆試題).
+    getVisibleMockExams(subjectId = null, { includePast = true } = {}) {
       const visibleSubIds = new Set(this.getVisibleSubjects().map((s) => s.id));
       return (this.catalog.mockExams || []).filter((ex) => {
         if (ex.is_active === false) return false;
         if (!visibleSubIds.has(ex.subject_id)) return false;
         if (subjectId && ex.subject_id !== subjectId) return false;
+        if (!includePast && this.isPastPaperSubject(ex.subject_id)) return false;
         // A student (or the teacher looking at a student) only gets an exam whose
         // questions are all released; one 試寫 question keeps the whole exam back.
         if (!this.canSeeTrialQuestions()) {
