@@ -3333,7 +3333,13 @@ body.app-is-offline [data-action="save-note"] {
 .account-subjects { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; font-size: 12.5px; color: var(--fg-muted); }
 .account-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .account-archived-toggle { display: inline-flex; gap: 6px; align-items: center; margin-top: 10px; font-size: 12.5px; color: var(--fg-muted); }
-.account-row-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.account-row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+/* 學員管理「操作」欄：每顆按鈕都靠右對齊，上下兩排的右緣切齊 */
+.stu-actions-cell { text-align: right; white-space: nowrap; }
+.stu-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.account-toolbar #studentSearchInput { height: 34px; padding: 6px 11px; }
+.account-toolbar .btn.sm { height: 34px; }
+.account-form, .account-result { margin-bottom: 12px; }
 
 /* ----------------------------------------------------------------------------
    Phones: room for the title on every page's top bar
