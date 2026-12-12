@@ -717,6 +717,10 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
         <span>個人資料</span>
       </button>
+      <button type="button" class="sb-nav-btn" data-go="shop">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18l-1.5 11a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z"></path><path d="M8 9V7a4 4 0 0 1 8 0v2"></path></svg>
+        <span>商店</span>
+      </button>
       <button type="button" class="sb-nav-btn" data-go="news">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
         <span>更新公告</span>
@@ -918,6 +922,11 @@
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"></path><path d="M20 7H4"></path><path d="m8 21-4-4 4-4"></path><path d="M4 17h16"></path></svg>
       <span id="avatarMenuSwitchText">切換到管理後台</span>
     </button>
+    <button type="button" class="avatar-menu-item" id="avatarMenuShopBtn" role="menuitem">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18l-1.5 11a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z"></path><path d="M8 9V7a4 4 0 0 1 8 0v2"></path></svg>
+      <span>商店</span>
+      <span class="avatar-menu-coin" id="avatarMenuShopCoin"></span>
+    </button>
     <div class="avatar-menu-theme" role="group" aria-label="深淺色">
       <span class="avatar-menu-label">深淺色</span>
       <div class="avatar-menu-seg">
@@ -934,6 +943,30 @@
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
       <span>登出</span>
     </button>
+  </div>
+
+  <!-- 商店: token balance; prizes are still being designed, so nothing to buy yet -->
+  <div class="modal-backdrop" id="shopModal" role="dialog" aria-modal="true" aria-labelledby="shopTitle">
+    <div class="modal-card shop-card">
+      <div class="modal-header">
+        <h3 id="shopTitle">商店</h3>
+        <button type="button" class="btn ghost icon-only" id="shopCloseBtn" aria-label="關閉">×</button>
+      </div>
+      <div class="modal-body shop-body">
+        <div class="shop-balance">
+          <span class="shop-balance-label" id="shopBalanceLabel">你持有</span>
+          <span class="shop-balance-num" id="shopBalance">—</span>
+          <span class="shop-balance-unit">代幣</span>
+        </div>
+        <div class="shop-soon">
+          <strong>獎品準備中</strong>
+          <p>獎品還在設計，上架後就能在這裡用代幣兌換。現在拿到的代幣會一直保留。</p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn primary" id="shopOkBtn">知道了</button>
+      </div>
+    </div>
   </div>
 
   <!-- Version announcement: what this version added and fixed (data in js/release_notes.js) -->

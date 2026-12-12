@@ -91,6 +91,10 @@
           if (q) window.withButtonLoading(qBtn, () => this.d.openQuestion(q));
           return;
         }
+        if (e.target.closest("#profileShopBtn")) {
+          this.d.openShop?.();
+          return;
+        }
         if (e.target.closest("#profileSettingsBtn")) {
           window.AppSettings?.open();
         }
@@ -251,8 +255,11 @@
       const viewing = this.sync.isViewingStudent();
       return `
         <section class="pf-achieve">
-          <div class="pf-chart-title">代幣與成就</div>
-          <div class="pf-achieve-note">${viewing ? "學員練習時做到下面這些，就會自動拿到代幣。" : "練習時做到下面這些，就會自動拿到代幣。代幣會一直保留，用途之後公布。"}</div>
+          <div class="pf-achieve-head">
+            <div class="pf-chart-title">代幣與成就</div>
+            ${this.d.openShop ? `<button type="button" class="btn sm" id="profileShopBtn">商店</button>` : ""}
+          </div>
+          <div class="pf-achieve-note">${viewing ? "學員練習時做到下面這些，就會自動拿到代幣。" : "練習時做到下面這些，就會自動拿到代幣。代幣會一直保留，之後可以在商店兌換獎品。"}</div>
           ${grid}
         </section>`;
     }

@@ -1371,6 +1371,10 @@
         }
         return;
       }
+      if (btn.id === "avatarMenuShopBtn") {
+        if (state.view !== "examPaper") openShop();
+        return;
+      }
       if (btn.id === "avatarMenuSwitchBtn") {
         if (state.view === "admin") document.getElementById("adminToPracticeBtn")?.click();
         else drawerGo("admin");
@@ -1428,6 +1432,8 @@
       ? "切換到答題畫面"
       : (look.viewing ? "返回管理後台" : "切換到管理後台");
     document.querySelector("#avatarMenu .logout-btn")?.classList.toggle("hidden", inExam);
+    document.getElementById("avatarMenuShopBtn")?.classList.toggle("hidden", inExam);
+    paintShopCoin();
     markAvatarMenuTheme();
   }
 
@@ -1466,6 +1472,7 @@
     if (go === "exams") return mockExam?.openLobby({ originView: "subjects", subjectId: null });
     if (go === "past") return openPastPapers();
     if (go === "profile") return profilePage?.open({ origin: "subjects" });
+    if (go === "shop") return openShop();
     if (go === "news") return openReleaseNotes();
     if (go === "admin") {
       if (!sync.requireOnline("開啟管理儀表板")) return;
@@ -1879,6 +1886,45 @@
     } catch (err) {
       try { console.warn("[tokens] load failed", err); } catch (_) {}
     }
+  }
+
+  // --------------------------------------------------------------------------
+  // 商店: for now only the token balance and a note that prizes are coming. Prizes,
+  // prices and buying come later (Allen is redesigning the items), so no DB use here.
+  // --------------------------------------------------------------------------
+  function currentTokenBalanceText() {
+    const uid = tokenTargetUserId();
+    if (!uid || tokenState.userId !== uid || !tokenState.data?.available) return null;
+    return String(tokenBalance(tokenState.data));
+  }
+
+  function paintShopCoin() {
+    const el = document.getElementById("avatarMenuShopCoin");
+    if (!el) return;
+    const n = currentTokenBalanceText();
+    el.textContent = n === null ? "" : `${n} 代幣`;
+  }
+
+  function paintShopBalance() {
+    const num = document.getElementById("shopBalance");
+    if (num) num.textContent = currentTokenBalanceText() ?? "—";
+    const label = document.getElementById("shopBalanceLabel");
+    if (label) label.textContent = sync.isViewingStudent() ? "這位學員持有" : "你持有";
+    paintShopCoin();
+  }
+
+  async function openShop() {
+    const modal = document.getElementById("shopModal");
+    if (!modal) return;
+    closeSyncPopover();
+    paintShopBalance();
+    modal.classList.add("open");
+    await refreshTokens({ quiet: true });
+    paintShopBalance();
+  }
+
+  function closeShop() {
+    document.getElementById("shopModal")?.classList.remove("open");
   }
 
   // --------------------------------------------------------------------------
@@ -4742,6 +4788,7 @@
       tokenBalance,
       tokenEntryText,
       tokenAchievementsHtml,
+      openShop,
       openQuestion: async (q) => {
         state.attempts = await sync.loadAttemptMetadata();
         const ch = sync.catalog.byChapterId.get(q.chapter_id);
@@ -4816,6 +4863,11 @@
     document.getElementById("syncPopNewsBtn")?.addEventListener("click", (e) => {
       e.stopPropagation();
       openReleaseNotes();
+    });
+    document.getElementById("shopCloseBtn")?.addEventListener("click", closeShop);
+    document.getElementById("shopOkBtn")?.addEventListener("click", closeShop);
+    document.getElementById("shopModal")?.addEventListener("click", (e) => {
+      if (e.target.id === "shopModal") closeShop();
     });
     document.getElementById("releaseNotesCloseBtn")?.addEventListener("click", closeReleaseNotes);
     document.getElementById("releaseNotesOkBtn")?.addEventListener("click", closeReleaseNotes);

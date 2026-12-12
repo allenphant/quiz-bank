@@ -4376,3 +4376,21 @@ body.app-drawer-open { overflow: hidden; }
 }
 .exam-review-list { display: flex; flex-direction: column; gap: 6px; margin: -4px 0 14px; }
 .exam-review-list .exam-review-row { margin: 0; }
+
+/* 商店 (v.76): balance and a "prizes coming" note; nothing to buy yet */
+.avatar-menu-coin { margin-left: auto; font-size: 12.5px; color: var(--ok); font-weight: 600; }
+.pf-achieve-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.pf-achieve-head .pf-chart-title { margin-bottom: 0; }
+.shop-card { max-width: 440px; }
+.shop-body { display: flex; flex-direction: column; gap: 14px; }
+.shop-balance {
+  display: flex; align-items: baseline; justify-content: center; gap: 8px;
+  padding: 18px 12px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface-muted);
+}
+.shop-balance-label { font-size: 13px; color: var(--fg-muted); }
+.shop-balance-num { font-size: 34px; font-weight: 700; color: var(--ok); line-height: 1; }
+.shop-balance-unit { font-size: 14px; color: var(--fg-muted); }
+.shop-soon { text-align: center; padding: 6px 8px 2px; }
+.shop-soon strong { display: block; font-size: 15px; margin-bottom: 4px; }
+.shop-soon p { margin: 0; font-size: 13.5px; color: var(--fg-muted); line-height: 1.6; }
