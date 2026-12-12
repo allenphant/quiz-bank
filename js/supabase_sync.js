@@ -769,14 +769,24 @@
       for (const s of subjects) {
         bySubjectId.set(s.id, { ...s, chapters: [] });
       }
+      // Rows and chapters keep every practice question; their questions list is worked
+      // out each time it is read, so 試寫 questions show for the teacher and hide again
+      // while the teacher looks at a student's work.
+      const shownList = (list) => list.filter((q) => this.isQuestionShown(q));
       for (const c of chapters) {
-        const chObj = { ...c, rows: [], questions: [] };
+        const chObj = { ...c, rows: [] };
+        const chAll = [];
+        Object.defineProperty(chObj, "allQuestions", { value: chAll, enumerable: false });
+        Object.defineProperty(chObj, "questions", { get: () => shownList(chAll), enumerable: true, configurable: true });
         byChapterId.set(c.id, chObj);
         const sub = bySubjectId.get(c.subject_id);
         if (sub) sub.chapters.push(chObj);
       }
       for (const r of conceptRows) {
-        const rowObj = { ...r, questions: [] };
+        const rowObj = { ...r };
+        const rowAll = [];
+        Object.defineProperty(rowObj, "allQuestions", { value: rowAll, enumerable: false });
+        Object.defineProperty(rowObj, "questions", { get: () => shownList(rowAll), enumerable: true, configurable: true });
         byRowId.set(r.id, rowObj);
         const ch = byChapterId.get(r.chapter_id);
         if (ch) ch.rows.push(rowObj);
@@ -795,9 +805,9 @@
         // but are strictly excluded from regular Chapter/Row practice browsing!
         if (qObj.is_active !== false && !qObj.is_exam_only) {
           const row = byRowId.get(q.row_id);
-          if (row) row.questions.push(qObj);
+          if (row) row.allQuestions.push(qObj);
           const ch = byChapterId.get(q.chapter_id);
-          if (ch) ch.questions.push(qObj);
+          if (ch) ch.allQuestions.push(qObj);
         }
       }
 
@@ -816,14 +826,16 @@
       }
 
       const allQs = [...byQuestionId.values()];
+      const activePractice = allQs.filter((q) => q.is_active !== false && !q.is_exam_only);
+      const activeAll = allQs.filter((q) => q.is_active !== false);
       this.catalog = {
         loaded: true,
         subjects: [...bySubjectId.values()],
         chapters: [...byChapterId.values()],
         conceptRows: [...byRowId.values()],
         questions: allQs,
-        activeQuestions: allQs.filter((q) => q.is_active !== false && !q.is_exam_only),
-        allActiveQuestions: allQs.filter((q) => q.is_active !== false),
+        get activeQuestions() { return shownList(activePractice); },
+        get allActiveQuestions() { return shownList(activeAll); },
         mockExams,
         bySubjectId,
         byChapterId,
@@ -839,8 +851,84 @@
         if (ex.is_active === false) return false;
         if (!visibleSubIds.has(ex.subject_id)) return false;
         if (subjectId && ex.subject_id !== subjectId) return false;
+        // A student (or the teacher looking at a student) only gets an exam whose
+        // questions are all released; one 試寫 question keeps the whole exam back.
+        if (!this.canSeeTrialQuestions()) {
+          for (const qid of this.mockExamQuestionIds(ex)) {
+            const q = this.catalog.byQuestionId.get(qid);
+            if (!q || !this.isQuestionPublished(q)) return false;
+          }
+        }
         return true;
       });
+    }
+
+    mockExamQuestionIds(ex) {
+      const ids = [];
+      for (const sec of (ex?.sections || [])) {
+        for (const item of (Array.isArray(sec?.items) ? sec.items : [])) {
+          if (item?.question_id) ids.push(String(item.question_id));
+        }
+      }
+      return ids;
+    }
+
+    // ------------------------------------------------------------------------
+    // 試寫區: questions.review_status = draft (試寫) / published (已發行) / returned (退回).
+    // Students only ever receive published rows (database rule); the teacher gets all.
+    // Before the database has the column every question counts as published.
+    // ------------------------------------------------------------------------
+    isQuestionPublished(q) {
+      return !q || !q.review_status || q.review_status === "published";
+    }
+
+    reviewAvailable() {
+      const qs = this.catalog?.questions || [];
+      return qs.length > 0 && Object.prototype.hasOwnProperty.call(qs[0], "review_status");
+    }
+
+    canSeeTrialQuestions() {
+      return this.isTeacher() && !this.isViewingStudent();
+    }
+
+    isQuestionShown(q) {
+      return this.isQuestionPublished(q) || this.canSeeTrialQuestions();
+    }
+
+    // Questions of a chapter that are still 試寫 (not 退回, not taken down), mock-exam-only
+    // questions included, so releasing a chapter also releases its exam questions.
+    chapterTrialQuestions(chapterId) {
+      return (this.catalog.questions || []).filter((q) => q.chapter_id === chapterId
+        && q.is_active !== false && q.review_status === "draft");
+    }
+
+    async setQuestionReview(questionIds, status, note = "") {
+      if (!this.isTeacher()) throw new Error("僅管理員可以發行或退回題目");
+      if (!["draft", "published", "returned"].includes(status)) throw new Error("狀態不正確");
+      if (!this.reviewAvailable()) throw new Error("資料庫還沒有試寫區欄位，請先跑 20261212_question_review.sql");
+      if (!this.requireOnline("發行或退回題目")) throw new Error("離線模式無法發行或退回題目");
+      const ids = Array.from(new Set((questionIds || []).map(String))).filter(Boolean);
+      if (!ids.length) return 0;
+      const patch = { review_status: status, review_note: status === "returned" ? String(note || "").trim() : "" };
+      if (this.mockMode) {
+        const idSet = new Set(ids);
+        window.__QUIZ_MOCK__.bundle.questions.forEach((q) => { if (idSet.has(String(q.id))) Object.assign(q, patch); });
+      } else {
+        const chunkSize = 50;
+        for (let i = 0; i < ids.length; i += chunkSize) {
+          const { error } = await this.client
+            .from("questions")
+            .update(patch)
+            .in("id", ids.slice(i, i + chunkSize));
+          if (error) throw error;
+        }
+      }
+      // Change the loaded questions in place, so an open page keeps its question objects.
+      for (const id of ids) {
+        const q = this.catalog.byQuestionId.get(id);
+        if (q) Object.assign(q, patch, { reviewed_at: new Date().toISOString() });
+      }
+      return ids.length;
     }
 
     getVisibleSubjects() {
