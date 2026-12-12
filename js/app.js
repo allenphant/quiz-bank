@@ -321,11 +321,10 @@
   // --------------------------------------------------------------------------
   // Theme (Style B Light / Dark Mode)
   // --------------------------------------------------------------------------
-  function applyTheme(theme) {
+  function applyTheme(theme, opts = {}) {
     const t = theme === "dark" ? "dark" : "light";
     const changed = document.documentElement.getAttribute("data-theme") !== t;
     document.documentElement.setAttribute("data-theme", t);
-    if (changed) refreshStatusShield();
     try { localStorage.setItem(THEME_KEY, t); } catch (_) {}
     document.querySelectorAll(".theme-toggle-btn").forEach((btn) => {
       btn.innerHTML = t === "dark" ? SUN_SVG : MOON_SVG;
@@ -335,16 +334,31 @@
     // Redraw visible ink canvases so dark ink adapts cleanly on dark mode
     forEachInkController((ctrl) => ctrl.redrawAll());
     mockExam?.redrawAllInk?.();
+    if (changed && opts.userChoice) reloadForStatusBar();
   }
 
-  // An iPad home-screen app keeps the status-bar colour it first read from .pwa-status-shield
-  // for as long as that same band stays shown. On a theme change, swap in a fresh copy of the
-  // band in one go so iPadOS reads the new colour. Never hide the band, not even for a frame:
-  // with no band at the top the iPad turns the top of the app back into a blur and keeps it.
-  function refreshStatusShield() {
+  // iPad home-screen app and the status bar (.pwa-status-shield):
+  // WebKit reads the top colour from the band only until the user first touches the page
+  // (Page::canSampleTopFixedContainerEdge). After that it keeps the colour it read for as long
+  // as that same band element stays rendered, and never reads a new one until the page loads again.
+  // So: never hide, remove, replace or move the band (that turns the top into a blur until the app
+  // is reopened). Changing its colour in place is safe but the iPad keeps showing the old colour.
+  // When the user picks another theme, reload the page so the top gets the new colour; the theme
+  // script in index.html <head> sets the theme before the first paint.
+  let statusBarReloading = false;
+  async function reloadForStatusBar() {
     const shield = document.querySelector(".pwa-status-shield");
-    if (!shield) return;
-    shield.replaceWith(shield.cloneNode(false));
+    if (!shield || getComputedStyle(shield).display === "none") return; // only the iPad/iPhone home-screen app
+    if (state.view === "examPaper" || statusBarReloading) return; // never cut a mock exam short
+    statusBarReloading = true;
+    showToast("正在套用新的配色…");
+    try {
+      await Promise.race([
+        Promise.resolve(sync?.flushAllPending?.()),
+        new Promise((r) => setTimeout(r, 2500)),
+      ]);
+    } catch (_) {}
+    location.reload();
   }
 
   function initTheme() {
@@ -362,10 +376,10 @@
         const next = curr === "dark" ? "light" : "dark";
         // The sun/moon button picks a fixed theme (it leaves 跟隨系統).
         window.AppSettings?.set("themeMode", next);
-        applyTheme(next);
+        applyTheme(next, { userChoice: true });
       });
     });
-    window.addEventListener("qb-theme-mode", () => applyTheme(resolve()));
+    window.addEventListener("qb-theme-mode", () => applyTheme(resolve(), { userChoice: true }));
     const mq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
     const onSystemChange = () => {
       if (window.AppSettings?.themeMode?.() === "system") applyTheme(resolve());
@@ -1337,7 +1351,7 @@
       AS.set("themeMode", mode);
       window.dispatchEvent(new CustomEvent("qb-theme-mode", { detail: { mode } }));
     } else {
-      applyTheme(mode === "dark" ? "dark" : "light");
+      applyTheme(mode === "dark" ? "dark" : "light", { userChoice: true });
     }
     markAvatarMenuTheme();
   }
