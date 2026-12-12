@@ -6,7 +6,25 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="練習題庫">
-  <meta name="theme-color" content="#18181b">
+  <meta name="theme-color" content="#ffffff">
+  <script>
+    // Pick light or dark before the first paint. An iPad home-screen app takes the colour of the
+    // status bar from the first top band it sees and keeps it, so starting light and turning dark
+    // a moment later left the status bar white in dark mode. Same rules as AppSettings.resolveTheme.
+    (function () {
+      var t = "light";
+      try {
+        var d = JSON.parse(localStorage.getItem("quiz_bank_device_settings_v1") || "null");
+        var m = d && d.themeMode;
+        if (!m) m = localStorage.getItem("quiz_bank_theme_v4") === "dark" ? "dark" : "light";
+        if (m === "system") m = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        t = m === "dark" ? "dark" : "light";
+      } catch (e) {}
+      document.documentElement.setAttribute("data-theme", t);
+      var mc = document.querySelector('meta[name="theme-color"]');
+      if (mc) mc.setAttribute("content", t === "dark" ? "#09090b" : "#ffffff");
+    })();
+  </script>
   <title>互動練習題庫</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2318181b'/%3E%3Cg transform='translate(4 4)' fill='none' stroke='%23fafafa' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 7v14'/%3E%3Cpath d='M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z'/%3E%3C/g%3E%3C/svg%3E">
   <link rel="manifest" href="./manifest.webmanifest">

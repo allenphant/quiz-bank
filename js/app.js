@@ -324,6 +324,7 @@
   function applyTheme(theme) {
     const t = theme === "dark" ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", t);
+    refreshStatusShield();
     try { localStorage.setItem(THEME_KEY, t); } catch (_) {}
     document.querySelectorAll(".theme-toggle-btn").forEach((btn) => {
       btn.innerHTML = t === "dark" ? SUN_SVG : MOON_SVG;
@@ -333,6 +334,22 @@
     // Redraw visible ink canvases so dark ink adapts cleanly on dark mode
     forEachInkController((ctrl) => ctrl.redrawAll());
     mockExam?.redrawAllInk?.();
+  }
+
+  // An iPad home-screen app keeps the status-bar colour it first read from .pwa-status-shield
+  // for as long as that band stays shown. Hiding it for two frames makes iPadOS read the colour
+  // again, so the status bar follows a theme change (button, 設定 外觀, or the system).
+  let shieldRefreshing = false;
+  function refreshStatusShield() {
+    const shield = document.querySelector(".pwa-status-shield");
+    if (!shield || shieldRefreshing) return;
+    shieldRefreshing = true;
+    shield.style.display = "none";
+    void shield.offsetHeight;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      shield.style.display = "";
+      shieldRefreshing = false;
+    }));
   }
 
   function initTheme() {
@@ -360,6 +377,14 @@
     };
     if (mq?.addEventListener) mq.addEventListener("change", onSystemChange);
     else if (mq?.addListener) mq.addListener(onSystemChange);
+    // Coming back to the app: the system may have switched light/dark while it was away,
+    // and iPadOS may have reset the status bar, so read the theme and the band again.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") return;
+      const want = resolve() === "dark" ? "dark" : "light";
+      if (document.documentElement.getAttribute("data-theme") !== want) applyTheme(want);
+      else refreshStatusShield();
+    });
   }
 
   // --------------------------------------------------------------------------
