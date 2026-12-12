@@ -20,6 +20,7 @@ const LOCAL_SHELL_ASSETS = [
   "./css/style.css",
   "./js/config.js",
   "./js/release_notes.js",
+  "./js/settings.js",
   "./js/offline_store.js",
   "./js/formatter.js",
   "./js/canvas.js",
