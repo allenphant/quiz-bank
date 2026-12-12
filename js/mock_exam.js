@@ -580,6 +580,18 @@
           ? Math.max(0, ex.time_limit_minutes * 60 - (Number(inProgress.duration_seconds) || 0))
           : 0;
 
+        // 整份發行 (staff only): the paper reaches students once every question is released.
+        const review = this.sync.canSeeTrialQuestions() ? this.sync.examReviewSummary(ex) : null;
+        const reviewHtml = review && (review.draft.length || review.returned.length)
+          ? `<div class="exam-review-row">
+               <div class="exam-review-text">
+                 <span class="badge warn">試寫</span>
+                 ${review.draft.length ? `${review.draft.length} 題還在試寫` : ""}${review.draft.length && review.returned.length ? "、" : ""}${review.returned.length ? `${review.returned.length} 題已退回` : ""}，學生還看不到這份考卷
+               </div>
+               ${review.draft.length ? `<button type="button" class="btn primary sm" data-publish-exam="${F.escapeHtml(ex.id)}">整份發行（${review.draft.length} 題）</button>` : ""}
+             </div>`
+          : "";
+
         return `
           <article class="hub-card exam-lobby-card">
             <div class="hub-card-top">
@@ -589,6 +601,7 @@
             </div>
             <h3>${F.escapeHtml(ex.title)}</h3>
             <p class="desc">${F.escapeHtml(ex.description || ex.subtitle || "")}</p>
+            ${reviewHtml}
             ${historyHtml}
             ${!inspecting ? `
               <div class="hub-card-actions" style="flex-wrap:wrap;">
@@ -600,6 +613,25 @@
           </article>`;
       }).join("");
 
+      grid.querySelectorAll("[data-publish-exam]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const ex = this.sync.catalog.byMockExamId.get(btn.dataset.publishExam);
+          if (!ex) return;
+          const { draft, returned } = this.sync.examReviewSummary(ex);
+          if (!draft.length) return;
+          const skipNote = returned.length ? `\n\n有 ${returned.length} 題已退回，不會一起發行；它們發行前學生還是看不到這份考卷。` : "";
+          if (!confirm(`把「${ex.title}」的 ${draft.length} 題試寫題整份發行給學生？${skipNote}`)) return;
+          await window.withButtonLoading(btn, async () => {
+            try {
+              const result = await this.sync.publishExam(ex.id);
+              this.renderLobby();
+              this.showToast(this.sync.examPublishToast(result));
+            } catch (err) {
+              this.showToast("發行失敗：" + err.message);
+            }
+          });
+        });
+      });
       grid.querySelectorAll("[data-start-exam]").forEach((btn) => {
         btn.addEventListener("click", () => window.withButtonLoading(btn, () => this.startNewExam(btn.dataset.startExam)));
       });
