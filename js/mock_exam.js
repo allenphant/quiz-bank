@@ -541,7 +541,8 @@
       // The all-subjects list leaves out 歷屆試題 full papers; they have their own page.
       const exams = this.sync.getVisibleMockExams(this.lobbySubjectId, { includePast: Boolean(this.lobbySubjectId) });
       const sub = this.lobbySubjectId ? this.sync.catalog.bySubjectId.get(this.lobbySubjectId) : null;
-      document.getElementById("examsTitle").textContent = sub ? `${sub.title}・模擬考卷` : "全部模擬考";
+      const past = sub && this.sync.isPastPaperSubject(sub);
+      document.getElementById("examsTitle").textContent = sub ? `${sub.title}・${past ? "整卷計時" : "模擬考卷"}` : "全部模擬考";
       document.getElementById("examsSub").textContent = sub
         ? "只看這一科・限時實戰測驗・交卷自動計分並收錄錯題"
         : "所有科目・限時實戰測驗・含未曝光新題・交卷自動計分並收錄錯題";

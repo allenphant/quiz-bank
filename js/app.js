@@ -395,6 +395,8 @@
         && back.chapterId && sync.catalog.byChapterId.has(back.chapterId)) {
         await openChapterHub(back.subjectId);
         await openChapterWorkspace(back.chapterId, back.rowIndex || 0, back.variantIndex || 0);
+      } else if (back.view === "past") {
+        await openPastPapers();
       } else if (back.view === "admin" && sync.isTeacher?.()) {
         await drawerGo("admin");
       }
@@ -476,6 +478,7 @@
       filter: "viewFilter",
       workspace: "viewWorkspace",
       exams: "viewExams",
+      past: "viewPast",
       examPaper: "viewExamPaper",
       admin: "viewAdmin",
       profile: "viewProfile"
@@ -959,10 +962,10 @@
       ? `正在批改學員：${stu?.display_name || stu?.email || "學員"}（紅筆畫記獨立儲存於批改圖層，絕不覆蓋學員筆跡）`
       : "";
 
-    ["subTeacherBanner", "chTeacherBanner", "wsTeacherBanner", "examsTeacherBanner", "examTeacherBanner"].forEach((id) => {
+    ["subTeacherBanner", "chTeacherBanner", "wsTeacherBanner", "examsTeacherBanner", "examTeacherBanner", "pastTeacherBanner"].forEach((id) => {
       document.getElementById(id)?.classList.toggle("hidden", !inspecting);
     });
-    ["subTeacherBannerText", "chTeacherBannerText", "wsTeacherBannerText", "examsTeacherBannerText", "examTeacherBannerText"].forEach((id) => {
+    ["subTeacherBannerText", "chTeacherBannerText", "wsTeacherBannerText", "examsTeacherBannerText", "examTeacherBannerText", "pastTeacherBannerText"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.textContent = label;
     });
@@ -1281,7 +1284,7 @@
   });
 
   // ---- 左側選單（學生畫面）：只掛在列表類畫面，作答與考卷畫面沒有，所以不會蓋到題目和筆的工具列 ----
-  const DRAWER_HOST_VIEWS = ["viewSubjects", "viewChapters", "viewFilter", "viewExams", "viewProfile"];
+  const DRAWER_HOST_VIEWS = ["viewSubjects", "viewChapters", "viewFilter", "viewExams", "viewPast", "viewProfile"];
   const MENU_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="20" y2="18"></line></svg>';
 
   function initAppDrawer() {
@@ -1461,6 +1464,7 @@
     if (go === "subjects") return openSubjectHub();
     if (go === "mistakes") return openFilterExplorer({ originView: "subjects", scopeSubjectId: null, presetMistakes: true });
     if (go === "exams") return mockExam?.openLobby({ originView: "subjects", subjectId: null });
+    if (go === "past") return openPastPapers();
     if (go === "profile") return profilePage?.open({ origin: "subjects" });
     if (go === "news") return openReleaseNotes();
     if (go === "admin") {
@@ -1472,9 +1476,11 @@
   }
 
   function drawerActiveKey() {
+    const inPast = sync.isPastPaperSubject(state.currentSubjectId);
+    if (state.view === "past" || (state.view === "chapters" && inPast)) return "past";
     if (state.view === "subjects" || state.view === "chapters") return "subjects";
     if (state.view === "filter") return state.filterIsMistakes ? "mistakes" : "";
-    if (state.view === "exams") return "exams";
+    if (state.view === "exams") return sync.isPastPaperSubject(mockExam?.lobbySubjectId) ? "past" : "exams";
     if (state.view === "profile") return "profile";
     return "";
   }
@@ -1876,6 +1882,82 @@
   }
 
   // --------------------------------------------------------------------------
+  // 歷屆試題 (#viewPast): one card per year and subject. 整卷計時 opens that subject's
+  // full papers in the mock-exam list; 依單元練習 opens the year's questions grouped by
+  // 108 課綱冊次 (the chapter's concept rows).
+  // --------------------------------------------------------------------------
+  async function openPastPapers() {
+    updateTeacherBanners();
+    await sync.loadCatalog();
+    state.attempts = await sync.loadAttemptMetadata();
+    renderPastPapers();
+    showView("past");
+  }
+
+  function renderPastPapers() {
+    const root = document.getElementById("pastContent");
+    if (!root) return;
+    const subjects = sync.getVisiblePastSubjects();
+    const staff = sync.canSeeTrialQuestions();
+    const blocks = subjects.map((sub) => {
+      const chapters = (sub.chapters || []).filter((c) => c.is_active !== false);
+      if (!chapters.length) return "";
+      const exams = sync.getVisibleMockExams(sub.id);
+      const cards = chapters.map((ch) => {
+        const qs = ch.questions || [];
+        const done = qs.filter((q) => isAttemptDone(state.attempts[q.id])).length;
+        const pct = qs.length ? Math.round((done / qs.length) * 100) : 0;
+        const revCnt = qs.filter((q) => isInMistakeBook(state.attempts[q.id])).length;
+        const trialN = staff ? sync.chapterTrialQuestions(ch.id).length : 0;
+        const exam = exams.find((ex) => ex.chapter_id === ch.id);
+        return `
+          <article class="hub-card">
+            <div class="hub-card-top">
+              <span class="badge dark">${F.escapeHtml(ch.code || "")}</span>
+              <span class="badge">${qs.length} 題${exam ? `・整卷 ${exam.time_limit_minutes} 分鐘` : ""}</span>
+              ${trialN ? `<span class="badge warn" title="只有你看得到">試寫 ${trialN} 題</span>` : ""}
+            </div>
+            <h3>${F.escapeHtml(ch.title)}</h3>
+            <p class="desc">${F.escapeHtml(ch.description || sub.description || "")}</p>
+            <div>
+              <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+              <div class="progress-meta" style="margin-top:6px;">
+                <span>練過 ${done} / ${qs.length} 題（${pct}%）</span>
+                <span>待複習 ${revCnt} 題</span>
+              </div>
+            </div>
+            <div class="hub-card-actions" style="flex-wrap:wrap;">
+              ${exam ? `<button type="button" class="btn primary" data-past-exam="${F.escapeHtml(sub.id)}">整卷計時</button>` : ""}
+              <button type="button" class="btn${exam ? "" : " primary"}" data-past-units="${F.escapeHtml(ch.id)}" data-past-sub="${F.escapeHtml(sub.id)}"${ch.rows?.length ? "" : " disabled"}>${ch.rows?.length ? "依單元練習" : "尚無題目"}</button>
+            </div>
+          </article>`;
+      }).join("");
+      const name = String(sub.title || "").replace(/^歷屆試題・/, "");
+      return `
+        <h3 class="section-label">${F.escapeHtml(name)}</h3>
+        <div class="card-grid">${cards}</div>`;
+    }).join("");
+    root.innerHTML = blocks.trim()
+      ? blocks
+      : `<div class="empty-state">目前還沒有開放的歷屆試題，老師開放後會出現在這裡。</div>`;
+
+    root.querySelectorAll("[data-past-exam]").forEach((btn) => {
+      btn.addEventListener("click", () => window.withButtonLoading(btn, () => (
+        mockExam?.openLobby({ originView: "past", subjectId: btn.dataset.pastExam })
+      )));
+    });
+    root.querySelectorAll("[data-past-units]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const ch = sync.catalog.byChapterId.get(btn.dataset.pastUnits);
+        if (!ch) return;
+        state.currentSubjectId = btn.dataset.pastSub;
+        const resume = getChapterResumePoint(ch) || { rowIdx: 0, variantIdx: 0 };
+        window.withButtonLoading(btn, () => openChapterWorkspace(ch.id, resume.rowIdx, resume.variantIdx, "past"));
+      });
+    });
+  }
+
+  // --------------------------------------------------------------------------
   // Layer 3: Chapter Hub
   // --------------------------------------------------------------------------
   async function openChapterHub(subjectId) {
@@ -1893,6 +1975,8 @@
       return;
     }
     document.getElementById("chHubTitle").textContent = sub.title;
+    const chBackLabel = document.querySelector("#backToSubjectsBtn span");
+    if (chBackLabel) chBackLabel.textContent = sync.isPastPaperSubject(sub) ? "歷屆試題" : "科目";
     document.getElementById("chHubSub").textContent = sub.subtitle || "";
     document.getElementById("chHubHeading").textContent = sub.title;
 
@@ -2518,7 +2602,9 @@
       state.variantIndex = Math.max(0, Math.min(state.variantIndex, row.questions.length - 1));
 
       document.getElementById("wsBackLabel").textContent =
-        state.wsReturnView === "admin" ? "管理後台" : state.wsReturnView === "subjects" ? "首頁" : "章節";
+        state.wsReturnView === "admin" ? "管理後台"
+          : state.wsReturnView === "subjects" ? "首頁"
+          : state.wsReturnView === "past" ? "歷屆試題" : "章節";
     } else {
       state.playlistIndex = Math.max(0, Math.min(state.playlistIndex, Math.max(0, state.playlistQuestions.length - 1)));
       document.getElementById("wsBackLabel").textContent =
@@ -3838,7 +3924,7 @@
         });
       });
     });
-    ["subReturnAdminBtn", "chReturnAdminBtn", "wsReturnAdminBtn"].forEach((id) => {
+    ["subReturnAdminBtn", "chReturnAdminBtn", "wsReturnAdminBtn", "pastReturnAdminBtn"].forEach((id) => {
       const btn = document.getElementById(id);
       btn?.addEventListener("click", () => {
         if (!sync.requireOnline("返回管理儀表板")) return;
@@ -3860,9 +3946,16 @@
     });
 
     // Navigation back buttons
+    const pastBackBtn = document.getElementById("pastBackBtn");
+    pastBackBtn?.addEventListener("click", () => {
+      window.withButtonLoading(pastBackBtn, () => openSubjectHub());
+    });
     const backToSubjectsBtn = document.getElementById("backToSubjectsBtn");
     backToSubjectsBtn.addEventListener("click", () => {
-      window.withButtonLoading(backToSubjectsBtn, () => openSubjectHub());
+      // A 歷屆試題 subject's year list goes back to the 歷屆試題 page.
+      window.withButtonLoading(backToSubjectsBtn, () => (
+        sync.isPastPaperSubject(state.currentSubjectId) ? openPastPapers() : openSubjectHub()
+      ));
     });
     const filterBackBtn = document.getElementById("filterBackBtn");
     filterBackBtn.addEventListener("click", () => {
@@ -3922,6 +4015,8 @@
           showView("filter");
         } else if (state.wsReturnView === "subjects") {
           await openSubjectHub();
+        } else if (state.wsReturnView === "past") {
+          await openPastPapers();
         } else if (state.currentSubjectId) {
           await openChapterHub(state.currentSubjectId);
         } else {
@@ -4600,6 +4695,8 @@
         if (targetView === "admin") {
           sync.viewingStudentId = null;
           await openAdminView();
+        } else if (targetView === "past") {
+          await openPastPapers();
         } else if (targetView === "chapters" && (subjectId || state.currentSubjectId)) {
           await openChapterHub(subjectId || state.currentSubjectId);
         } else {

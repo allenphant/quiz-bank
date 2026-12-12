@@ -436,6 +436,46 @@
   </section>
 
   <!-- ======================================================================
+       VIEW 5B-2: 歷屆試題 — past papers by subject and year
+       ====================================================================== -->
+  <section id="viewPast" class="view-screen">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-group">
+          <button type="button" class="btn sm" id="pastBackBtn" aria-label="回到首頁">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>
+            <span>首頁</span>
+          </button>
+          <div style="min-width:0;">
+            <div class="brand-title">歷屆試題</div>
+            <div class="brand-sub">大考中心公布試題・附詳解</div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="status-pill sync-pill" title="點擊查看同步狀態" aria-label="同步狀態" aria-expanded="false"><span class="status-dot"></span></button>
+        </div>
+      </div>
+    </header>
+
+    <div class="teacher-banner hidden" id="pastTeacherBanner">
+      <div class="teacher-banner-inner">
+        <span id="pastTeacherBannerText">檢視模式</span>
+        <button type="button" class="btn sm" id="pastReturnAdminBtn">返回管理儀表板</button>
+      </div>
+    </div>
+
+    <main class="hub-wrap">
+      <div class="hub-header">
+        <div>
+          <h2>歷屆試題</h2>
+          <p>每一年一份考卷：可以整卷計時，照考試的時間和配分寫；也可以依單元練，題目照 108 課綱冊次分組。</p>
+        </div>
+      </div>
+      <div id="pastContent"></div>
+    </main>
+  </section>
+
+  <!-- ======================================================================
        VIEW 5C: FULL MOCK EXAM ROOM & POST-SUBMIT REVIEWER
        ====================================================================== -->
   <section id="viewExamPaper" class="view-screen">
@@ -668,6 +708,10 @@
       <button type="button" class="sb-nav-btn" data-go="exams">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2 2"></path><path d="M9 2h6"></path></svg>
         <span>模擬考</span>
+      </button>
+      <button type="button" class="sb-nav-btn" data-go="past">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v5h5"></path><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"></path><path d="M12 7v5l4 2"></path></svg>
+        <span>歷屆試題</span>
       </button>
       <button type="button" class="sb-nav-btn" data-go="profile">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
