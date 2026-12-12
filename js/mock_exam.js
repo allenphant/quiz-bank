@@ -130,6 +130,63 @@
     return list;
   }
 
+  // --------------------------------------------------------------------------
+  // Exam card facts (模擬考卷列表 and 歷屆試題 cards): what a student wants before pressing
+  // start — how hard, which units, which question types, and how they did before.
+  // --------------------------------------------------------------------------
+  const EXAM_TYPE_LABELS = [
+    ["single_choice", "單選"],
+    ["multi_choice", "多選"],
+    ["free_response", "手寫"]
+  ];
+
+  // 難度 1–5 set by the teacher in mock_exams.difficulty
+  // (supabase/migrations/20261212_exam_card_meta.sql). Later this can prefer a value
+  // calibrated from real score rates (e.g. ex.difficulty_calibrated) without touching
+  // the card: only this function decides which number is shown.
+  function examDifficulty(ex) {
+    const n = Math.round(Number(ex?.difficulty_calibrated ?? ex?.difficulty));
+    return n >= 1 && n <= 5 ? n : null;
+  }
+
+  // Reference constants (原子量, R …) shown on the paper once the exam starts.
+  // mock_exams.constants first; before that column exists, the 參考… part of the old
+  // description.
+  function examConstants(ex) {
+    const own = String(ex?.constants || "").trim();
+    if (own) return own;
+    const m = String(ex?.description || "").match(/參考(?:原子量|數據|常數)[\s\S]*$/);
+    return m ? m[0].trim() : "";
+  }
+
+  function examTypeLine(items) {
+    const counts = new Map();
+    for (const it of items) {
+      const t = it.question?.question_type || "";
+      counts.set(t, (counts.get(t) || 0) + 1);
+    }
+    const parts = EXAM_TYPE_LABELS
+      .filter(([t]) => counts.get(t))
+      .map(([t, label]) => `${counts.get(t)} ${label}`);
+    const known = new Set(EXAM_TYPE_LABELS.map(([t]) => t));
+    const other = [...counts.entries()].filter(([t]) => !known.has(t)).reduce((n, [, c]) => n + c, 0);
+    if (other) parts.push(`${other} 其他`);
+    return parts.join("・");
+  }
+
+  // Unit tags: the concept rows (單元) the exam's questions belong to, in syllabus order.
+  function examScopeTags(items, byRowId) {
+    const seen = new Map();
+    for (const it of items) {
+      const row = byRowId?.get(it.question?.row_id);
+      if (!row) continue;
+      const label = String(row.cat_short || row.title || "").trim();
+      if (!label || seen.has(label)) continue;
+      seen.set(label, Number(row.sort_order) || 0);
+    }
+    return [...seen.entries()].sort((a, b) => a[1] - b[1]).map(([label]) => label);
+  }
+
   function isStrategyHintGiven(text) {
     return /^提示[：:]/.test(String(text || "").trim());
   }
@@ -544,8 +601,8 @@
       const past = sub && this.sync.isPastPaperSubject(sub);
       document.getElementById("examsTitle").textContent = sub ? `${sub.title}・${past ? "整卷計時" : "模擬考卷"}` : "全部模擬考";
       document.getElementById("examsSub").textContent = sub
-        ? "只看這一科・限時實戰測驗・交卷自動計分並收錄錯題"
-        : "所有科目・限時實戰測驗・含未曝光新題・交卷自動計分並收錄錯題";
+        ? "只看這一科・限時作答，交卷自動計分，錯題收進錯題本"
+        : "所有科目・限時作答，交卷自動計分，錯題收進錯題本";
 
       const grid = document.getElementById("examsGrid");
       if (!grid) return;
@@ -561,14 +618,11 @@
         const mySessions = this.sessions.filter((s) => s.exam_id === ex.id);
         const inProgress = mySessions.find((s) => s.status === "in_progress");
         const submitted = mySessions.filter((s) => s.status === "submitted");
-        const bestScore = submitted.length > 0
-          ? Math.max(...submitted.map((s) => Number(s.total_score) || 0))
-          : null;
-
+        // Past attempts stay reachable, folded away so the card shows the summary first.
         const historyHtml = submitted.length > 0
-          ? `<div class="exam-history-list">
-               <div class="exam-history-head">歷史測驗紀錄（共 ${submitted.length} 次）</div>
-               ${submitted.slice(0, 4).map((s) => `
+          ? `<details class="exam-history-list">
+               <summary class="exam-history-head">歷次紀錄（${submitted.length} 次）</summary>
+               ${submitted.map((s) => `
                  <div class="exam-history-row">
                    <div>
                      <strong>第 ${s.attempt_no || 1} 次・${formatScoreNum(s.total_score)} / ${formatScoreNum(s.max_score || ex.total_points)} 分</strong>
@@ -577,8 +631,8 @@
                    <button type="button" class="btn sm" data-review-session="${F.escapeHtml(s.client_session_id)}" data-exam-id="${F.escapeHtml(ex.id)}">檢視考卷</button>
                  </div>
                `).join("")}
-             </div>`
-          : `<div class="exam-history-empty">尚未作答過這份考卷</div>`;
+             </details>`
+          : "";
 
         const remainSec = inProgress
           ? Math.max(0, ex.time_limit_minutes * 60 - (Number(inProgress.duration_seconds) || 0))
@@ -601,10 +655,9 @@
             <div class="hub-card-top">
               <span class="badge dark">${ex.time_limit_minutes} 分鐘・滿分 ${ex.total_points} 分</span>
               <span class="badge">${items.length} 題</span>
-              ${bestScore !== null ? `<span class="badge ok">最高 ${formatScoreNum(bestScore)} 分</span>` : `<span class="badge info">未測驗</span>`}
             </div>
             <h3>${F.escapeHtml(ex.title)}</h3>
-            <p class="desc">${F.escapeHtml(ex.description || ex.subtitle || "")}</p>
+            ${this.examFactsHtml(ex, { items, sessions: mySessions })}
             ${reviewHtml}
             ${historyHtml}
             ${!inspecting ? `
@@ -651,6 +704,53 @@
           if (s) window.withButtonLoading(btn, () => this.openExamSession(btn.dataset.examId, s, { readOnly: this.sync.isViewingStudent() }));
         });
       });
+    }
+
+    // The four lines on an exam card: 難度, 範圍, 題型, 我的紀錄. Shared with the
+    // 歷屆試題 page (app.js), which calls loadSessions() first.
+    examFactsHtml(ex, { items = null, sessions = null } = {}) {
+      const list = items || flattenExamItems(ex, this.sync.catalog.byQuestionId);
+      const mine = (sessions || this.sessions || []).filter((s) => s.exam_id === ex.id);
+      const submitted = mine.filter((s) => s.status === "submitted");
+
+      const level = examDifficulty(ex);
+      const staff = this.sync.canSeeTrialQuestions();
+      const starsHtml = level
+        ? `<span class="exam-stars" role="img" aria-label="難度 ${level} / 5">${"★".repeat(level)}<span class="exam-stars-off">${"★".repeat(5 - level)}</span></span>`
+        : "";
+
+      const tags = examScopeTags(list, this.sync.catalog.byRowId);
+      const shownTags = tags.slice(0, 4);
+      const scopeHtml = shownTags.length
+        ? `${shownTags.map((t) => `<span class="exam-scope-tag">${F.escapeHtml(t)}</span>`).join("")}${tags.length > shownTags.length ? `<span class="exam-scope-more">等 ${tags.length} 個單元</span>` : ""}`
+        : "";
+
+      let recordHtml = `<span class="exam-fact-muted">還沒寫過</span>`;
+      if (submitted.length) {
+        const best = submitted.reduce((b, s) => ((Number(s.total_score) || 0) > (Number(b.total_score) || 0) ? s : b), submitted[0]);
+        const attempts = this.getAttempts?.() || {};
+        const open = list.filter((it) => this.isInMistakeBook(attempts[it.question.id])).length;
+        recordHtml = [
+          `最高 <strong>${formatScoreNum(best.total_score)}</strong> / ${formatScoreNum(best.max_score || ex.total_points)} 分`,
+          `寫過 ${submitted.length} 次`,
+          open ? `<span class="exam-fact-warn">${open} 題錯題還沒訂正</span>` : "錯題都訂正完了"
+        ].join("・");
+      } else if (mine.some((s) => s.status === "in_progress")) {
+        recordHtml = `<span class="exam-fact-muted">寫到一半，還沒交卷</span>`;
+      }
+
+      const rows = [
+        starsHtml ? ["難度", starsHtml] : (staff ? ["難度", `<span class="exam-fact-muted">還沒標（只有老師看得到這行）</span>`] : null),
+        scopeHtml ? ["範圍", `<span class="exam-scope">${scopeHtml}</span>`] : null,
+        ["題型", F.escapeHtml(examTypeLine(list))],
+        ["我的紀錄", recordHtml]
+      ].filter(Boolean);
+      return `<dl class="exam-facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+    }
+
+    async loadSessions() {
+      this.sessions = await this.sync.loadMockExamSessions();
+      return this.sessions;
     }
 
     // Admin entry: inspect a specific student's submitted mock exam paper with strokes!
@@ -965,15 +1065,22 @@
       const stack = document.getElementById("examDocStack");
       if (!host || !stack) return;
 
+      // Constants (原子量, R …) sit on the paper, not on the lobby card.
+      const constants = examConstants(exam);
+      const constantsHtml = constants
+        ? `<div class="exam-constants-strip"><strong>可能用到的數據</strong><span>${F.escapeHtml(constants)}</span></div>`
+        : "";
+
       let html = "";
       if (isSubmitted) {
         html += `<div id="examScoreSummaryMount">${this.buildScoreSummaryHtml()}</div>`;
+        html += constantsHtml;
       } else {
         html += `
           <div class="exam-intro-strip">
             <div><strong>測驗規則：</strong>本卷共 ${this.flatItems.length} 題，限時 ${exam.time_limit_minutes} 分鐘，滿分 ${exam.total_points} 分。</div>
             <div style="font-size:12.5px; color:var(--fg-muted); margin-top:3px;">作答期間已鎖定「基礎觀念」「解題思路」與「詳解」；手寫演算與選項皆自動暫存（離線亦可正常作答與交卷）。</div>
-          </div>`;
+          </div>${constantsHtml}`;
       }
 
       let lastSecIdx = -1;
