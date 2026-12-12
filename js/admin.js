@@ -63,6 +63,10 @@
         sidebar.classList.toggle("mobile-open");
       });
 
+      // Any button in the sidebar (tabs, 個人資料, 答題畫面, 設定, 登出) closes the phone overlay.
+      sidebar?.addEventListener("click", (e) => {
+        if (e.target.closest("button") && !e.target.closest("#toggleSidebarBtn")) sidebar.classList.remove("mobile-open");
+      });
       document.getElementById("adminNav")?.addEventListener("click", (e) => {
         const btn = e.target.closest("[data-tab]");
         if (!btn) return;
@@ -137,7 +141,7 @@
       this.updateNavState();
       if (!this.sync.requireOnline("開啟管理儀表板")) {
         document.getElementById("adminMainBody").innerHTML =
-          `<div class="empty-state">目前處於離線狀態，管理儀表板需要網路連線才能載入學員與雲端題庫資料。<br>您仍可點擊左下角「進入題庫作答視角」進行離線練習。</div>`;
+          `<div class="empty-state">目前處於離線狀態，管理儀表板需要網路連線才能載入學員與雲端題庫資料。<br>您仍可點擊左側選單的「切換到答題畫面」進行離線練習。</div>`;
         return;
       }
       await this.refresh();

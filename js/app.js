@@ -386,6 +386,7 @@
   // View Router & Status Sync
   // --------------------------------------------------------------------------
   function showView(viewName) {
+    closeAppDrawer();
     if (state.view === "workspace" && viewName !== "workspace") {
       timeTracker.stop();
       practiceClock.stop();
@@ -1186,6 +1187,106 @@
     paintProfileEntryAvatar(sync.profile?.display_name || "");
     if (state.view === "profile" && !sync.isViewingStudent()) profilePage?.render?.();
   });
+
+  // ---- 左側選單（學生畫面）：只掛在列表類畫面，作答與考卷畫面沒有，所以不會蓋到題目和筆的工具列 ----
+  const DRAWER_HOST_VIEWS = ["viewSubjects", "viewChapters", "viewFilter", "viewExams", "viewProfile"];
+  const MENU_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="20" y2="18"></line></svg>';
+
+  function initAppDrawer() {
+    const drawer = document.getElementById("appDrawer");
+    const backdrop = document.getElementById("appDrawerBackdrop");
+    if (!drawer || drawer.dataset.bound === "1") return;
+    drawer.dataset.bound = "1";
+    DRAWER_HOST_VIEWS.forEach((id) => {
+      const group = document.querySelector(`#${id} .topbar .brand-group`);
+      if (!group || group.querySelector(".app-menu-btn")) return;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn icon-only app-menu-btn";
+      b.title = "選單";
+      b.setAttribute("aria-label", "開啟選單");
+      b.innerHTML = MENU_ICON;
+      b.addEventListener("click", openAppDrawer);
+      group.prepend(b);
+    });
+    backdrop?.addEventListener("click", closeAppDrawer);
+    document.getElementById("appDrawerCloseBtn")?.addEventListener("click", closeAppDrawer);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && drawer.classList.contains("open")) closeAppDrawer();
+    });
+    drawer.addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn || btn.id === "appDrawerCloseBtn") return;
+      const go = btn.dataset.go;
+      // 設定、登出有自己的處理；這裡只負責把選單收起來
+      if (!go) { if (!btn.classList.contains("logout-btn")) closeAppDrawer(); return; }
+      window.withButtonLoading(btn, async () => {
+        closeAppDrawer();
+        await drawerGo(go);
+      });
+    });
+    document.querySelectorAll(".app-settings-btn").forEach((btn) => {
+      btn.addEventListener("click", () => window.AppSettings?.open?.());
+    });
+  }
+
+  async function drawerGo(go) {
+    if (go === "subjects") return openSubjectHub();
+    if (go === "mistakes") return openFilterExplorer({ originView: "subjects", scopeSubjectId: null, presetMistakes: true });
+    if (go === "exams") return mockExam?.openLobby({ originView: "subjects", subjectId: null });
+    if (go === "profile") return profilePage?.open({ origin: "subjects" });
+    if (go === "news") return openReleaseNotes();
+    if (go === "admin") {
+      if (!sync.requireOnline("開啟管理儀表板")) return;
+      sync.viewingStudentId = null;
+      showView("admin");
+      return admin.open();
+    }
+  }
+
+  function drawerActiveKey() {
+    if (state.view === "subjects" || state.view === "chapters") return "subjects";
+    if (state.view === "filter") return document.getElementById("filterTitle")?.textContent === "錯題本" ? "mistakes" : "";
+    if (state.view === "exams") return "exams";
+    if (state.view === "profile") return "profile";
+    return "";
+  }
+
+  function openAppDrawer() {
+    const drawer = document.getElementById("appDrawer");
+    if (!drawer) return;
+    const AS = window.AppSettings;
+    const viewing = sync.isViewingStudent();
+    const stu = viewing ? (sync.students.find((s) => s.id === sync.viewingStudentId) || {}) : null;
+    const look = viewing ? (AS?.lookOf ? AS.lookOf(stu) : null) : (AS?.getProfileLook ? AS.getProfileLook() : null);
+    const name = look?.displayName || (viewing ? stu.display_name : sync.profile?.display_name) || "我";
+    const avatarEl = document.getElementById("appDrawerAvatar");
+    if (avatarEl) {
+      avatarEl.classList.toggle("has-img", Boolean(look?.avatarData));
+      if (look?.avatarData) avatarEl.innerHTML = `<img src="${F.escapeHtml(look.avatarData)}" alt="">`;
+      else avatarEl.textContent = Array.from(String(name).trim())[0] || "我";
+    }
+    document.getElementById("appDrawerName").textContent = name;
+    document.getElementById("appDrawerSub").textContent = viewing ? "正在看這位學員的畫面" : (sync.user?.email || "");
+    document.getElementById("appDrawerAdminBtn")?.classList.toggle("hidden", !sync.isTeacher());
+    const active = drawerActiveKey();
+    drawer.querySelectorAll("[data-go]").forEach((b) => b.classList.toggle("active", b.dataset.go === active));
+    closeSyncPopover();
+    document.getElementById("appDrawerBackdrop").hidden = false;
+    drawer.classList.add("open");
+    drawer.setAttribute("aria-hidden", "false");
+    document.body.classList.add("app-drawer-open");
+  }
+
+  function closeAppDrawer() {
+    const drawer = document.getElementById("appDrawer");
+    if (!drawer || !drawer.classList.contains("open")) return;
+    drawer.classList.remove("open");
+    drawer.setAttribute("aria-hidden", "true");
+    const bd = document.getElementById("appDrawerBackdrop");
+    if (bd) bd.hidden = true;
+    document.body.classList.remove("app-drawer-open");
+  }
 
   function renderSubjectHub() {
     const subjects = sync.getVisibleSubjects();
@@ -3486,6 +3587,8 @@
       });
     });
 
+    initAppDrawer();
+
     // Logout buttons (blocked when offline so unsynced local work is never lost)
     document.querySelectorAll(".logout-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -4089,14 +4192,11 @@
     setTopLoading(true);
     try {
       updateTeacherBanners();
-      if (sync.isTeacher() && !isOfflineBoot && sync.checkOnline()) {
-        showView("admin");
-        await admin.open("overview");
-      } else {
-        await openSubjectHub();
-        if (isOfflineBoot) {
-          showToast("已啟用離線模式，可正常作答並在連網後自動同步");
-        }
+      // Admins land on the same answering view as students (Allen, Dec 12);
+      // the back office is one tap away in the left menu or the 管理後台 button.
+      await openSubjectHub();
+      if (isOfflineBoot) {
+        showToast("已啟用離線模式，可正常作答並在連網後自動同步");
       }
     } finally {
       setTopLoading(false);
