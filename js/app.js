@@ -2793,7 +2793,7 @@
         hint: hExp.strokes.length + (hintInk?.overlayStrokes?.length || 0)
       });
       updateCardStatusUI(slideEl, att);
-      sync.scheduleSaveAttempt(q, att);
+      sync.scheduleSaveAttempt(q, att, { ink: true });
       emitPracticeInk(merged, qExp.pad_height);
     };
 

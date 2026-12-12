@@ -1174,11 +1174,15 @@
     // ------------------------------------------------------------------------
     // Student Attempt Saving (Immediate IndexedDB Persist + Cloud Upsert Queue)
     // ------------------------------------------------------------------------
-    scheduleSaveAttempt(question, record, { immediate = false } = {}) {
+    // ink: true only when the ink itself changed (a stroke, an erase, a retry).
+    // Every other save (timer tick, option tap, bookmark, reveal) is metadata
+    // only, so an out-of-date copy of the ink held in memory can never be
+    // uploaded over the saved ink by a save that had nothing to do with ink.
+    scheduleSaveAttempt(question, record, { immediate = false, ink = false } = {}) {
       if (!question || !this.user || this.isViewingStudent()) return;
       const qId = question.id;
       const uid = this.user.id;
-      const strokes = Array.isArray(record.strokes) ? record.strokes : undefined;
+      const strokes = ink && Array.isArray(record.strokes) ? record.strokes : undefined;
       const payload = {
         user_id: uid,
         subject_id: question.subject_id,
@@ -1194,17 +1198,16 @@
         solve_seconds: Math.max(0, Math.round(Number(record.solve_seconds) || 0)),
         review_seconds: Math.max(0, Math.round(Number(record.review_seconds) || 0)),
         opened_concept: !!record.opened_concept,
-        opened_hint: !!record.opened_hint,
-        pad_height: record.pad_height || 260
+        opened_hint: !!record.opened_hint
       };
 
+      // has_strokes / stroke_count / pad_height travel only with the strokes they
+      // describe, so a metadata save can't mark saved ink as gone or shrink its pad.
       if (strokes !== undefined) {
+        payload.pad_height = record.pad_height || 260;
         payload.strokes = strokes;
         payload.has_strokes = strokes.length > 0;
         payload.stroke_count = strokes.length;
-      } else {
-        payload.has_strokes = !!record.has_strokes;
-        payload.stroke_count = Number(record.stroke_count) || 0;
       }
 
       // Only touch detailCache / IndexedDB detail store when strokes are actually provided!
@@ -1225,6 +1228,7 @@
       // save that still carries strokes, or those strokes never reach the cloud.
       const prevEntry = this.pendingPayloads.get(qId);
       if (strokes === undefined && Array.isArray(prevEntry?.payload?.strokes)) {
+        payload.pad_height = prevEntry.payload.pad_height;
         payload.strokes = prevEntry.payload.strokes;
         payload.has_strokes = payload.strokes.length > 0;
         payload.stroke_count = payload.strokes.length;
@@ -1303,13 +1307,13 @@
         solve_seconds: Math.max(0, Math.round(Number(raw.solve_seconds) || 0)),
         review_seconds: Math.max(0, Math.round(Number(raw.review_seconds) || 0)),
         opened_concept: !!raw.opened_concept,
-        opened_hint: !!raw.opened_hint,
-        has_strokes: !!raw.has_strokes,
-        stroke_count: Number(raw.stroke_count) || 0,
-        pad_height: Number(raw.pad_height) || 260
+        opened_hint: !!raw.opened_hint
       };
       if (Array.isArray(raw.strokes)) {
+        out.pad_height = Number(raw.pad_height) || 260;
         out.strokes = raw.strokes;
+        out.has_strokes = raw.strokes.length > 0;
+        out.stroke_count = raw.strokes.length;
       }
       return out;
     }
@@ -1330,7 +1334,7 @@
           if (!Array.isArray(payload.strokes)) {
             const prev = await this.store.get("pending_attempts", `${uid}::${qId}`);
             if (Array.isArray(prev?.strokes)) {
-              toQueue = { ...payload, strokes: prev.strokes, has_strokes: prev.strokes.length > 0, stroke_count: prev.strokes.length };
+              toQueue = { ...payload, pad_height: prev.pad_height, strokes: prev.strokes, has_strokes: prev.strokes.length > 0, stroke_count: prev.strokes.length };
             }
           }
           if (writeAhead) this.writeAheadKeys.add(`a::${qId}`);
@@ -2015,7 +2019,7 @@
       this.detailCache.set(`${uid}::${qId}`, detail);
       await this.store?.setDetail(uid, qId, detail);
 
-      this.scheduleSaveAttempt(question, nextAttempt, { immediate: true });
+      this.scheduleSaveAttempt(question, nextAttempt, { immediate: true, ink: true });
       await this.refreshPendingCount();
       return { attempt: nextAttempt, revisions: detail.revisions };
     }
