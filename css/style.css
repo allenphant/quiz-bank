@@ -679,6 +679,60 @@ html, body {
 .quick-count-wrap { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; line-height: 1.15; }
 .quick-count-note { font-size: 11px; font-weight: 600; color: var(--fg-muted); white-space: nowrap; margin-top: 2px; }
 
+/* 科目裡的本科入口：一排小按鈕，刻意比首頁的大卡片小 */
+.quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+.quick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 6px 8px 6px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s;
+}
+.quick-chip:hover { border-color: var(--primary); }
+.quick-chip-icon { display: inline-flex; align-items: center; color: var(--fg-muted); }
+.quick-chip-icon svg { width: 15px; height: 15px; }
+.quick-chip-label { white-space: nowrap; }
+.quick-chip-count {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.quick-chip.is-loading { pointer-events: none; cursor: wait; }
+.quick-chip.is-loading .quick-chip-count { position: relative; color: transparent; }
+.quick-chip.is-loading .quick-chip-count::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 11px;
+  height: 11px;
+  margin: -6.5px 0 0 -6.5px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--fg) 20%, transparent);
+  border-top-color: var(--fg);
+  animation: btnInlineSpin 0.65s linear infinite;
+}
+
 /* 代幣與成就 */
 .token-panel {
   background: var(--surface);

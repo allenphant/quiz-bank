@@ -1928,40 +1928,26 @@
     const mistakeCount = allSubQs.filter((q) => isInMistakeBook(state.attempts[q.id])).length;
     const subExams = sync.getVisibleMockExams(sub.id);
 
+    document.getElementById("chapterQuickLabel").textContent = `${sub.title}・本科練習`;
     document.getElementById("chapterQuickStrip").innerHTML = `
-      <button type="button" class="quick-card" id="chMistakeCard">
-        <div class="quick-card-left">
-          <div class="quick-icon" style="color:var(--warn);">${STAR_FILLED}</div>
-          <div>
-            <div class="quick-title">本科錯題本</div>
-            <div class="quick-sub">待複習題目集中重練</div>
-          </div>
-        </div>
-        <div class="quick-count">${mistakeCount}</div>
+      <button type="button" class="quick-chip" id="chMistakeCard">
+        <span class="quick-chip-icon" style="color:var(--warn);" aria-hidden="true">${STAR_FILLED}</span>
+        <span class="quick-chip-label">本科錯題本</span>
+        <span class="quick-chip-count">${mistakeCount}</span>
       </button>
-      <button type="button" class="quick-card" id="chExamsCard">
-        <div class="quick-card-left">
-          <div class="quick-icon" style="color:var(--info);">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path><rect width="6" height="4" x="9" y="3" rx="1"></rect><path d="m9 14 2 2 4-4"></path></svg>
-          </div>
-          <div>
-            <div class="quick-title">本科模擬考卷</div>
-            <div class="quick-sub">限時實戰測驗・自動計分與詳解</div>
-          </div>
-        </div>
-        <div class="quick-count">${subExams.length}</div>
+      <button type="button" class="quick-chip" id="chExamsCard">
+        <span class="quick-chip-icon" style="color:var(--info);" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path><rect width="6" height="4" x="9" y="3" rx="1"></rect><path d="m9 14 2 2 4-4"></path></svg>
+        </span>
+        <span class="quick-chip-label">本科模擬考卷</span>
+        <span class="quick-chip-count">${subExams.length}</span>
       </button>
-      <button type="button" class="quick-card" id="chFilterCard">
-        <div class="quick-card-left">
-          <div class="quick-icon">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
-          </div>
-          <div>
-            <div class="quick-title">依標籤篩選練習</div>
-            <div class="quick-sub">跨章節挑選題型、附圖表或能力標籤</div>
-          </div>
-        </div>
-        <div class="quick-count">${subQs.length}</div>
+      <button type="button" class="quick-chip" id="chFilterCard">
+        <span class="quick-chip-icon" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+        </span>
+        <span class="quick-chip-label">本科依標籤篩選</span>
+        <span class="quick-chip-count">${subQs.length}</span>
       </button>
     `;
 
