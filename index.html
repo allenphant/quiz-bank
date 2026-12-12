@@ -67,7 +67,9 @@
   <!-- ======================================================================
        VIEW 1: LOGIN GATE
        ====================================================================== -->
-  <section id="viewLogin" class="view-screen active">
+  <!-- Not shown until the app knows nobody is signed in (js/app.js boot): a sign-in form on screen
+       while the app loads makes iPhone/iPad offer saved passwords, which looks like a sign-out. -->
+  <section id="viewLogin" class="view-screen">
     <div class="login-shell">
       <div class="login-card">
         <div class="login-head">
