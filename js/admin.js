@@ -2,7 +2,7 @@
  * Admin Dashboard Controller (Style B: shadcn-admin Monochrome Zinc)
  * Tabs:
  *   1. overview  — 4 KPI cards, SVG Concept Mastery Chart, Recent Activity Feed, CSV Export
- *   2. students  — Searchable Data Table, inline rename, per-student subject permissions, study time stats
+ *   2. students  — Searchable list (cards on iPad portrait/phone), inline rename on Enter/blur, subject access via a searchable dialog, staff listed apart
  *   3. review    — Multi-dimension Review Queue (timing, concept/hint telemetry, 1-click jump to student canvas)
  *   4. questions — Online Question & 7-Block Structured Solution Editor, Soft Archive, 1-Click JSON Import/Export
  *   5. tokens    — 代幣與成就: per-student balance, achievements, ledger, manual adjust
@@ -50,6 +50,8 @@
       this.showArchived = false;
       this.newStudentOpen = false;
       this.newStudentResult = null;
+      this.newStudentSubjects = [];
+      this.subjectModalState = null;
 
       this.bindShellEvents();
     }
@@ -214,45 +216,6 @@
       const buf = new Uint32Array(8);
       crypto.getRandomValues(buf);
       return [...buf].map((n) => chars[n % chars.length]).join("");
-    }
-
-    buildNewStudentHtml(subjects) {
-      const r = this.newStudentResult;
-      const resultHtml = r ? `
-        <div class="account-result">
-          <strong>已建立帳號，請把下面的帳號和密碼交給學員：</strong>
-          <div>名稱：${F.escapeHtml(r.display_name || "—")}</div>
-          <div>帳號：<code>${F.escapeHtml(r.email)}</code></div>
-          <div>密碼：<code>${F.escapeHtml(r.password)}</code></div>
-          <div class="account-hint">關掉這個區塊後就看不到這組密碼了；忘記的話可以再按「重設密碼」。</div>
-        </div>` : "";
-      if (!this.newStudentOpen) return resultHtml;
-      return `
-        ${resultHtml}
-        <form class="account-form" id="newStudentForm" autocomplete="off">
-          <div class="account-form-grid">
-            <label><span>顯示名稱</span><input type="text" class="input" name="display_name" maxlength="40" placeholder="例如 王小明" required></label>
-            <label><span>登入帳號（email 格式）</span><input type="email" class="input" name="email" placeholder="例如 s01@example.com" autocapitalize="off" required></label>
-            <label><span>密碼（至少 6 個字）</span>
-              <span class="account-pw-row">
-                <input type="text" class="input" name="password" minlength="6" value="${AdminDashboard.makePassword()}" autocapitalize="off" spellcheck="false" required>
-                <button type="button" class="btn sm" id="newStudentPwBtn">換一組</button>
-              </span>
-            </label>
-          </div>
-          <div class="account-subjects">
-            <span>開放科目</span>
-            ${subjects.map((sub) => `
-              <label class="sub-perm-chip">
-                <input type="checkbox" name="subject" value="${F.escapeHtml(sub.id)}" ${sub.grant_new_students ? "checked" : ""}>
-                <span>${F.escapeHtml(sub.title)}</span>
-              </label>`).join("") || `<span style="color:var(--fg-muted); font-size:12px;">尚無科目</span>`}
-          </div>
-          <div class="account-form-actions">
-            <button type="button" class="btn sm" id="newStudentCancelBtn">取消</button>
-            <button type="submit" class="btn primary sm">建立帳號</button>
-          </div>
-        </form>`;
     }
 
     renderActiveTab() {
@@ -911,178 +874,353 @@
     // ------------------------------------------------------------------------
     // TAB 2: STUDENTS & SUBJECT PERMISSIONS
     // ------------------------------------------------------------------------
+    // 科目一多時每列只顯示摘要，按「編輯科目」開一個可搜尋的清單，按儲存才寫進資料庫。
+    getAllSubjects() {
+      return [...(this.sync.catalog.subjects || [])].sort((a, b) =>
+        (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.title || "").localeCompare(String(b.title || ""), "zh-Hant"));
+    }
+
+    subjectSummaryHtml(ids) {
+      const subjects = this.getAllSubjects();
+      if (!subjects.length) return `<span class="stu-sub-none">尚無科目</span>`;
+      const set = new Set(ids || []);
+      const names = subjects.filter((s) => set.has(s.id)).map((s) => s.title || s.id);
+      if (!names.length) return `<span class="stu-sub-none">尚未開放任何科目</span>`;
+      const shown = names.slice(0, 2).map((n) => `<span class="stu-sub-name">${F.escapeHtml(n)}</span>`).join("");
+      const more = names.length > 2 ? `<span class="stu-sub-more">等 ${names.length} 科</span>` : "";
+      return `<span class="stu-sub-count">${names.length} / ${subjects.length} 科</span>${shown}${more}`;
+    }
+
+    // 練習進度：只算這位學員有開放的科目裡的練習題（不含模考專用題），和科目大廳同一個算法。
+    studentProgress(stu, practiceQs, attsByUser) {
+      const allowed = new Set(stu.allowed_subjects || []);
+      const qs = stu.role === "student" ? practiceQs.filter((q) => allowed.has(q.subject_id)) : practiceQs;
+      const ids = new Set(qs.map((q) => q.id));
+      const atts = attsByUser.get(stu.id) || [];
+      const doneIds = new Set(atts
+        .filter((a) => ids.has(a.question_id) && (typeof a.is_correct === "boolean" || a.review_status === "mastered"))
+        .map((a) => a.question_id));
+      const total = qs.length;
+      return {
+        total,
+        done: doneIds.size,
+        pct: total ? Math.round((doneIds.size / total) * 100) : 0,
+        needRev: atts.filter((a) => a.review_status === "needs_review" || (a.bookmarked && a.review_status !== "mastered")).length,
+        mastered: atts.filter((a) => a.review_status === "mastered").length,
+        solveSec: atts.reduce((s, a) => s + (a.solve_seconds || 0), 0),
+        revSec: atts.reduce((s, a) => s + (a.review_seconds || 0), 0)
+      };
+    }
+
     buildStudentsHtml() {
-      const subjects = this.sync.catalog.subjects || [];
-      const activeQs = this.getScopedQuestions().filter((q) => q.is_active !== false);
-      const totalQ = Math.max(1, activeQs.length);
-      const term = this.studentSearch.trim().toLowerCase();
-
-      const archivedCount = (this.overviewData.students || []).filter((s) => s.is_archived).length;
-      const list = (this.overviewData.students || []).filter((s) => {
-        if (s.is_archived && !this.showArchived) return false;
-        if (!term) return true;
-        return (s.display_name || "").toLowerCase().includes(term) || (s.email || "").toLowerCase().includes(term);
-      });
-
-      const byUser = new Map();
-      for (const a of this.getScopedAttempts()) {
-        if (!byUser.has(a.user_id)) byUser.set(a.user_id, []);
-        byUser.get(a.user_id).push(a);
-      }
-
+      const archivedCount = (this.overviewData.students || []).filter((s) => s.role === "student" && s.is_archived).length;
       return `
         <div class="panel-card">
           <div class="panel-head">
             <div>
-              <h3>學員名單與多科目權限管理</h3>
-              <p>可即時修改顯示名稱、勾選開放科目權限，並檢視每位學員有效學習時長與作答筆跡</p>
+              <h3>學員名單與科目權限</h3>
+              <p>名字改完按 Enter 或點別處就會存。科目權限按「編輯科目」修改，按儲存才會生效。</p>
             </div>
             <div class="account-toolbar">
               <input type="search" class="input" id="studentSearchInput" value="${F.escapeHtml(this.studentSearch)}" placeholder="搜尋姓名或帳號..." style="width:220px;">
               <button type="button" class="btn primary sm" id="newStudentToggleBtn">${this.newStudentOpen ? "收起" : "新增學員"}</button>
             </div>
           </div>
-          ${this.buildNewStudentHtml(subjects)}
+          <div id="newStudentWrap">${this.buildNewStudentHtml()}</div>
           ${archivedCount ? `
             <label class="account-archived-toggle">
               <input type="checkbox" id="showArchivedChk" ${this.showArchived ? "checked" : ""}>
               <span>顯示已停用的學員（${archivedCount}）</span>
             </label>` : ""}
-
-          <div class="data-table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>學員名稱 / 帳號</th>
-                  <th>進度與錯題</th>
-                  <th>有效時長</th>
-                  <th>開放科目權限</th>
-                  <th style="text-align:right;">操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${list.map((stu) => {
-                  const atts = byUser.get(stu.id) || [];
-                  const done = atts.filter((a) => typeof a.is_correct === "boolean" || a.review_status === "mastered").length;
-                  const pct = Math.round((done / totalQ) * 100);
-                  const solveSec = atts.reduce((s, a) => s + (a.solve_seconds || 0), 0);
-                  const revSec = atts.reduce((s, a) => s + (a.review_seconds || 0), 0);
-                  const needRev = atts.filter((a) => a.review_status === "needs_review" || (a.bookmarked && a.review_status !== "mastered")).length;
-                  const mastered = atts.filter((a) => a.review_status === "mastered").length;
-                  const isAdmin = stu.role === "teacher";
-                  const isEditor = stu.role === "editor";
-                  const isSystemRole = isAdmin || isEditor;
-
-                  const subChecks = subjects.map((sub) => {
-                    const checked = isSystemRole || (stu.allowed_subjects || []).includes(sub.id);
-                    return `
-                      <label class="sub-perm-chip ${isSystemRole ? "disabled" : ""}">
-                        <input type="checkbox" class="stu-sub-chk" data-stu="${F.escapeHtml(stu.id)}" data-sub="${F.escapeHtml(sub.id)}" ${checked ? "checked" : ""} ${isSystemRole ? "disabled" : ""}>
-                        <span>${F.escapeHtml(sub.title)}</span>
-                      </label>`;
-                  }).join("");
-
-                  return `
-                    <tr>
-                      <td style="min-width:190px;">
-                        <div style="display:flex; align-items:center; gap:6px; margin-bottom:4px; flex-wrap:wrap;">
-                          ${stuAvatarHtml(stu)}
-                          <input type="text" class="input stu-name-input" data-stu="${F.escapeHtml(stu.id)}" value="${F.escapeHtml(stu.display_name || "")}" style="width:112px; padding:4px 8px; font-size:13px;">
-                          <button type="button" class="btn sm stu-name-save" data-stu="${F.escapeHtml(stu.id)}">存名</button>
-                          ${isAdmin ? `<span class="badge dark">管理員</span>` : isEditor ? `<span class="badge info">題庫專帳</span>` : ""}
-                          ${stu.is_archived ? `<span class="badge warn">已停用</span>` : ""}
-                        </div>
-                        <div style="font-size:12px; color:var(--fg-muted);">${F.escapeHtml(stu.email)}${stu.nickname ? `・暱稱 ${F.escapeHtml(stu.nickname)}` : ""}</div>
-                      </td>
-                      <td style="min-width:136px;">
-                        <div style="font-size:12.5px; font-weight:600; margin-bottom:4px;">${done} / ${activeQs.length} (${pct}%)</div>
-                        <div class="progress-track" style="margin-bottom:6px;"><div class="progress-fill" style="width:${pct}%"></div></div>
-                        <div style="display:flex; gap:4px; flex-wrap:wrap;">
-                          <span class="badge warn">待複習 ${needRev}</span>
-                          <span class="badge ok">攻克 ${mastered}</span>
-                        </div>
-                      </td>
-                      <td style="white-space:nowrap;">
-                        <div style="font-weight:600;">${F.formatSeconds(solveSec + revSec)}</div>
-                        <div style="font-size:11.5px; color:var(--fg-muted);">解 ${F.formatSeconds(solveSec)} / 訂 ${F.formatSeconds(revSec)}</div>
-                      </td>
-                      <td style="min-width:185px;">
-                        <div class="sub-perm-list">${subChecks || `<span style="color:var(--fg-muted); font-size:12px;">尚無科目</span>`}</div>
-                      </td>
-                      <td class="stu-actions-cell">
-                        <div class="stu-actions">
-                        ${!isEditor
-                          ? `<button type="button" class="btn ${isAdmin ? "" : "primary "}sm stu-inspect-btn" data-stu="${F.escapeHtml(stu.id)}">${isAdmin ? "檢視自己作答" : "檢視作答"}</button>`
-                          : `<span style="font-size:12px; color:var(--fg-muted);">僅限題庫維護</span>`}
-                        ${stu.role === "student" ? `
-                          <div class="account-row-actions">
-                            ${stu.is_archived
-                              ? `<button type="button" class="btn sm stu-account-btn" data-act="enable" data-stu="${F.escapeHtml(stu.id)}">恢復</button>`
-                              : `<button type="button" class="btn sm stu-account-btn" data-act="reset_password" data-stu="${F.escapeHtml(stu.id)}">重設密碼</button>
-                                 <button type="button" class="btn danger sm stu-account-btn" data-act="disable" data-stu="${F.escapeHtml(stu.id)}">停用</button>`}
-                          </div>` : ""}
-                        </div>
-                      </td>
-                    </tr>`;
-                }).join("")}
-              </tbody>
-            </table>
-          </div>
-          <div style="margin-top:12px; font-size:12.5px; color:var(--fg-muted);">
+          <div id="studentListWrap">${this.buildStudentListHtml()}</div>
+          <div class="stu-footnote">
             停用的學員不能登入，作答紀錄、筆跡和模考都會保留，隨時可以按「恢復」。老師與題庫帳號請到 Supabase 後台管理。
           </div>
         </div>
       `;
     }
 
+    buildStudentListHtml() {
+      const practiceQs = this.getScopedQuestions().filter((q) => q.is_active !== false && !q.is_exam_only);
+      const scopeSub = this.selectedSubjectId;
+      const term = this.studentSearch.trim().toLowerCase();
+      const all = this.overviewData.students || [];
+      const match = (s) => !term
+        || (s.display_name || "").toLowerCase().includes(term)
+        || (s.email || "").toLowerCase().includes(term)
+        || (s.nickname || "").toLowerCase().includes(term);
+      const students = all.filter((s) => s.role === "student" && (!s.is_archived || this.showArchived) && match(s));
+      const staff = all.filter((s) => s.role !== "student" && !s.is_archived && match(s));
+
+      const attsByUser = new Map();
+      for (const a of this.getScopedAttempts()) {
+        if (!attsByUser.has(a.user_id)) attsByUser.set(a.user_id, []);
+        attsByUser.get(a.user_id).push(a);
+      }
+      const id = (stu) => F.escapeHtml(stu.id);
+      const nameInput = (stu) => `
+        <input type="text" class="input stu-name-input" data-stu="${id(stu)}" data-saved="${F.escapeHtml(stu.display_name || "")}"
+          value="${F.escapeHtml(stu.display_name || "")}" maxlength="40" enterkeyhint="done" aria-label="顯示名稱">`;
+
+      const rows = students.map((stu) => {
+        const p = this.studentProgress(stu, practiceQs, attsByUser);
+        const notOpen = scopeSub !== "all" && !(stu.allowed_subjects || []).includes(scopeSub);
+        return `
+          <tr>
+            <td class="stu-who-cell">
+              <div class="stu-who">
+                ${stuAvatarHtml(stu)}
+                <div class="stu-who-text">
+                  <div class="stu-name-row">${nameInput(stu)}${stu.is_archived ? `<span class="badge warn">已停用</span>` : ""}</div>
+                  <div class="stu-email">${F.escapeHtml(stu.email)}${stu.nickname ? `・暱稱 ${F.escapeHtml(stu.nickname)}` : ""}</div>
+                </div>
+              </div>
+            </td>
+            <td data-label="進度與錯題" class="stu-progress-cell">
+              ${notOpen || !p.total ? `<div class="stu-sub-none">${notOpen ? "沒有開放這個科目" : "還沒有可練習的題目"}</div>` : `
+                <div class="stu-progress-num">${p.done} / ${p.total}（${p.pct}%）</div>
+                <div class="progress-track"><div class="progress-fill" style="width:${p.pct}%"></div></div>`}
+              <div class="stu-badges">
+                <span class="badge warn">待複習 ${p.needRev}</span>
+                <span class="badge ok">攻克 ${p.mastered}</span>
+              </div>
+            </td>
+            <td data-label="有效時長" class="stu-time-cell">
+              <div class="stu-time-total">${F.formatSeconds(p.solveSec + p.revSec)}</div>
+              <div class="stu-time-sub">解 ${F.formatSeconds(p.solveSec)} / 訂 ${F.formatSeconds(p.revSec)}</div>
+            </td>
+            <td data-label="開放科目" class="stu-sub-cell">
+              <div class="stu-sub-summary">${this.subjectSummaryHtml(stu.allowed_subjects)}</div>
+              ${stu.is_archived ? "" : `<button type="button" class="btn sm stu-sub-edit" data-stu="${id(stu)}">編輯科目</button>`}
+            </td>
+            <td class="stu-actions-cell">
+              <div class="stu-actions">
+                <button type="button" class="btn primary sm stu-inspect-btn" data-stu="${id(stu)}">檢視作答</button>
+                <div class="account-row-actions">
+                  ${stu.is_archived
+                    ? `<button type="button" class="btn sm stu-account-btn" data-act="enable" data-stu="${id(stu)}">恢復</button>`
+                    : `<button type="button" class="btn sm stu-account-btn" data-act="reset_password" data-stu="${id(stu)}">重設密碼</button>
+                       <button type="button" class="btn danger sm stu-account-btn" data-act="disable" data-stu="${id(stu)}">停用</button>`}
+                </div>
+              </div>
+            </td>
+          </tr>`;
+      }).join("");
+
+      const staffHtml = staff.length ? `
+        <div class="stu-staff">
+          <div class="stu-staff-title">老師與題庫帳號（看得到所有科目）</div>
+          ${staff.map((stu) => `
+            <div class="stu-staff-row">
+              <div class="stu-who">
+                ${stuAvatarHtml(stu)}
+                <div class="stu-who-text">
+                  <div class="stu-name-row">${nameInput(stu)}${stu.role === "teacher" ? `<span class="badge dark">管理員</span>` : `<span class="badge info">題庫專帳</span>`}</div>
+                  <div class="stu-email">${F.escapeHtml(stu.email)}</div>
+                </div>
+              </div>
+              ${stu.role === "teacher"
+                ? `<button type="button" class="btn sm stu-inspect-btn" data-stu="${id(stu)}">檢視自己作答</button>`
+                : `<span class="stu-sub-none">僅限題庫維護</span>`}
+            </div>`).join("")}
+        </div>` : "";
+
+      return `
+        <div class="data-table-wrap stu-table-wrap">
+          <table class="data-table stu-table">
+            <thead>
+              <tr>
+                <th>學員名稱 / 帳號</th>
+                <th>練習進度與錯題</th>
+                <th>有效時長</th>
+                <th>開放科目</th>
+                <th style="text-align:right;">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows || `<tr class="stu-empty-row"><td colspan="5">${term ? "找不到符合的學員" : "還沒有學員，按右上角「新增學員」建立帳號。"}</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        ${staffHtml}`;
+    }
+
+    buildNewStudentHtml() {
+      const r = this.newStudentResult;
+      const resultHtml = r ? `
+        <div class="account-result">
+          <strong>已建立帳號，請把下面的帳號和密碼交給學員：</strong>
+          <div>名稱：${F.escapeHtml(r.display_name || "—")}</div>
+          <div>帳號：<code>${F.escapeHtml(r.email)}</code></div>
+          <div>密碼：<code>${F.escapeHtml(r.password)}</code></div>
+          <div class="account-hint">關掉這個區塊後就看不到這組密碼了；忘記的話可以再按「重設密碼」。</div>
+        </div>` : "";
+      if (!this.newStudentOpen) return resultHtml;
+      return `
+        ${resultHtml}
+        <form class="account-form" id="newStudentForm" autocomplete="off">
+          <div class="account-form-grid">
+            <label><span>顯示名稱</span><input type="text" class="input" name="display_name" maxlength="40" placeholder="例如 王小明" required></label>
+            <label><span>登入帳號（email 格式）</span><input type="email" class="input" name="email" placeholder="例如 s01@example.com" autocapitalize="off" required></label>
+            <label><span>密碼（至少 6 個字）</span>
+              <span class="account-pw-row">
+                <input type="text" class="input" name="password" minlength="6" value="${AdminDashboard.makePassword()}" autocapitalize="off" spellcheck="false" required>
+                <button type="button" class="btn sm" id="newStudentPwBtn">換一組</button>
+              </span>
+            </label>
+          </div>
+          <div class="account-subjects">
+            <span>開放科目</span>
+            <span class="stu-sub-summary" id="newStudentSubSummary">${this.subjectSummaryHtml(this.newStudentSubjects)}</span>
+            ${this.getAllSubjects().length ? `<button type="button" class="btn sm" id="newStudentSubBtn">選擇科目</button>` : ""}
+          </div>
+          <div class="account-form-actions">
+            <button type="button" class="btn sm" id="newStudentCancelBtn">取消</button>
+            <button type="submit" class="btn primary sm">建立帳號</button>
+          </div>
+        </form>`;
+    }
+
+    // ---- 編輯科目視窗：搜尋、全選目前看到的、按儲存才生效 ----
+    ensureSubjectModal() {
+      let modal = document.getElementById("stuSubjectModal");
+      if (modal) return modal;
+      modal = document.createElement("div");
+      modal.className = "modal-backdrop";
+      modal.id = "stuSubjectModal";
+      modal.setAttribute("role", "dialog");
+      modal.setAttribute("aria-modal", "true");
+      modal.setAttribute("aria-labelledby", "stuSubjectTitle");
+      modal.innerHTML = `
+        <div class="modal-card stu-sub-modal">
+          <div class="modal-header">
+            <div>
+              <h3 id="stuSubjectTitle">編輯開放科目</h3>
+              <div class="stu-sub-modal-who" id="stuSubjectWho"></div>
+            </div>
+            <button type="button" class="btn ghost icon-only" data-sub-close aria-label="關閉">×</button>
+          </div>
+          <div class="stu-sub-modal-tools">
+            <input type="search" class="input" id="stuSubjectSearch" placeholder="搜尋科目名稱、版本...">
+            <div class="stu-sub-modal-bulk">
+              <button type="button" class="btn sm" data-sub-bulk="on">全選</button>
+              <button type="button" class="btn sm" data-sub-bulk="off">全不選</button>
+              <span class="stu-sub-modal-count" id="stuSubjectCount"></span>
+            </div>
+          </div>
+          <div class="modal-body stu-sub-modal-list" id="stuSubjectList"></div>
+          <div class="modal-footer">
+            <button type="button" class="btn" data-sub-close>取消</button>
+            <button type="button" class="btn primary" id="stuSubjectSaveBtn">儲存</button>
+          </div>
+        </div>`;
+      document.body.appendChild(modal);
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal || e.target.closest("[data-sub-close]")) this.closeSubjectModal();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && modal.classList.contains("open")) this.closeSubjectModal();
+      });
+      return modal;
+    }
+
+    closeSubjectModal() {
+      document.getElementById("stuSubjectModal")?.classList.remove("open");
+      this.subjectModalState = null;
+    }
+
+    // onSave(newIds) returns a promise; ids of subjects not in the catalog are kept as they were.
+    openSubjectModal({ title, who, selected, onSave }) {
+      const modal = this.ensureSubjectModal();
+      const subjects = this.getAllSubjects();
+      const known = new Set(subjects.map((s) => s.id));
+      const keep = (selected || []).filter((sid) => !known.has(sid));
+      this.subjectModalState = { picked: new Set((selected || []).filter((sid) => known.has(sid))), keep, onSave };
+      modal.querySelector("#stuSubjectTitle").textContent = title || "編輯開放科目";
+      modal.querySelector("#stuSubjectWho").textContent = who || "";
+      const search = modal.querySelector("#stuSubjectSearch");
+      search.value = "";
+      const listEl = modal.querySelector("#stuSubjectList");
+      const countEl = modal.querySelector("#stuSubjectCount");
+      const st = this.subjectModalState;
+      const visible = () => {
+        const t = search.value.trim().toLowerCase();
+        return subjects.filter((s) => !t || [s.title, s.subtitle, s.publisher, s.id].some((v) => String(v || "").toLowerCase().includes(t)));
+      };
+      const updateCount = () => { countEl.textContent = `已選 ${st.picked.size} / ${subjects.length} 科`; };
+      const draw = () => {
+        const vis = visible();
+        listEl.innerHTML = vis.length ? vis.map((s) => `
+          <label class="stu-sub-option">
+            <input type="checkbox" value="${F.escapeHtml(s.id)}" ${st.picked.has(s.id) ? "checked" : ""}>
+            <span class="stu-sub-option-text">
+              <span class="stu-sub-option-title">${F.escapeHtml(s.title || s.id)}</span>
+              ${s.subtitle || s.publisher ? `<span class="stu-sub-option-sub">${F.escapeHtml([s.subtitle, s.publisher].filter(Boolean).join("・"))}</span>` : ""}
+            </span>
+            ${s.is_active === false ? `<span class="badge">未上架</span>` : ""}
+          </label>`).join("") : `<div class="stu-sub-none">找不到符合的科目</div>`;
+        updateCount();
+      };
+      listEl.onchange = (e) => {
+        const chk = e.target.closest('input[type="checkbox"]');
+        if (!chk) return;
+        if (chk.checked) st.picked.add(chk.value); else st.picked.delete(chk.value);
+        updateCount();
+      };
+      search.oninput = draw;
+      modal.querySelectorAll("[data-sub-bulk]").forEach((b) => {
+        b.onclick = () => {
+          const on = b.dataset.subBulk === "on";
+          for (const s of visible()) { if (on) st.picked.add(s.id); else st.picked.delete(s.id); }
+          draw();
+        };
+      });
+      const saveBtn = modal.querySelector("#stuSubjectSaveBtn");
+      saveBtn.onclick = () => {
+        const ids = [...subjects.filter((s) => st.picked.has(s.id)).map((s) => s.id), ...st.keep];
+        window.withButtonLoading(saveBtn, async () => {
+          try {
+            await st.onSave(ids);
+            this.closeSubjectModal();
+          } catch (err) {
+            this.showToast("儲存失敗：" + (err?.message || err));
+          }
+        });
+      };
+      draw();
+      modal.classList.add("open");
+      if (subjects.length > 8) search.focus();
+    }
+
+    refreshStudentList() {
+      const wrap = document.getElementById("studentListWrap");
+      if (!wrap) return;
+      wrap.innerHTML = this.buildStudentListHtml();
+      this.bindStudentRowEvents();
+    }
+
     bindStudentsEvents() {
       document.getElementById("studentSearchInput")?.addEventListener("input", (e) => {
         this.studentSearch = e.target.value;
-        this.renderActiveTab();
-        const inp = document.getElementById("studentSearchInput");
-        if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
-      });
-
-      document.querySelectorAll(".stu-name-save").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const stuId = btn.dataset.stu;
-          const inp = document.querySelector(`.stu-name-input[data-stu="${CSS.escape(stuId)}"]`);
-          if (!inp) return;
-          window.withButtonLoading(btn, async () => {
-            try {
-              await this.sync.updateStudentProfile(stuId, { display_name: inp.value });
-              this.showToast("已更新學員顯示名稱");
-            } catch (err) {
-              this.showToast("更新失敗：" + err.message);
-            }
-          });
-        });
-      });
-
-      document.querySelectorAll(".stu-sub-chk").forEach((chk) => {
-        chk.addEventListener("change", async () => {
-          const stuId = chk.dataset.stu;
-          const allChks = [...document.querySelectorAll(`.stu-sub-chk[data-stu="${CSS.escape(stuId)}"]`)];
-          const allowed = allChks.filter((c) => c.checked).map((c) => c.dataset.sub);
-          try {
-            await this.sync.updateStudentProfile(stuId, { allowed_subjects: allowed });
-            this.showToast("已更新學員開放科目權限");
-          } catch (err) {
-            chk.checked = !chk.checked; // show what is really saved
-            this.showToast("權限更新失敗：" + err.message);
-          }
-        });
-      });
-
-      document.getElementById("newStudentToggleBtn")?.addEventListener("click", () => {
-        this.newStudentOpen = !this.newStudentOpen;
-        this.newStudentResult = null;
-        this.renderActiveTab();
+        this.refreshStudentList(); // 只重畫名單，新增學員表單裡填到一半的資料不會被清掉
       });
       document.getElementById("showArchivedChk")?.addEventListener("change", (e) => {
         this.showArchived = e.target.checked;
+        this.refreshStudentList();
+      });
+      document.getElementById("newStudentToggleBtn")?.addEventListener("click", () => {
+        this.newStudentOpen = !this.newStudentOpen;
+        this.newStudentResult = null;
+        if (this.newStudentOpen) {
+          this.newStudentSubjects = this.getAllSubjects().filter((s) => s.grant_new_students).map((s) => s.id);
+        }
         this.renderActiveTab();
       });
+      this.bindNewStudentFormEvents();
+      this.bindStudentRowEvents();
+    }
+
+    bindNewStudentFormEvents() {
       document.getElementById("newStudentCancelBtn")?.addEventListener("click", () => {
         this.newStudentOpen = false;
         this.renderActiveTab();
@@ -1090,6 +1228,18 @@
       document.getElementById("newStudentPwBtn")?.addEventListener("click", () => {
         const inp = document.querySelector('#newStudentForm input[name="password"]');
         if (inp) inp.value = AdminDashboard.makePassword();
+      });
+      document.getElementById("newStudentSubBtn")?.addEventListener("click", () => {
+        this.openSubjectModal({
+          title: "新學員的開放科目",
+          who: "建立帳號時才會存",
+          selected: this.newStudentSubjects || [],
+          onSave: async (ids) => {
+            this.newStudentSubjects = ids;
+            const el = document.getElementById("newStudentSubSummary");
+            if (el) el.innerHTML = this.subjectSummaryHtml(ids);
+          }
+        });
       });
       const form = document.getElementById("newStudentForm");
       form?.addEventListener("submit", (e) => {
@@ -1099,7 +1249,7 @@
           display_name: String(fd.get("display_name") || "").trim(),
           email: String(fd.get("email") || "").trim().toLowerCase(),
           password: String(fd.get("password") || ""),
-          allowed_subjects: fd.getAll("subject").map(String)
+          allowed_subjects: [...(this.newStudentSubjects || [])]
         };
         const btn = form.querySelector('button[type="submit"]');
         window.withButtonLoading(btn, async () => {
@@ -1116,8 +1266,60 @@
           }
         });
       });
+    }
 
-      document.querySelectorAll(".stu-account-btn").forEach((btn) => {
+    bindStudentRowEvents() {
+      const wrap = document.getElementById("studentListWrap");
+      if (!wrap) return;
+
+      // 名字：按 Enter 或離開輸入框就存；清空的話換回原本的名字。
+      wrap.querySelectorAll(".stu-name-input").forEach((inp) => {
+        inp.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") { e.preventDefault(); inp.blur(); }
+          if (e.key === "Escape") { inp.value = inp.dataset.saved || ""; inp.blur(); }
+        });
+        inp.addEventListener("change", async () => {
+          const name = inp.value.trim();
+          const before = inp.dataset.saved || "";
+          if (!name) { inp.value = before; this.showToast("名字不能空白"); return; }
+          if (name === before) return;
+          inp.classList.add("is-saving");
+          try {
+            await this.sync.updateStudentProfile(inp.dataset.stu, { display_name: name });
+            inp.dataset.saved = name;
+            inp.value = name;
+            this.showToast(`已把名字改成「${name}」`);
+          } catch (err) {
+            inp.value = before;
+            this.showToast("名字更新失敗：" + err.message);
+          } finally {
+            inp.classList.remove("is-saving");
+          }
+        });
+      });
+
+      wrap.querySelectorAll(".stu-sub-edit").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const stu = (this.overviewData.students || []).find((x) => x.id === btn.dataset.stu);
+          if (!stu) return;
+          const name = stu.display_name || stu.email;
+          this.openSubjectModal({
+            title: "編輯開放科目",
+            who: `${name}・${stu.email}`,
+            selected: stu.allowed_subjects || [],
+            onSave: async (ids) => {
+              const before = [...(stu.allowed_subjects || [])].sort().join("|");
+              if (before === [...ids].sort().join("|")) return;
+              await this.sync.updateStudentProfile(stu.id, { allowed_subjects: ids });
+              stu.allowed_subjects = ids;
+              this.refreshStudentList();
+              this.showToast(`已更新「${name}」的開放科目`);
+            }
+          });
+        });
+      });
+
+      wrap.querySelectorAll(".stu-account-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
           const stu = (this.overviewData.students || []).find((x) => x.id === btn.dataset.stu);
           if (!stu) return;
@@ -1153,7 +1355,7 @@
         });
       });
 
-      document.querySelectorAll(".stu-inspect-btn").forEach((btn) => {
+      wrap.querySelectorAll(".stu-inspect-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
           window.withButtonLoading(btn, () => this.onJumpToStudentQuestion(btn.dataset.stu, null));
         });
