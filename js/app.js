@@ -4481,6 +4481,67 @@
     window.__CHECK_APP_UPDATES__ = checkForUpdatesAndSync;
   }
 
+  // After a fast start (page drawn from this device's copy of the question bank and
+  // progress), fetch everything from the server with only the thin top bar showing, then
+  // redraw. Anything the server no longer gives this account (a withdrawn question, a
+  // subject taken away) disappears; an open question that is gone sends the student home.
+  async function refreshAfterFastBoot() {
+    setTopLoading(true);
+    const slideIdsBefore = () => (state.view === "workspace" && state.wsMode === "chapter")
+      ? getCurrentSlides().map((x) => x.id).join(",")
+      : "";
+    let openBefore = null;
+    const noteOpen = () => {
+      openBefore = state.view === "workspace"
+        ? { qId: getActiveQuestion()?.id, chapterId: state.currentChapterId, rowIndex: state.rowIndex, ids: slideIdsBefore() }
+        : null;
+    };
+    sync.onBeforeCatalogSwap = noteOpen;
+    try {
+      const ok = await sync.revalidateAfterFastBoot();
+      if (!ok || !sync.user || sync.isViewingStudent()) return;
+      updateTeacherBanners();
+      paintProfileEntryAvatar(sync.profile?.display_name || "");
+      const view = state.view;
+      if (view === "subjects") {
+        state.attempts = await sync.loadAttemptMetadata();
+        renderSubjectHub();
+      } else if (view === "chapters") {
+        if (state.currentSubjectId && sync.catalog.bySubjectId.get(state.currentSubjectId)) {
+          state.attempts = await sync.loadAttemptMetadata();
+          renderChapterHub();
+        } else {
+          await openSubjectHub();
+        }
+      } else if (view === "workspace") {
+        // Leave the open question's answers as they are (they may hold unsaved strokes);
+        // only leave the page when the question itself is gone.
+        const qId = openBefore?.qId || getActiveQuestion()?.id;
+        const fresh = qId ? sync.catalog.byQuestionId.get(qId) : null;
+        if (qId && !fresh) {
+          showToast("這一題目前無法作答，先回到首頁");
+          await openSubjectHub();
+        } else if (fresh && state.wsMode === "chapter" && openBefore?.ids && openBefore.ids !== slideIdsBefore()) {
+          // The chapter's question order changed: save what was written, then reopen the
+          // same question at its new place so the arrows go to the right neighbours.
+          try { await sync.flushAllPending(); } catch (_) {}
+          const ch = sync.catalog.byChapterId.get(fresh.chapter_id);
+          const rIdx = ch ? ch.rows.findIndex((r) => r.id === fresh.row_id) : -1;
+          const vIdx = rIdx >= 0 ? ch.rows[rIdx].questions.findIndex((x) => x.id === fresh.id) : -1;
+          if (rIdx >= 0 && vIdx >= 0) {
+            state.attempts = await sync.loadAttemptMetadata();
+            await openChapterWorkspace(fresh.chapter_id, rIdx, vIdx, state.wsReturnView || "chapters");
+          }
+        }
+      }
+    } catch (err) {
+      try { console.warn("[app] refresh after fast start failed", err); } catch (_) {}
+    } finally {
+      sync.onBeforeCatalogSwap = null;
+      setTopLoading(false);
+    }
+  }
+
   async function routeAfterAuth(isOfflineBoot = false) {
     setTopLoading(true);
     try {
@@ -4782,6 +4843,8 @@
       if (initRes.mode === "cloud" || initRes.mode === "offline") {
         setAppLoader(true, initRes.mode === "offline" ? "載入本機題庫與作答進度..." : "載入科目與學習進度...");
         await routeAfterAuth(initRes.mode === "offline");
+        // Fast start drew the page from this device's copy; now refresh it from the server.
+        if (initRes.fast) refreshAfterFastBoot();
       } else {
         showView("login");
       }
