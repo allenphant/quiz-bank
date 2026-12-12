@@ -9,7 +9,7 @@
  */
 window.RELEASE_NOTES = [
   {
-    version: "2026.12.08.79",
+    version: "2026.12.08.80",
     date: "2026-12-12",
     title: "考卷卡片變簡單",
     added: [
