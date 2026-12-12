@@ -201,6 +201,10 @@
       this.isOnline = typeof navigator !== "undefined" ? navigator.onLine !== false : true;
 
       this.onStatusChange = () => {};
+      this.onBeforeCatalogSwap = null;
+      // Fast start: page drawn from this device's copy until the background refresh ends.
+      this.fastBoot = false;
+      this.revalidatePromise = null;
       this.onConnectivityChange = () => {};
       this.onGuardBlocked = () => {};
       // (clientSessionId) => void: the cloud says this exam was already handed in
@@ -509,6 +513,8 @@
         }
         const session = sessionRes?.data?.session;
         if (session && session.user) {
+          const fast = await this.tryFastBoot(session.user);
+          if (fast) return fast;
           await this.hydrateUser(session.user);
           return { mode: "cloud", user: this.user, profile: this.profile };
         }
@@ -524,11 +530,60 @@
       return { mode: "guest" };
     }
 
+    // Fast start: show this account's subjects, chapters, questions and progress from the
+    // copy saved on this device, then refresh everything from the server in the background
+    // (revalidateAfterFastBoot). Only a copy saved for this same account is used, and the
+    // refresh replaces it completely, so a question that was withdrawn disappears.
+    async tryFastBoot(user) {
+      if (!this.store || !user?.id) return null;
+      try {
+        const [saved, bundle, meta] = await Promise.all([
+          this.store.getKV("last_auth_session"),
+          this.store.getKV("catalog_bundle"),
+          this.store.getKV(`attempts_meta::${user.id}`)
+        ]);
+        if (!saved?.profile || saved.user?.id !== user.id) return null;
+        if (!bundle || bundle.owner !== user.id || !meta) return null;
+        this.user = user;
+        this.profile = { ...saved.profile };
+        if (this.profile.allowed_subjects !== null && !Array.isArray(this.profile.allowed_subjects)) {
+          this.profile.allowed_subjects = null;
+        }
+        this.hydrateCatalog(bundle);
+        this.offlineReady = true;
+        this.fastBoot = true;
+        await this.refreshPendingCount();
+        return { mode: "cloud", user: this.user, profile: this.profile, fast: true };
+      } catch (_) {
+        return null;
+      }
+    }
+
+    revalidateAfterFastBoot() {
+      if (!this.fastBoot || !this.user) return Promise.resolve(false);
+      if (this.revalidatePromise) return this.revalidatePromise;
+      const uid = this.user.id;
+      this.revalidatePromise = (async () => {
+        try {
+          await this.hydrateUser(this.user, { forceCatalog: true });
+          return this.user?.id === uid;
+        } catch (err) {
+          try { console.warn("[sync] background refresh failed", err); } catch (_) {}
+          return false;
+        } finally {
+          this.fastBoot = false;
+          this.revalidatePromise = null;
+        }
+      })();
+      return this.revalidatePromise;
+    }
+
     async tryOfflineBoot() {
       if (!this.store) return null;
       const saved = await this.store.getKV("last_auth_session");
       const savedBundle = await this.store.getKV("catalog_bundle");
       if (!saved?.user || !savedBundle) return null;
+      if (savedBundle.owner && savedBundle.owner !== saved.user.id) return null;
 
       this.user = saved.user;
       this.profile = saved.profile || {
@@ -545,7 +600,7 @@
       return { mode: "offline", user: this.user, profile: this.profile };
     }
 
-    async hydrateUser(user) {
+    async hydrateUser(user, { forceCatalog = false } = {}) {
       this.user = user;
       let prof = null;
       try {
@@ -590,7 +645,7 @@
         } catch (_) {}
       }
 
-      await this.loadCatalog();
+      await this.loadCatalog(forceCatalog);
       await this.refreshPendingCount();
 
       if (this.checkOnline()) {
@@ -667,6 +722,8 @@
         await this.client.auth.signOut();
       }
       await this.store?.delKV("last_auth_session");
+      await this.store?.delKV("catalog_bundle");
+      this.fastBoot = false;
       this.authExpired = false;
       this.user = null;
       this.profile = null;
@@ -683,6 +740,11 @@
     // ------------------------------------------------------------------------
     // Catalog (Supabase + Full IndexedDB Offline Mirror)
     // ------------------------------------------------------------------------
+    // A saved catalog is used only by the account it was saved for.
+    bundleUsable(bundle) {
+      return !!bundle && (!bundle.owner || bundle.owner === this.user?.id);
+    }
+
     async loadCatalog(force = false) {
       if (this.mockMode) {
         this.hydrateCatalog(window.__QUIZ_MOCK__.bundle);
@@ -693,7 +755,7 @@
 
       if (!this.checkOnline() || !this.client) {
         const cached = await this.store?.getKV("catalog_bundle");
-        if (cached) {
+        if (cached && this.bundleUsable(cached)) {
           this.hydrateCatalog(cached);
           this.offlineReady = true;
           return this.catalog;
@@ -727,8 +789,11 @@
           concept_rows: rowRes.data || [],
           questions: qRes.data || [],
           mock_exams: mockExamsData,
-          cachedAt: Date.now()
+          cachedAt: Date.now(),
+          // Whose copy this is: the server only sends each account what it may see.
+          owner: this.user?.id || null
         };
+        try { this.onBeforeCatalogSwap?.(); } catch (_) {}
         this.hydrateCatalog(bundle);
         await this.store?.setKV("catalog_bundle", bundle);
         this.offlineReady = true;
@@ -738,7 +803,7 @@
         if (isLikelyNetworkError(err)) {
           this.isOnline = false;
           const cached = await this.store?.getKV("catalog_bundle");
-          if (cached) {
+          if (cached && this.bundleUsable(cached)) {
             this.hydrateCatalog(cached);
             this.offlineReady = true;
             this.emitConnectivity();
@@ -1039,6 +1104,10 @@
       }
 
       const metaKey = `attempts_meta::${targetUserId}`;
+      if (this.fastBoot && !targetUserIdOverride && !this.isViewingStudent()) {
+        const cached = await this.store?.getKV(metaKey);
+        if (cached) return this.mergePendingAttemptsIntoMap(targetUserId, cached);
+      }
       if (!this.checkOnline()) {
         const cached = (await this.store?.getKV(metaKey)) || this.readLocalJson("meta", {});
         return this.mergePendingAttemptsIntoMap(targetUserId, cached);
