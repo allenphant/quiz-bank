@@ -1954,9 +1954,10 @@ html, body {
   overflow: hidden;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.18s;
+  visibility: hidden;
+  transition: opacity 0.18s, visibility 0s linear 0.18s;
 }
-.top-loading-bar.active { opacity: 1; }
+.top-loading-bar.active { opacity: 1; visibility: visible; transition: opacity 0.18s, visibility 0s linear 0s; }
 .top-loading-bar::after {
   content: "";
   position: absolute;
@@ -1971,6 +1972,10 @@ html, body {
   100% { transform: translateX(270%); }
 }
 
+/* The loader stays in the page after it fades out. It must end up visibility: hidden,
+   not just opacity 0: iPadOS samples the topmost fixed layer at the top edge to decide
+   whether to blur under the status bar, and an invisible full-screen loader above
+   .pwa-status-shield made it skip the shield and blur the top of the app again. */
 .app-loader {
   position: fixed;
   inset: 0;
@@ -1980,12 +1985,15 @@ html, body {
   align-items: center;
   justify-content: center;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.26s ease;
+  transition: opacity 0.26s ease, visibility 0s linear 0.26s;
 }
 .app-loader.active {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
+  transition: opacity 0.26s ease, visibility 0s linear 0s;
 }
 .loader-box {
   display: flex;
