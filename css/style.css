@@ -290,6 +290,20 @@ html, body {
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
 }
+/* Red dot on the status button while this version's announcement is unread */
+.status-pill { position: relative; }
+.status-pill.has-news::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ef4444;
+  border: 2px solid var(--surface);
+  pointer-events: none;
+}
 .status-pill:hover {
   border-color: var(--border-strong);
   background: var(--surface-muted);
@@ -398,6 +412,43 @@ html, body {
   color: var(--warn);
   border-color: var(--warn-border);
 }
+.sync-popover-news {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.sync-popover-news:hover { border-color: var(--border-strong); }
+.news-new-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.release-notes-card { max-width: 560px; }
+.release-notes-body { font-size: 14px; line-height: 1.6; }
+.release-notes-meta { margin: 0 0 12px; font-size: 12.5px; color: var(--fg-muted); }
+.release-notes-section { margin: 14px 0 6px; font-size: 13.5px; font-weight: 700; }
+.release-notes-section:first-of-type { margin-top: 0; }
+.release-notes-list { margin: 0; padding-left: 20px; }
+.release-notes-list li { margin: 4px 0; }
+.release-notes-older { margin-top: 16px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.release-notes-older summary { cursor: pointer; font-size: 13px; color: var(--fg-muted); }
+.release-notes-older .release-notes-entry { margin-top: 10px; }
 .sync-popover-actions {
   margin-top: 10px;
   padding-top: 8px;

@@ -763,9 +763,27 @@
       <span>目前版本 <code id="syncPopLocalVer">-</code></span>
       <span class="sync-ver-badge" id="syncPopVerBadge">檢查中</span>
     </div>
+    <button type="button" class="sync-popover-news" id="syncPopNewsBtn">
+      <span>看本版更新內容</span>
+      <span class="news-new-tag hidden" id="syncPopNewsTag">新</span>
+    </button>
     <div class="sync-popover-actions hidden" id="syncPopActions">
       <button type="button" class="btn sm primary hidden" id="syncPopRetryBtn">立即同步</button>
       <button type="button" class="btn sm primary hidden" id="syncPopUpdateBtn">更新至最新版</button>
+    </div>
+  </div>
+
+  <!-- Version announcement: what this version added and fixed (data in js/release_notes.js) -->
+  <div class="modal-backdrop" id="releaseNotesModal" role="dialog" aria-modal="true" aria-labelledby="releaseNotesTitle">
+    <div class="modal-card release-notes-card">
+      <div class="modal-header">
+        <h3 id="releaseNotesTitle">版本更新公告</h3>
+        <button type="button" class="btn ghost icon-only" id="releaseNotesCloseBtn" aria-label="關閉">×</button>
+      </div>
+      <div class="modal-body release-notes-body" id="releaseNotesBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn primary" id="releaseNotesOkBtn">知道了</button>
+      </div>
     </div>
   </div>
 
