@@ -24,6 +24,7 @@
     // Filter Explorer state
     filterOriginView: "subjects",
     filterScopeSubjectId: null,
+    filterIsMistakes: false,
     filter: {
       chapters: new Set(),
       categories: new Set(),
@@ -1433,7 +1434,7 @@
 
   function drawerActiveKey() {
     if (state.view === "subjects" || state.view === "chapters") return "subjects";
-    if (state.view === "filter") return document.getElementById("filterTitle")?.textContent === "錯題本" ? "mistakes" : "";
+    if (state.view === "filter") return state.filterIsMistakes ? "mistakes" : "";
     if (state.view === "exams") return "exams";
     if (state.view === "profile") return "profile";
     return "";
@@ -2105,7 +2106,14 @@
       statuses: new Set(presetMistakes ? ["needs_review"] : [])
     };
     state.attempts = await sync.loadAttemptMetadata();
-    document.getElementById("filterTitle").textContent = presetMistakes ? "錯題本" : "題庫篩選";
+    state.filterIsMistakes = Boolean(presetMistakes);
+    const scopeSub = scopeSubjectId ? sync.catalog.bySubjectId.get(scopeSubjectId) : null;
+    document.getElementById("filterTitle").textContent = scopeSub
+      ? `${scopeSub.title}・${presetMistakes ? "錯題本" : "篩選練習"}`
+      : (presetMistakes ? "全部錯題" : "跨科篩選");
+    document.getElementById("filterSub").textContent = scopeSub
+      ? (presetMistakes ? "只看這一科的待複習題目" : "只看這一科，依章節、題型、能力標籤與個人狀態組題")
+      : (presetMistakes ? "所有科目的待複習題目" : "從所有科目依章節、題型、能力標籤與個人狀態組題");
     renderFilterExplorer();
     showView("filter");
   }
