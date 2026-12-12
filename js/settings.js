@@ -68,7 +68,9 @@
   const DEVICE_DEFAULTS = {
     themeMode: null, // null = use the old light/dark key; "light" | "dark" | "system"
     toolbarPos: "top", // "top" | "bottom"
-    toolbarAlign: "center", // "left" | "center" | "right"
+    // "hand" = 寫字那隻手那一側, "other" = 另一側（跟著左撇子模式自動換邊）.
+    // Before v.81 this was "left" | "right"; readDevice() maps right→hand, left→other.
+    toolbarAlign: "center", // "hand" | "center" | "other"
     uiScale: 1
   };
   const ACCOUNT_KEYS = Object.keys(ACCOUNT_DEFAULTS);
@@ -175,11 +177,19 @@
     });
   }
 
+  // 舊版存的是「靠左／靠右」；換成「靠寫字的手／靠另一手」，右手的人看起來一樣。
+  function migrateDevice(d) {
+    if (d.toolbarAlign === "right") d.toolbarAlign = "hand";
+    else if (d.toolbarAlign === "left") d.toolbarAlign = "other";
+    else if (!["hand", "center", "other"].includes(d.toolbarAlign)) d.toolbarAlign = "center";
+    return d;
+  }
+
   // ------------------------------------------------------------------
   // State
   // ------------------------------------------------------------------
   const st = {
-    device: { ...DEVICE_DEFAULTS, ...(readJson(DEVICE_KEY) || {}) },
+    device: migrateDevice({ ...DEVICE_DEFAULTS, ...(readJson(DEVICE_KEY) || {}) }),
     account: { ...ACCOUNT_DEFAULTS },
     accountUserId: null,
     profile: { nickname: "", avatarData: null },
@@ -260,8 +270,12 @@
     const b = document.body;
     if (!b) return;
     b.classList.toggle("tb-bottom", st.device.toolbarPos === "bottom");
-    b.classList.toggle("tb-align-left", st.device.toolbarAlign === "left");
-    b.classList.toggle("tb-align-right", st.device.toolbarAlign === "right");
+    // 工具列對齊跟著慣用手：右手的「慣用手那側」是右邊，左撇子是左邊
+    const lefty = st.account.leftHanded === true;
+    const align = st.device.toolbarAlign;
+    const side = align === "hand" ? (lefty ? "left" : "right") : align === "other" ? (lefty ? "right" : "left") : "center";
+    b.classList.toggle("tb-align-left", side === "left");
+    b.classList.toggle("tb-align-right", side === "right");
     const sc = Number(st.device.uiScale) || 1;
     document.documentElement.style.setProperty("--ui-scale", String(sc));
     b.classList.toggle("ui-scaled", sc !== 1);
@@ -667,7 +681,7 @@
       <section class="settings-card">
         <h3>慣用手</h3>
         <div class="settings-row switch-row">
-          <label>左撇子模式<span class="settings-hint">作答時，題號圓點、目錄、計時、狀態點和頭貼會換到右上方，左手寫字不會遮住。這個設定跟著帳號走</span></label>
+          <label>左撇子模式<span class="settings-hint">題號圓點、目錄、狀態點和頭貼換到右上方，工具列、縮放還原鈕和橡皮擦選單也跟著換邊，左手寫字不會遮住。這個設定跟著帳號走</span></label>
           ${toggle("leftHanded", st.account.leftHanded)}
         </div>
       </section>
@@ -679,8 +693,8 @@
           ${seg("toolbarPos", [{ value: "top", label: "上方" }, { value: "bottom", label: "下方" }], st.device.toolbarPos)}
         </div>
         <div class="settings-row">
-          <label>對齊<span class="settings-hint">慣用左手可以靠左，右手靠右</span></label>
-          ${seg("toolbarAlign", [{ value: "left", label: "靠左" }, { value: "center", label: "置中" }, { value: "right", label: "靠右" }], st.device.toolbarAlign)}
+          <label>對齊<span class="settings-hint">左右會跟著左撇子模式自動換邊</span></label>
+          ${seg("toolbarAlign", [{ value: "other", label: "靠另一手" }, { value: "center", label: "置中" }, { value: "hand", label: "靠寫字的手" }], st.device.toolbarAlign)}
         </div>
       </section>
 

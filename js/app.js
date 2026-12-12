@@ -4153,7 +4153,10 @@
       pop.classList.remove("hidden");
       const rect = anchorBtn.getBoundingClientRect();
       const popW = pop.offsetWidth || 210;
-      const left = Math.max(10, Math.min(window.innerWidth - popW - 10, rect.left + rect.width / 2 - popW / 2));
+      // 往寫字那隻手的反方向打開，手不會擋住：右手往左展開，左撇子往右展開
+      const lefty = document.body.classList.contains("hand-left");
+      const want = lefty ? rect.left : rect.right - popW;
+      const left = Math.max(10, Math.min(window.innerWidth - popW - 10, want));
       const popH = pop.offsetHeight || 120;
       const top = rect.bottom + 8 + popH > window.innerHeight - 10
         ? Math.max(10, rect.top - popH - 8)

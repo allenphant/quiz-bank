@@ -2526,6 +2526,8 @@ html, body {
   border-color: var(--primary);
 }
 .zoom-reset-sep { opacity: 0.5; }
+/* 還原鈕放在不寫字的那隻手那邊：右手在左下，左撇子在右下 */
+body:not(.hand-left) .zoom-reset-pill { right: auto; left: 18px; }
 
 /* ----------------------------------------------------------------------------
    KaTeX Expanded LaTeX Math & Upgraded Teaching Solution Blocks
@@ -4575,3 +4577,29 @@ body.hand-left .ws-topbar .ws-topbar-actions { flex-direction: row-reverse; }
 #conceptDrawer .drawer-panel { border-left: 0; border-right: 1px solid var(--border); }
 body.hand-left #conceptDrawer.open { justify-content: flex-end; }
 body.hand-left #conceptDrawer .drawer-panel { border-right: 0; border-left: 1px solid var(--border); }
+
+/* ----------------------------------------------------------------------------
+   其他頁面的頂列跟作答頁同一個排法 (v.81)：
+   左邊是選單／返回，接著狀態點和頭貼，標題靠右；左撇子模式時狀態點和頭貼換到右邊、標題靠左。
+   ---------------------------------------------------------------------------- */
+.topbar:not(.ws-topbar) .topbar-inner { justify-content: flex-start; }
+.topbar:not(.ws-topbar) .brand-group { display: contents; }
+.topbar:not(.ws-topbar) .brand-group > .btn,
+.topbar:not(.ws-topbar) .brand-group > .brand-mark { order: 1; flex-shrink: 0; }
+.topbar:not(.ws-topbar) .topbar-actions { order: 2; }
+.topbar:not(.ws-topbar) .brand-group > div:not(.brand-mark) {
+  order: 3;
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: right;
+}
+.admin-topbar { justify-content: flex-start; }
+.admin-topbar > div:first-child { display: contents; }
+.admin-topbar #mobileMenuBtn { order: 1; flex-shrink: 0; }
+.admin-topbar .topbar-actions { order: 2; }
+.admin-topbar #adminTabTitle { order: 3; flex: 1 1 0; min-width: 0; text-align: right; }
+
+body.hand-left .topbar:not(.ws-topbar) .brand-group > div:not(.brand-mark),
+body.hand-left .admin-topbar #adminTabTitle { order: 2; text-align: left; }
+body.hand-left .topbar:not(.ws-topbar) .topbar-actions,
+body.hand-left .admin-topbar .topbar-actions { order: 3; }
