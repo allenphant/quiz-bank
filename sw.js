@@ -5,7 +5,7 @@
  * - Cache-First (with network fill) for immutable CDN assets (KaTeX, Supabase SDK, Google Fonts)
  * - NEVER caches version.json or Supabase API requests (handled by IndexedDB OfflineStore)
  */
-const SW_VERSION = "2026.12.08.80";
+const SW_VERSION = "2026.12.08.81";
 const SHELL_CACHE = `quiz-bank-shell-${SW_VERSION}`;
 // index.html asks for ./js/app.js?v=20261208.36 etc. Same number, without the first dots.
 const ASSET_V = SW_VERSION.replace(/^(\d{4})\.(\d{2})\.(\d{2})\./, "$1$2$3.");
