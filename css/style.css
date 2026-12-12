@@ -1704,27 +1704,6 @@ html, body {
 }
 .admin-content { padding: 20px; max-width: 1260px; width: 100%; margin: 0 auto; }
 
-.sub-perm-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.sub-perm-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface-muted);
-  font-size: 12.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.sub-perm-chip.disabled { opacity: 0.72; cursor: default; }
-.sub-perm-chip input { margin: 0; accent-color: var(--primary); flex-shrink: 0; }
-
 @media (max-width: 1180px) {
   .admin-sidebar { width: 204px; }
   .admin-content { padding: 16px; }
@@ -3340,6 +3319,86 @@ body.app-is-offline [data-action="save-note"] {
 .account-toolbar #studentSearchInput { height: 34px; padding: 6px 11px; }
 .account-toolbar .btn.sm { height: 34px; }
 .account-form, .account-result { margin-bottom: 12px; }
+
+/* ---- 學員名單（v.61）：名字直接改、科目只顯示摘要、老師與題庫帳號另外列 ---- */
+.stu-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.stu-who .stu-avatar { flex-shrink: 0; }
+.stu-who-text { min-width: 0; display: grid; gap: 1px; }
+.stu-name-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.stu-name-input {
+  width: 150px; padding: 3px 8px; font-size: 13.5px; font-weight: 600;
+  border-color: transparent; background: transparent;
+}
+.stu-name-input:hover { border-color: var(--border); }
+.stu-name-input:focus { background: var(--surface); }
+.stu-name-input.is-saving { opacity: 0.55; }
+.stu-email { font-size: 12px; color: var(--fg-muted); padding-left: 9px; overflow-wrap: anywhere; }
+.stu-who-cell { min-width: 220px; }
+.stu-progress-cell { min-width: 150px; }
+.stu-progress-num { font-size: 12.5px; font-weight: 600; margin-bottom: 4px; }
+.stu-progress-cell .progress-track { margin-bottom: 6px; }
+.stu-badges { display: flex; gap: 4px; flex-wrap: wrap; }
+.stu-time-cell { white-space: nowrap; }
+.stu-time-total { font-weight: 600; }
+.stu-time-sub { font-size: 11.5px; color: var(--fg-muted); }
+.stu-sub-cell { min-width: 200px; }
+.stu-sub-summary { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 6px; font-size: 12.5px; }
+.stu-sub-count { font-weight: 600; margin-right: 2px; }
+.stu-sub-name {
+  padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-muted);
+  max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.stu-sub-more, .stu-sub-none { color: var(--fg-muted); font-size: 12px; }
+.account-subjects .stu-sub-summary { margin-bottom: 0; }
+.stu-empty-row td { text-align: center; color: var(--fg-muted); padding: 22px 12px; }
+.stu-staff { margin-top: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.stu-staff-title {
+  padding: 8px 12px; font-size: 12px; font-weight: 600; color: var(--fg-muted);
+  background: var(--surface-muted); border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+.stu-staff-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.stu-staff-row:last-child { border-bottom: none; }
+.stu-footnote { margin-top: 12px; font-size: 12.5px; color: var(--fg-muted); }
+
+/* 編輯科目視窗 */
+.stu-sub-modal { max-width: 520px; }
+.stu-sub-modal-who { font-size: 12.5px; color: var(--fg-muted); margin-top: 2px; }
+.stu-sub-modal-tools { padding: 12px 20px 10px; border-bottom: 1px solid var(--border); display: grid; gap: 8px; }
+.stu-sub-modal-bulk { display: flex; align-items: center; gap: 6px; }
+.stu-sub-modal-count { margin-left: auto; font-size: 12.5px; color: var(--fg-muted); }
+.stu-sub-modal-list { display: grid; gap: 6px; align-content: start; min-height: 120px; }
+.stu-sub-option {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer;
+}
+.stu-sub-option:hover { background: var(--surface-muted); }
+.stu-sub-option input { accent-color: var(--primary); width: 18px; height: 18px; flex-shrink: 0; margin: 0; }
+.stu-sub-option-text { display: grid; gap: 1px; flex: 1; min-width: 0; }
+.stu-sub-option-title { font-weight: 600; font-size: 14px; }
+.stu-sub-option-sub { font-size: 12px; color: var(--fg-muted); }
+
+/* iPad 直拿、手機：每位學員一張卡片，不用左右滑 */
+@media (max-width: 960px) {
+  .stu-table-wrap { border: none; overflow: visible; }
+  .stu-table thead { display: none; }
+  .stu-table, .stu-table tbody { display: block; }
+  .stu-table tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 14px;
+    padding: 12px; margin-bottom: 10px;
+    border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface);
+  }
+  .stu-table tbody tr:hover { background: var(--surface); }
+  .stu-table td { display: block; padding: 0; border: none; min-width: 0; }
+  .stu-table td[data-label]::before {
+    content: attr(data-label); display: block; margin-bottom: 4px;
+    font-size: 11.5px; font-weight: 600; color: var(--fg-muted);
+  }
+  .stu-table .stu-who-cell, .stu-table .stu-sub-cell, .stu-table .stu-actions-cell { grid-column: 1 / -1; }
+  .stu-table .stu-actions-cell { white-space: normal; padding-top: 10px; border-top: 1px solid var(--border); }
+  .stu-table .stu-actions { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+  .stu-table tr.stu-empty-row { display: block; }
+}
 
 /* ----------------------------------------------------------------------------
    Phones: room for the title on every page's top bar
