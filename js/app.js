@@ -42,7 +42,15 @@
     activeRevisionByQid: new Map(), // qid -> revision index | null (null = live attempt)
 
     zoom: 1,
-    tool: { mode: "pen", eraserMode: "stroke", laserMode: "trail", color: "#18181b", width: 2.4, fingerDraw: false },
+    tool: {
+      mode: "pen",
+      eraserMode: "stroke",
+      laserMode: "trail",
+      // 設定頁的預設畫筆（js/settings.js）；沒有設定就是墨黑、中
+      color: window.AppSettings?.get("penColor") || "#18181b",
+      width: window.AppSettings?.get("penWidth") || 2.4,
+      fingerDraw: false
+    },
     inkControllers: new Map(),
     solInkControllers: new Map(),
     assistInkControllers: new Map(), // qid -> { bar, concept, hint }
@@ -328,20 +336,36 @@
   }
 
   function initTheme() {
-    let saved = "light";
-    try { saved = localStorage.getItem(THEME_KEY) || "light"; } catch (_) {}
-    applyTheme(saved);
+    // 設定頁可以選淺色／深色／跟隨系統（js/settings.js 存在這台裝置）
+    const resolve = () => {
+      if (window.AppSettings?.resolveTheme) return window.AppSettings.resolveTheme();
+      let saved = "light";
+      try { saved = localStorage.getItem(THEME_KEY) || "light"; } catch (_) {}
+      return saved;
+    };
+    applyTheme(resolve());
     document.querySelectorAll(".theme-toggle-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const curr = document.documentElement.getAttribute("data-theme");
-        applyTheme(curr === "dark" ? "light" : "dark");
+        const next = curr === "dark" ? "light" : "dark";
+        // The sun/moon button picks a fixed theme (it leaves 跟隨系統).
+        window.AppSettings?.set("themeMode", next);
+        applyTheme(next);
       });
     });
+    window.addEventListener("qb-theme-mode", () => applyTheme(resolve()));
+    const mq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+    const onSystemChange = () => {
+      if (window.AppSettings?.themeMode?.() === "system") applyTheme(resolve());
+    };
+    if (mq?.addEventListener) mq.addEventListener("change", onSystemChange);
+    else if (mq?.addListener) mq.addListener(onSystemChange);
   }
 
   // --------------------------------------------------------------------------
   // Toast with Optional Undo (3s)
   // --------------------------------------------------------------------------
+  window.__APP_TOAST__ = (message) => showToast(message);
   function showToast(message, undoFn = null) {
     const el = document.getElementById("appToast");
     const txt = document.getElementById("toastText");
@@ -845,7 +869,7 @@
     const inspecting = sync.isViewingStudent();
     if (inspecting !== _wasInspectingStudent) {
       _wasInspectingStudent = inspecting;
-      const defaultColor = inspecting ? "#dc2626" : "#18181b";
+      const defaultColor = inspecting ? "#dc2626" : (window.AppSettings?.get("penColor") || "#18181b");
       state.tool.color = defaultColor;
       document.querySelectorAll("#pencilDock [data-color]").forEach((b) => {
         b.classList.toggle("active", b.dataset.color === defaultColor);
@@ -1139,14 +1163,37 @@
     showView("subjects");
   }
 
+  // The round button top-left of 科目大廳: the account's photo from 設定, or the
+  // name's first character.
+  function paintProfileEntryAvatar(fallbackName) {
+    const avatarEl = document.getElementById("subProfileAvatar");
+    if (!avatarEl) return;
+    const AS = window.AppSettings;
+    const look = sync.isViewingStudent()
+      ? (AS?.lookOf ? AS.lookOf(sync.students.find((s) => s.id === sync.viewingStudentId) || {}) : null)
+      : (AS?.getProfileLook ? AS.getProfileLook() : null);
+    const name = look?.displayName || fallbackName || "";
+    avatarEl.classList.toggle("has-img", Boolean(look?.avatarData));
+    if (look?.avatarData) {
+      avatarEl.innerHTML = `<img src="${F.escapeHtml(look.avatarData)}" alt="">`;
+    } else {
+      avatarEl.textContent = Array.from(String(name).trim())[0] || "我";
+    }
+  }
+  window.addEventListener("app-settings-changed", (e) => {
+    if (e.detail?.key !== "profile" && e.detail?.key !== "*") return;
+    if (!sync?.user) return;
+    paintProfileEntryAvatar(sync.profile?.display_name || "");
+    if (state.view === "profile" && !sync.isViewingStudent()) profilePage?.render?.();
+  });
+
   function renderSubjectHub() {
     const subjects = sync.getVisibleSubjects();
     const who = sync.isViewingStudent()
       ? (sync.students.find((s) => s.id === sync.viewingStudentId)?.display_name || "學員")
       : (sync.profile?.display_name || sync.profile?.email || "");
     document.getElementById("subHubUserText").textContent = `目前帳號：${who}`;
-    const avatarEl = document.getElementById("subProfileAvatar");
-    if (avatarEl) avatarEl.textContent = Array.from(String(who).trim())[0] || "我";
+    paintProfileEntryAvatar(who);
     document.getElementById("subProfileBtn")?.setAttribute("aria-label", sync.isViewingStudent() ? "學員個人資料" : "個人資料");
 
     const visibleSubIds = new Set(subjects.map((s) => s.id));
@@ -1156,7 +1203,9 @@
     const visibleExams = sync.getVisibleMockExams();
 
     renderFeedbackCard(allScopedQs);
+    announceNewFeedback(allScopedQs);
     sync.markFeedbackSeen([]).catch(() => {});
+    if (!sync.isViewingStudent()) window.AppSettings?.attachAccount?.();
 
     // Render "Resume Last Progress" 1-tap shortcut card when history exists
     const resumeWrap = document.getElementById("resumeProgressWrap");
@@ -1303,6 +1352,22 @@
     grid.querySelectorAll(".enter-sub-btn").forEach((btn) => {
       btn.addEventListener("click", () => window.withButtonLoading(btn, () => openChapterHub(btn.dataset.sub)));
     });
+  }
+
+  // 設定頁「老師批改好時跳出提醒」: one pop-up per new marking (per device and
+  // account), on top of the 老師新批改 card that is always on the home page.
+  function announceNewFeedback(questions) {
+    if (!sync?.user?.id || sync.isViewingStudent()) return;
+    const list = unseenFeedbackQuestions(questions);
+    const newest = list.length ? state.attempts[list[0].id]?.teacher_feedback_at : null;
+    if (!newest) return;
+    const key = `quiz_feedback_notified::${sync.user.id}`;
+    let last = null;
+    try { last = localStorage.getItem(key); } catch (_) {}
+    try { localStorage.setItem(key, newest); } catch (_) {}
+    if (last && new Date(last).getTime() >= new Date(newest).getTime()) return;
+    if (window.AppSettings && window.AppSettings.get("notifyFeedback") === false) return;
+    showToast(`老師批改了 ${list.length} 題，點首頁的「去看批改」就能看`);
   }
 
   // "老師新批改 N 題": opens the questions the teacher marked that the student
@@ -1514,6 +1579,8 @@
     try { seen = localStorage.getItem(key); } catch (_) {}
     try { localStorage.setItem(key, String(maxId)); } catch (_) {}
     if (seen === null) return;
+    // 設定頁「拿到代幣時跳出提醒」關掉了：照樣記下看過到哪一筆，只是不跳。
+    if (window.AppSettings && window.AppSettings.get("notifyTokens") === false) return;
     const fresh = (data.ledger || []).filter((r) => (Number(r.id) || 0) > Number(seen) && Number(r.amount) > 0);
     if (!fresh.length) return;
     const total = fresh.reduce((s, r) => s + (Number(r.amount) || 0), 0);
@@ -3268,7 +3335,8 @@
   function getStickyHeaderOffset() {
     const topbar = document.querySelector("#viewWorkspace .ws-topbar");
     const pencilBar = document.getElementById("pencilBarWrap");
-    return (topbar?.offsetHeight || 58) + (pencilBar?.offsetHeight || 52) + 12;
+    const barOnTop = !document.body.classList.contains("tb-bottom");
+    return (topbar?.offsetHeight || 58) + (barOnTop ? (pencilBar?.offsetHeight || 52) : 0) + 12;
   }
 
   function scrollToQuestionIndex(idx, { instant = false } = {}) {
@@ -3617,7 +3685,10 @@
       const rect = anchorBtn.getBoundingClientRect();
       const popW = pop.offsetWidth || 210;
       const left = Math.max(10, Math.min(window.innerWidth - popW - 10, rect.left + rect.width / 2 - popW / 2));
-      const top = Math.min(window.innerHeight - 130, rect.bottom + 8);
+      const popH = pop.offsetHeight || 120;
+      const top = rect.bottom + 8 + popH > window.innerHeight - 10
+        ? Math.max(10, rect.top - popH - 8)
+        : rect.bottom + 8;
       pop.style.left = `${Math.round(left)}px`;
       pop.style.top = `${Math.round(top)}px`;
     };
@@ -3764,23 +3835,45 @@
       closeLaserPopover();
     });
 
-    document.querySelectorAll("#pencilDock [data-color]").forEach((btn) => {
-      bindInstantDockAction(btn, () => {
-        state.tool.color = btn.dataset.color;
-        if (state.tool.mode === "lasso" && state.activeInk?.selectedIndices?.length > 0) {
-          state.activeInk.recolorSelected(state.tool.color);
-        } else if (state.tool.mode === "eraser" || state.tool.mode === "lasso") {
-          setActiveToolMode("pen");
-        }
-        document.querySelectorAll("#pencilDock [data-color]").forEach((b) => b.classList.toggle("active", b === btn));
+    // Quick colours come from the settings page (js/settings.js) and are redrawn when
+    // they change, so bind each dot once and again after every redraw.
+    const selectPenColor = (color) => {
+      state.tool.color = color;
+      if (state.tool.mode === "lasso" && state.activeInk?.selectedIndices?.length > 0) {
+        state.activeInk.recolorSelected(state.tool.color);
+      } else if (state.tool.mode === "eraser" || state.tool.mode === "lasso") {
+        setActiveToolMode("pen");
+      }
+      document.querySelectorAll("#pencilDock [data-color]").forEach((b) => b.classList.toggle("active", b.dataset.color === color));
+    };
+    const bindColorDots = () => {
+      document.querySelectorAll("#pencilDock [data-color]").forEach((btn) => {
+        if (btn.dataset.bound) return;
+        btn.dataset.bound = "1";
+        bindInstantDockAction(btn, () => selectPenColor(btn.dataset.color));
       });
+      document.querySelectorAll("#pencilDock [data-color]").forEach((b) => b.classList.toggle("active", b.dataset.color === state.tool.color));
+    };
+    bindColorDots();
+    window.addEventListener("qb-quick-colors-rendered", bindColorDots);
+    window.addEventListener("qb-pick-color", (e) => {
+      const { color, dockId } = e.detail || {};
+      if (!color || (dockId && dockId !== "pencilDock")) return;
+      // From the settings page (no dock): a new default, unless the teacher is marking in red.
+      if (!dockId && sync?.isViewingStudent?.()) return;
+      selectPenColor(color);
     });
 
+    const selectPenWidth = (width) => {
+      state.tool.width = Number(width);
+      document.querySelectorAll("#pencilDock [data-width]").forEach((b) => b.classList.toggle("active", Number(b.dataset.width) === state.tool.width));
+    };
     document.querySelectorAll("#pencilDock [data-width]").forEach((btn) => {
-      bindInstantDockAction(btn, () => {
-        state.tool.width = Number(btn.dataset.width);
-        document.querySelectorAll("#pencilDock [data-width]").forEach((b) => b.classList.toggle("active", b === btn));
-      });
+      bindInstantDockAction(btn, () => selectPenWidth(btn.dataset.width));
+    });
+    selectPenWidth(state.tool.width);
+    window.addEventListener("qb-pick-width", (e) => {
+      if (e.detail?.width) selectPenWidth(e.detail.width);
     });
 
     bindInstantDockAction(document.getElementById("dockPaste"), () => {

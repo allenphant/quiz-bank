@@ -162,7 +162,14 @@
       this.timerHandle = null;
       this.isPaused = false;
       this.overtimeNotified = false;
-      this.tool = { mode: "pen", eraserMode: "stroke", laserMode: "trail", color: "#18181b", width: 2.4, fingerDraw: false };
+      this.tool = {
+        mode: "pen",
+        eraserMode: "stroke",
+        laserMode: "trail",
+        color: window.AppSettings?.get("penColor") || "#18181b",
+        width: window.AppSettings?.get("penWidth") || 2.4,
+        fingerDraw: false
+      };
       this.inkControllers = new Map();
       // qId -> resend this device's current ink to the live-classroom peer (see app.js)
       this.realtimeResenders = new Map();
@@ -258,7 +265,10 @@
         const rect = anchorBtn.getBoundingClientRect();
         const popW = pop.offsetWidth || 210;
         const left = Math.max(10, Math.min(window.innerWidth - popW - 10, rect.left + rect.width / 2 - popW / 2));
-        const top = Math.min(window.innerHeight - 130, rect.bottom + 8);
+        const popH = pop.offsetHeight || 120;
+        const top = rect.bottom + 8 + popH > window.innerHeight - 10
+          ? Math.max(10, rect.top - popH - 8)
+          : rect.bottom + 8;
         pop.style.left = `${Math.round(left)}px`;
         pop.style.top = `${Math.round(top)}px`;
       };
@@ -380,14 +390,35 @@
           closeExamEraserPop();
           closeExamLaserPop();
         });
-        dock.querySelectorAll("[data-color]").forEach((btn) => {
-          bindInstantDockAction(btn, () => {
-            this.tool.color = btn.dataset.color;
-            if (this.tool.mode === "eraser") this.tool.mode = "pen";
-            closeExamEraserPop();
-            closeExamLaserPop();
-            this.syncToolbarUI();
+        // Quick colours come from the settings page (js/settings.js) and are redrawn
+        // when they change: bind each dot once, and again after every redraw.
+        const selectExamColor = (color) => {
+          this.tool.color = color;
+          if (this.tool.mode === "eraser") this.tool.mode = "pen";
+          closeExamEraserPop();
+          closeExamLaserPop();
+          this.syncToolbarUI();
+        };
+        const bindExamColorDots = () => {
+          dock.querySelectorAll("[data-color]").forEach((btn) => {
+            if (btn.dataset.bound) return;
+            btn.dataset.bound = "1";
+            bindInstantDockAction(btn, () => selectExamColor(btn.dataset.color));
           });
+          this.syncToolbarUI();
+        };
+        bindExamColorDots();
+        window.addEventListener("qb-quick-colors-rendered", bindExamColorDots);
+        window.addEventListener("qb-pick-color", (e) => {
+          const { color, dockId } = e.detail || {};
+          if (!color || (dockId && dockId !== "examPencilDock")) return;
+          if (!dockId && this.teacherAnnotateMode) return;
+          selectExamColor(color);
+        });
+        window.addEventListener("qb-pick-width", (e) => {
+          if (!e.detail?.width) return;
+          this.tool.width = Number(e.detail.width);
+          this.syncToolbarUI();
         });
         dock.querySelectorAll("[data-width]").forEach((btn) => {
           bindInstantDockAction(btn, () => {
@@ -647,7 +678,7 @@
       };
       this.readOnlyMode = Boolean(readOnly || this.sync.isViewingStudent());
       this.teacherAnnotateMode = Boolean(this.sync.isTeacher() && this.sync.isViewingStudent());
-      this.tool.color = this.teacherAnnotateMode ? "#dc2626" : "#18181b";
+      this.tool.color = this.teacherAnnotateMode ? "#dc2626" : (window.AppSettings?.get("penColor") || "#18181b");
       this.flatItems = flattenExamItems(exam, this.sync.catalog.byQuestionId);
       this.overtimeNotified = false;
       this.allSolutionsExpanded = false;
