@@ -1540,11 +1540,11 @@
         <div class="quick-card-left">
           <div class="quick-icon" style="color:var(--warn);">${STAR_FILLED}</div>
           <div>
-            <div class="quick-title">錯題本</div>
-            <div class="quick-sub">待複習題目集中重練與歷次筆跡對照</div>
+            <div class="quick-title">全部錯題</div>
+            <div class="quick-sub">所有科目的待複習題目，集中重練與對照筆跡</div>
           </div>
         </div>
-        <div class="quick-count">${mistakeCount}</div>
+        <div class="quick-count-wrap"><div class="quick-count">${mistakeCount}</div><div class="quick-count-note">全部科目</div></div>
       </button>
       <button type="button" class="quick-card" id="subExamsCard">
         <div class="quick-card-left">
@@ -1552,11 +1552,11 @@
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path><rect width="6" height="4" x="9" y="3" rx="1"></rect><path d="m9 14 2 2 4-4"></path></svg>
           </div>
           <div>
-            <div class="quick-title">全真模擬考卷</div>
-            <div class="quick-sub">限時實戰測驗・含未曝光新題與自動計分</div>
+            <div class="quick-title">全部模擬考</div>
+            <div class="quick-sub">所有科目的限時考卷・含未曝光新題與自動計分</div>
           </div>
         </div>
-        <div class="quick-count">${visibleExams.length}</div>
+        <div class="quick-count-wrap"><div class="quick-count">${visibleExams.length}</div><div class="quick-count-note">全部科目</div></div>
       </button>
       <button type="button" class="quick-card" id="subFilterCard">
         <div class="quick-card-left">
@@ -1564,11 +1564,11 @@
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
           </div>
           <div>
-            <div class="quick-title">進階題庫篩選</div>
-            <div class="quick-sub">依章節、題型、能力標籤自由組題練習</div>
+            <div class="quick-title">跨科篩選</div>
+            <div class="quick-sub">從所有科目依章節、題型、能力標籤組題練習</div>
           </div>
         </div>
-        <div class="quick-count">${scopedQs.length}</div>
+        <div class="quick-count-wrap"><div class="quick-count">${scopedQs.length}</div><div class="quick-count-note">全部科目</div></div>
       </button>
       <button type="button" class="quick-card ${tokenCardVisible() ? "" : "hidden"}" id="subTokenCard" aria-expanded="${tokenState.open}" aria-controls="tokenPanel">
         <div class="quick-card-left">
