@@ -1551,6 +1551,11 @@
       const reviewOn = this.sync.reviewAvailable();
       const trialCount = this.getScopedQuestions().filter((q) => q.review_status === "draft").length;
       const returnedCount = this.getScopedQuestions().filter((q) => q.review_status === "returned").length;
+      // Papers that still hold 試寫 questions, for 整份發行.
+      const examTrialRows = !reviewOn ? [] : (this.sync.catalog.mockExams || [])
+        .filter((ex) => ex.is_active !== false && (this.selectedSubjectId === "all" || ex.subject_id === this.selectedSubjectId))
+        .map((ex) => ({ ex, sum: this.sync.examReviewSummary(ex) }))
+        .filter(({ sum }) => sum.draft.length || sum.returned.length);
       const chapterTrial = (reviewOn && qf.chapterId !== "all")
         ? this.sync.chapterTrialQuestions(qf.chapterId).length
         : 0;
@@ -1588,6 +1593,18 @@
             ${chapterTrial ? `<button type="button" class="btn primary sm" id="qbPublishChapterBtn" data-ch="${F.escapeHtml(qf.chapterId)}">整章發行試寫題（${chapterTrial} 題）</button>` : ""}
             <input type="search" id="qbSearchInput" class="input" value="${F.escapeHtml(qf.search)}" placeholder="搜尋題號、題幹或標籤..." style="width:240px;">
           </div>
+          ${examTrialRows.length ? `
+          <div class="exam-review-list">
+            ${examTrialRows.map(({ ex, sum }) => `
+              <div class="exam-review-row">
+                <div class="exam-review-text">
+                  <span class="badge warn">試寫考卷</span>
+                  <strong>${F.escapeHtml(ex.title)}</strong>
+                  <span>${sum.draft.length ? `${sum.draft.length} 題試寫中` : ""}${sum.draft.length && sum.returned.length ? "、" : ""}${sum.returned.length ? `${sum.returned.length} 題已退回` : ""}</span>
+                </div>
+                ${sum.draft.length ? `<button type="button" class="btn primary sm qb-publish-exam-btn" data-exam="${F.escapeHtml(ex.id)}">整份發行（${sum.draft.length} 題）</button>` : ""}
+              </div>`).join("")}
+          </div>` : ""}
 
           <div class="data-table-wrap">
             <table class="data-table">
@@ -1686,6 +1703,23 @@
         } catch (err) {
           this.showToast("發行失敗：" + err.message);
         }
+      });
+      document.querySelectorAll(".qb-publish-exam-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const ex = this.sync.catalog.byMockExamId.get(btn.dataset.exam);
+          if (!ex) return;
+          const { draft, returned } = this.sync.examReviewSummary(ex);
+          if (!draft.length) return;
+          const skipNote = returned.length ? `\n\n有 ${returned.length} 題已退回，不會一起發行；它們發行前學生還是看不到這份考卷。` : "";
+          if (!confirm(`把「${ex.title}」的 ${draft.length} 題試寫題整份發行給學生？${skipNote}`)) return;
+          try {
+            const result = await this.sync.publishExam(ex.id);
+            this.renderActiveTab();
+            this.showToast(this.sync.examPublishToast(result));
+          } catch (err) {
+            this.showToast("發行失敗：" + err.message);
+          }
+        });
       });
       document.querySelectorAll(".qb-review-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
