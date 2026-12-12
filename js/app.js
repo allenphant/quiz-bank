@@ -1944,6 +1944,8 @@
     updateTeacherBanners();
     await sync.loadCatalog();
     state.attempts = await sync.loadAttemptMetadata();
+    // Full-paper scores for the 我的紀錄 line on each card.
+    try { await mockExam?.loadSessions(); } catch (_) { /* cards fall back to 還沒寫過 */ }
     renderPastPapers();
     showView("past");
   }
@@ -1972,7 +1974,7 @@
               ${trialN ? `<span class="badge warn" title="只有你看得到">試寫 ${trialN} 題</span>` : ""}
             </div>
             <h3>${F.escapeHtml(ch.title)}</h3>
-            <p class="desc">${F.escapeHtml(ch.description || sub.description || "")}</p>
+            ${exam && mockExam ? mockExam.examFactsHtml(exam) : ""}
             <div>
               <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
               <div class="progress-meta" style="margin-top:6px;">

@@ -2723,18 +2723,55 @@ body.app-is-offline [data-action="save-note"] {
 /* ----------------------------------------------------------------------------
    Built-In Mock Exam Lobby, Timed Paper & Post-Submit Reviewer
    ---------------------------------------------------------------------------- */
+/* Exam card facts: 難度 / 範圍 / 題型 / 我的紀錄 (模擬考卷 and 歷屆試題 cards) */
+.exam-facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 12px;
+  row-gap: 6px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.exam-facts dt {
+  color: var(--fg-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  padding-top: 1px;
+}
+.exam-facts dd { margin: 0; color: var(--fg); min-width: 0; }
+.exam-stars { color: #d97706; letter-spacing: 1px; font-size: 14px; }
+.exam-stars-off { color: var(--border-strong); }
+.exam-scope { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.exam-scope-tag {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  line-height: 20px;
+}
+.exam-scope-more { font-size: 12.5px; color: var(--fg-muted); line-height: 22px; }
+.exam-fact-muted { color: var(--fg-muted); }
+.exam-fact-warn { color: var(--warn); font-weight: 600; }
+
 .exam-history-list {
-  margin-top: 10px;
+  margin-top: 2px;
   padding-top: 10px;
   border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
+.exam-history-list[open] > summary { margin-bottom: 8px; }
+.exam-history-list > .exam-history-row + .exam-history-row { margin-top: 8px; }
 .exam-history-head {
   font-size: 12px;
   font-weight: 700;
   color: var(--fg-muted);
+  cursor: pointer;
 }
 .exam-history-row {
   display: flex;
@@ -2787,6 +2824,18 @@ body.app-is-offline [data-action="save-note"] {
   font-size: 13.5px;
   color: var(--fg);
 }
+
+.exam-constants-strip {
+  margin-top: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 16px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--fg);
+}
+.exam-constants-strip strong { display: block; font-size: 12.5px; color: var(--fg-muted); margin-bottom: 2px; }
 
 .exam-section-banner {
   padding: 10px 14px;
