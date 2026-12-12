@@ -188,7 +188,7 @@
       <div class="hub-header">
         <div>
           <h2 id="chHubHeading">章節大廳</h2>
-          <p>進入章節後可由上往下連續練習同組觀念類題，點擊右上角「目錄」隨時切換不同核心觀念。</p>
+          <p>進入章節後可由上往下連續練習同組觀念類題，點擊頂列的「目錄」隨時切換不同核心觀念。</p>
         </div>
       </div>
 
@@ -251,28 +251,34 @@
        ====================================================================== -->
   <section id="viewWorkspace" class="view-screen">
     <header class="topbar ws-topbar">
+      <!-- 作答頂列：返回、題號導覽（圓點＋目錄）、計時、狀態、頭貼。
+           預設放左邊（右手寫字時不會被手遮住），左撇子模式（body.hand-left）整組換到右邊。 -->
       <div class="topbar-inner ws-topbar-inner">
-        <div class="brand-group ws-brand-group">
-          <button type="button" class="btn sm" id="wsBackBtn">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>
-            <span id="wsBackLabel">章節</span>
-          </button>
-          <div class="ws-title-stack">
-            <div class="brand-title" id="wsTitle"></div>
-            <div class="brand-sub ws-concept-sub" id="wsSub">1 / 10・核心觀念</div>
+        <button type="button" class="btn ws-back" id="wsBackBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>
+          <span id="wsBackLabel">章節</span>
+        </button>
+
+        <div class="ws-cluster">
+          <div class="ws-nav" role="group" aria-label="題號導覽">
+            <div class="ws-dots-wrap" id="wsPageDots" role="tablist" aria-label="題目頁碼指示"></div>
+            <button type="button" class="ws-nav-toc" id="openDrawerBtn" title="目錄" aria-label="目錄">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13"></path><path d="M8 12h13"></path><path d="M8 18h13"></path><path d="M3 6h.01"></path><path d="M3 12h.01"></path><path d="M3 18h.01"></path></svg>
+              <span class="ws-nav-toc-text">目錄</span>
+            </button>
+          </div>
+          <div class="topbar-actions ws-topbar-actions">
+            <button type="button" class="clock-pill hidden" id="wsClockPill" title="點擊暫停／繼續計時">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+              <span id="wsClockText">00:00</span>
+            </button>
+            <button type="button" class="status-pill sync-pill" title="點擊查看同步狀態" aria-label="同步狀態" aria-expanded="false"><span class="status-dot"></span></button>
           </div>
         </div>
 
-        <!-- iOS-Style White/Black Page Indicator Dots inside Chapter Header -->
-        <div class="ws-dots-wrap" id="wsPageDots" role="tablist" aria-label="題目頁碼指示"></div>
-
-        <div class="topbar-actions ws-topbar-actions">
-          <button type="button" class="clock-pill hidden" id="wsClockPill" title="點擊暫停／繼續計時">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-            <span id="wsClockText">00:00</span>
-          </button>
-          <button type="button" class="btn sm" id="openDrawerBtn">目錄</button>
-          <button type="button" class="status-pill sync-pill" title="點擊查看同步狀態" aria-label="同步狀態" aria-expanded="false"><span class="status-dot"></span></button>
+        <div class="ws-title-stack">
+          <div class="brand-title" id="wsTitle"></div>
+          <div class="brand-sub ws-concept-sub" id="wsSub">1 / 10・核心觀念</div>
         </div>
       </div>
     </header>
@@ -481,27 +487,29 @@
   <section id="viewExamPaper" class="view-screen">
     <header class="topbar ws-topbar">
       <div class="topbar-inner ws-topbar-inner">
-        <div class="brand-group ws-brand-group">
-          <button type="button" class="btn sm" id="examPaperBackBtn">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>
-            <span>返回</span>
-          </button>
-          <div class="ws-title-stack">
-            <div class="brand-title" id="examPaperTitle">第 3 章・全真模擬卷 A</div>
-            <div class="brand-sub ws-concept-sub" id="examPaperSub">測驗進行中</div>
+        <button type="button" class="btn ws-back" id="examPaperBackBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>
+          <span>返回</span>
+        </button>
+
+        <div class="ws-cluster">
+          <div class="ws-nav" role="group" aria-label="考卷題號">
+            <div class="ws-dots-wrap" id="examPageDots" role="tablist" aria-label="考卷題號進度"></div>
+          </div>
+          <div class="topbar-actions ws-topbar-actions">
+            <button type="button" class="clock-pill exam-clock-btn" id="examClockPill" title="點擊暫停測驗並遮蔽試卷">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+              <span id="examClockText">40:00</span>
+              <span class="exam-pause-chip" id="examPauseChip">暫停</span>
+            </button>
+            <button type="button" class="btn primary sm" id="examSubmitBtn">交卷核對</button>
+            <button type="button" class="status-pill sync-pill" title="點擊查看同步狀態" aria-label="同步狀態" aria-expanded="false"><span class="status-dot"></span></button>
           </div>
         </div>
 
-        <div class="ws-dots-wrap" id="examPageDots" role="tablist" aria-label="考卷題號進度"></div>
-
-        <div class="topbar-actions ws-topbar-actions">
-          <button type="button" class="clock-pill exam-clock-btn" id="examClockPill" title="點擊暫停測驗並遮蔽試卷">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-            <span id="examClockText">40:00</span>
-            <span class="exam-pause-chip" id="examPauseChip">暫停</span>
-          </button>
-          <button type="button" class="btn primary sm" id="examSubmitBtn">交卷核對</button>
-          <button type="button" class="status-pill sync-pill" title="點擊查看同步狀態" aria-label="同步狀態" aria-expanded="false"><span class="status-dot"></span></button>
+        <div class="ws-title-stack">
+          <div class="brand-title" id="examPaperTitle">第 3 章・全真模擬卷 A</div>
+          <div class="brand-sub ws-concept-sub" id="examPaperSub">測驗進行中</div>
         </div>
       </div>
     </header>
@@ -514,7 +522,7 @@
     </div>
 
     <div class="exam-overtime-banner hidden" id="examOvertimeBanner" role="status" aria-live="polite">
-      <span>測驗時間已到！您可立即點擊右上角「交卷核對」，或繼續完成並自動標記超時時間。</span>
+      <span>測驗時間已到！您可立即點擊頂列的「交卷核對」，或繼續完成並自動標記超時時間。</span>
     </div>
 
     <div class="pencil-bar-wrap" id="examPencilBarWrap">

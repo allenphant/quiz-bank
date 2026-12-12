@@ -61,7 +61,9 @@
     penColor: "#18181b",
     penWidth: 2.4,
     notifyFeedback: true,
-    notifyTokens: true
+    notifyTokens: true,
+    // 左撇子模式：作答頂列的題號導覽、目錄、狀態點、頭貼換到右邊（body.hand-left）
+    leftHanded: false
   };
   const DEVICE_DEFAULTS = {
     themeMode: null, // null = use the old light/dark key; "light" | "dark" | "system"
@@ -109,6 +111,7 @@
     if (PEN_WIDTHS.some((w) => w.value === pw)) out.penWidth = pw;
     if (typeof raw.notifyFeedback === "boolean") out.notifyFeedback = raw.notifyFeedback;
     if (typeof raw.notifyTokens === "boolean") out.notifyTokens = raw.notifyTokens;
+    if (typeof raw.leftHanded === "boolean") out.leftHanded = raw.leftHanded;
     return out;
   }
   function hexToRgb(hex) {
@@ -262,6 +265,7 @@
     const sc = Number(st.device.uiScale) || 1;
     document.documentElement.style.setProperty("--ui-scale", String(sc));
     b.classList.toggle("ui-scaled", sc !== 1);
+    b.classList.toggle("hand-left", st.account.leftHanded === true);
   }
 
   // ------------------------------------------------------------------
@@ -433,6 +437,7 @@
     if (st.accountUserId !== uid) {
       st.accountUserId = uid;
       loadAccountCache(uid);
+      applyDevice();
       renderDockColors();
       window.dispatchEvent(new CustomEvent("app-settings-changed", { detail: { key: "*", value: null } }));
     }
@@ -456,6 +461,7 @@
         st.profile = { nickname: data.nickname || "", avatarData: data.avatar_data || null };
         saveAccountCache();
         if (JSON.stringify(pickAccount()) !== before) {
+          applyDevice();
           renderDockColors();
           window.dispatchEvent(new CustomEvent("app-settings-changed", { detail: { key: "*", value: null } }));
         }
@@ -659,6 +665,14 @@
       </section>
 
       <section class="settings-card">
+        <h3>慣用手</h3>
+        <div class="settings-row switch-row">
+          <label>左撇子模式<span class="settings-hint">作答時，題號圓點、目錄、計時、狀態點和頭貼會換到右上方，左手寫字不會遮住。這個設定跟著帳號走</span></label>
+          ${toggle("leftHanded", st.account.leftHanded)}
+        </div>
+      </section>
+
+      <section class="settings-card">
         <h3>工具列<span class="settings-tag">這台裝置</span></h3>
         <div class="settings-row">
           <label>位置</label>
@@ -673,7 +687,7 @@
       <section class="settings-card">
         <h3>外觀<span class="settings-tag">這台裝置</span></h3>
         <div class="settings-row">
-          <label>主題<span class="settings-hint">右上角太陽／月亮按鈕也可以切換</span></label>
+          <label>主題<span class="settings-hint">頭貼選單裡也可以切換</span></label>
           ${seg("themeMode", [{ value: "light", label: "淺色" }, { value: "dark", label: "深色" }, { value: "system", label: "跟隨系統" }], themeOpt)}
         </div>
         <div class="settings-row">
