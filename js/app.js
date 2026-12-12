@@ -323,8 +323,9 @@
   // --------------------------------------------------------------------------
   function applyTheme(theme) {
     const t = theme === "dark" ? "dark" : "light";
+    const changed = document.documentElement.getAttribute("data-theme") !== t;
     document.documentElement.setAttribute("data-theme", t);
-    refreshStatusShield();
+    if (changed) refreshStatusShield();
     try { localStorage.setItem(THEME_KEY, t); } catch (_) {}
     document.querySelectorAll(".theme-toggle-btn").forEach((btn) => {
       btn.innerHTML = t === "dark" ? SUN_SVG : MOON_SVG;
@@ -337,19 +338,13 @@
   }
 
   // An iPad home-screen app keeps the status-bar colour it first read from .pwa-status-shield
-  // for as long as that band stays shown. Hiding it for two frames makes iPadOS read the colour
-  // again, so the status bar follows a theme change (button, 設定 外觀, or the system).
-  let shieldRefreshing = false;
+  // for as long as that same band stays shown. On a theme change, swap in a fresh copy of the
+  // band in one go so iPadOS reads the new colour. Never hide the band, not even for a frame:
+  // with no band at the top the iPad turns the top of the app back into a blur and keeps it.
   function refreshStatusShield() {
     const shield = document.querySelector(".pwa-status-shield");
-    if (!shield || shieldRefreshing) return;
-    shieldRefreshing = true;
-    shield.style.display = "none";
-    void shield.offsetHeight;
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      shield.style.display = "";
-      shieldRefreshing = false;
-    }));
+    if (!shield) return;
+    shield.replaceWith(shield.cloneNode(false));
   }
 
   function initTheme() {
@@ -377,13 +372,11 @@
     };
     if (mq?.addEventListener) mq.addEventListener("change", onSystemChange);
     else if (mq?.addListener) mq.addListener(onSystemChange);
-    // Coming back to the app: the system may have switched light/dark while it was away,
-    // and iPadOS may have reset the status bar, so read the theme and the band again.
+    // Coming back to the app: the system may have switched light/dark while it was away.
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState !== "visible") return;
       const want = resolve() === "dark" ? "dark" : "light";
       if (document.documentElement.getAttribute("data-theme") !== want) applyTheme(want);
-      else refreshStatusShield();
     });
   }
 
