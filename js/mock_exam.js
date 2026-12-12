@@ -720,9 +720,10 @@
         : "";
 
       const tags = examScopeTags(list, this.sync.catalog.byRowId);
-      const shownTags = tags.slice(0, 4);
+      // Plain text, e.g. 「蒸氣壓・依數性質・溶解度」; past three it ends with 等 N 個單元.
+      const shownTags = tags.slice(0, 3);
       const scopeHtml = shownTags.length
-        ? `${shownTags.map((t) => `<span class="exam-scope-tag">${F.escapeHtml(t)}</span>`).join("")}${tags.length > shownTags.length ? `<span class="exam-scope-more">等 ${tags.length} 個單元</span>` : ""}`
+        ? `${F.escapeHtml(shownTags.join("・"))}${tags.length > shownTags.length ? `<span class="exam-fact-muted">　等 ${tags.length} 個單元</span>` : ""}`
         : "";
 
       let recordHtml = `<span class="exam-fact-muted">還沒寫過</span>`;
@@ -741,7 +742,7 @@
 
       const rows = [
         starsHtml ? ["難度", starsHtml] : (staff ? ["難度", `<span class="exam-fact-muted">還沒標（只有老師看得到這行）</span>`] : null),
-        scopeHtml ? ["範圍", `<span class="exam-scope">${scopeHtml}</span>`] : null,
+        scopeHtml ? ["範圍", scopeHtml] : null,
         ["題型", F.escapeHtml(examTypeLine(list))],
         ["我的紀錄", recordHtml]
       ].filter(Boolean);

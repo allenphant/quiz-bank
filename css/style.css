@@ -2743,17 +2743,6 @@ body.app-is-offline [data-action="save-note"] {
 .exam-facts dd { margin: 0; color: var(--fg); min-width: 0; }
 .exam-stars { color: #d97706; letter-spacing: 1px; font-size: 14px; }
 .exam-stars-off { color: var(--border-strong); }
-.exam-scope { display: flex; flex-wrap: wrap; gap: 4px 6px; }
-.exam-scope-tag {
-  display: inline-block;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--surface-muted);
-  border: 1px solid var(--border);
-  font-size: 12.5px;
-  line-height: 20px;
-}
-.exam-scope-more { font-size: 12.5px; color: var(--fg-muted); line-height: 22px; }
 .exam-fact-muted { color: var(--fg-muted); }
 .exam-fact-warn { color: var(--warn); font-weight: 600; }
 
