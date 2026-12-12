@@ -14,6 +14,7 @@
   const MOON_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>`;
   const STAR_OUTLINE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
   const STAR_FILLED = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
+  const PAST_ICON = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v5h5"></path><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"></path><path d="M12 7v5l4 2"></path></svg>`;
 
   const state = {
     view: "login", // login | subjects | chapters | filter | workspace | admin
@@ -1515,18 +1516,22 @@
   }
 
   function renderSubjectHub() {
-    const subjects = sync.getVisibleSubjects();
+    // 科目: curriculum subjects only. 歷屆試題 subjects have their own page, reached
+    // from the 練習 cards; the practice counts below still cover every visible subject.
+    const allSubjects = sync.getVisibleSubjects();
+    const subjects = sync.getVisibleCurriculumSubjects();
     const who = sync.isViewingStudent()
       ? (sync.students.find((s) => s.id === sync.viewingStudentId)?.display_name || "學員")
       : (sync.profile?.display_name || sync.profile?.email || "");
     document.getElementById("subHubUserText").textContent = `目前帳號：${who}`;
     paintProfileEntryAvatar(who);
 
-    const visibleSubIds = new Set(subjects.map((s) => s.id));
+    const visibleSubIds = new Set(allSubjects.map((s) => s.id));
     const scopedQs = (sync.catalog.activeQuestions || []).filter((q) => visibleSubIds.has(q.subject_id));
     const allScopedQs = (sync.catalog.allActiveQuestions || scopedQs).filter((q) => visibleSubIds.has(q.subject_id));
     const mistakeCount = allScopedQs.filter((q) => isInMistakeBook(state.attempts[q.id])).length;
-    const visibleExams = sync.getVisibleMockExams();
+    const visibleExams = sync.getVisibleMockExams(null, { includePast: false });
+    const pastExams = sync.getVisiblePastSubjects().flatMap((s) => sync.getVisibleMockExams(s.id));
 
     renderFeedbackCard(allScopedQs);
     announceNewFeedback(allScopedQs);
@@ -1579,7 +1584,7 @@
         <div class="quick-card-left">
           <div class="quick-icon" style="color:var(--warn);">${STAR_FILLED}</div>
           <div>
-            <div class="quick-title">全部錯題</div>
+            <div class="quick-title">錯題本</div>
             <div class="quick-sub">所有科目的待複習題目，集中重練與對照筆跡</div>
           </div>
         </div>
@@ -1591,11 +1596,21 @@
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path><rect width="6" height="4" x="9" y="3" rx="1"></rect><path d="m9 14 2 2 4-4"></path></svg>
           </div>
           <div>
-            <div class="quick-title">全部模擬考</div>
-            <div class="quick-sub">所有科目的限時考卷・含未曝光新題與自動計分</div>
+            <div class="quick-title">模擬考</div>
+            <div class="quick-sub">各科的限時考卷・含未曝光新題與自動計分</div>
           </div>
         </div>
         <div class="quick-count-wrap"><div class="quick-count">${visibleExams.length}</div><div class="quick-count-note">全部科目</div></div>
+      </button>
+      <button type="button" class="quick-card" id="subPastCard">
+        <div class="quick-card-left">
+          <div class="quick-icon" style="color:var(--ok);">${PAST_ICON}</div>
+          <div>
+            <div class="quick-title">歷屆試題</div>
+            <div class="quick-sub">大考中心歷屆考題・整卷計時或依單元練習</div>
+          </div>
+        </div>
+        <div class="quick-count-wrap"><div class="quick-count">${pastExams.length}</div><div class="quick-count-note">份整卷</div></div>
       </button>
       <button type="button" class="quick-card" id="subFilterCard">
         <div class="quick-card-left">
@@ -1609,25 +1624,10 @@
         </div>
         <div class="quick-count-wrap"><div class="quick-count">${scopedQs.length}</div><div class="quick-count-note">全部科目</div></div>
       </button>
-      <button type="button" class="quick-card ${tokenCardVisible() ? "" : "hidden"}" id="subTokenCard" aria-expanded="${tokenState.open}" aria-controls="tokenPanel">
-        <div class="quick-card-left">
-          <div class="quick-icon" style="color:var(--ok);">${TOKEN_ICON}</div>
-          <div>
-            <div class="quick-title">${sync.isViewingStudent() ? "學員的代幣與成就" : "我的代幣與成就"}</div>
-            <div class="quick-sub" id="subTokenSub">${F.escapeHtml(tokenCardSubText())}</div>
-          </div>
-        </div>
-        <div class="quick-count" id="subTokenCount">${tokenCardCountText()}</div>
-      </button>
     `;
 
-    document.getElementById("subTokenCard")?.addEventListener("click", () => {
-      tokenState.open = !tokenState.open;
-      document.getElementById("subTokenCard")?.setAttribute("aria-expanded", String(tokenState.open));
-      renderTokenPanel();
-      if (tokenState.open) refreshTokens({ quiet: true });
-    });
-    renderTokenPanel();
+    // 代幣與成就 live on the profile page now; this only keeps the
+    // "獲得 N 代幣" pop-up working when tokens came in since last time.
     refreshTokens();
 
     const subMistakeEl = document.getElementById("subMistakeCard");
@@ -1637,6 +1637,10 @@
     const subExamsEl = document.getElementById("subExamsCard");
     subExamsEl.addEventListener("click", () => {
       window.withButtonLoading(subExamsEl, () => mockExam?.openLobby({ originView: "subjects", subjectId: null }));
+    });
+    const subPastEl = document.getElementById("subPastCard");
+    subPastEl.addEventListener("click", () => {
+      window.withButtonLoading(subPastEl, () => openPastPapers());
     });
     const subFilterEl = document.getElementById("subFilterCard");
     subFilterEl.addEventListener("click", () => {
@@ -1749,26 +1753,16 @@
 
   // --------------------------------------------------------------------------
   // Tokens（代幣與成就）: the database awards them (supabase/migrations/20261211_tokens.sql);
-  // the app only shows the balance, the achievements and why each token was given.
-  // Hidden until that SQL has run, for teachers' own view, and offline with nothing loaded.
+  // the app only shows the balance, the achievements and why each token was given, on the
+  // profile page (js/profile.js). The home page only pops up "獲得 N 代幣" for new ones.
   // --------------------------------------------------------------------------
-  const TOKEN_ICON = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5h3.25a1.75 1.75 0 0 1 0 3.5H11a1.75 1.75 0 0 0 0 3.5h3.5"></path><path d="M12 7.5v1.5"></path><path d="M12 16.5V18"></path></svg>`;
-  const tokenState = { userId: null, data: null, open: false, loading: false, seq: 0 };
+  const tokenState = { userId: null, data: null, loading: false, seq: 0 };
 
   // Whose tokens the card shows: the student being viewed, otherwise the signed-in
   // account. Teacher accounts earn tokens under the same rules, so they see their own.
   function tokenTargetUserId() {
     if (sync.isViewingStudent()) return sync.viewingStudentId;
     return sync.user?.id || null;
-  }
-
-  function tokenDataForCurrentUser() {
-    const uid = tokenTargetUserId();
-    return uid && tokenState.userId === uid && tokenState.data?.available ? tokenState.data : null;
-  }
-
-  function tokenCardVisible() {
-    return Boolean(tokenDataForCurrentUser());
   }
 
   // "+30", or "+10～30" when the rule pays by tiers (模考達標).
@@ -1787,16 +1781,6 @@
 
   function tokenBalance(data) {
     return (data?.ledger || []).reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
-  }
-
-  function tokenCardSubText() {
-    const titles = (tokenDataForCurrentUser()?.rules || []).filter((r) => r.is_active !== false).map((r) => r.title);
-    return titles.length ? `${titles.join("、")}都能累積` : "練習時做到成就就能累積";
-  }
-
-  function tokenCardCountText() {
-    const data = tokenDataForCurrentUser();
-    return data ? String(tokenBalance(data)) : "";
   }
 
   function tokenEntryText(row, rulesByCode) {
@@ -1828,31 +1812,15 @@
     return { title, sub };
   }
 
-  function renderTokenPanel() {
-    const panel = document.getElementById("tokenPanel");
-    if (!panel) return;
-    const data = tokenDataForCurrentUser();
-    if (!tokenState.open || !data) {
-      panel.classList.add("hidden");
-      panel.innerHTML = "";
-      return;
-    }
-    const rules = (data.rules || []).filter((r) => r.is_active !== false);
-    const rulesByCode = new Map((data.rules || []).map((r) => [r.code, r]));
+  // 成就 on the profile page: every active rule, what it pays and how often it was earned.
+  function tokenAchievementsHtml(data) {
+    const rules = (data?.rules || []).filter((r) => r.is_active !== false);
+    if (!rules.length) return "";
     const earnedCount = new Map();
     for (const row of data.ledger || []) {
       if (row.rule_code && Number(row.amount) > 0) earnedCount.set(row.rule_code, (earnedCount.get(row.rule_code) || 0) + 1);
     }
-    const recent = (data.ledger || []).slice(0, 15);
-    const viewing = sync.isViewingStudent();
-    panel.classList.remove("hidden");
-    panel.innerHTML = `
-      <div class="token-head">
-        <div>
-          <div class="token-balance"><span>${tokenBalance(data)}</span> 代幣</div>
-          <div class="token-note">${viewing ? "學員目前累積的代幣。" : "代幣會一直保留，獎品之後公布。"}練習過程做到下面這些就會自動拿到。</div>
-        </div>
-      </div>
+    return `
       <div class="token-rules">
         ${rules.map((r) => {
           const n = earnedCount.get(r.code) || 0;
@@ -1866,34 +1834,7 @@
               <div class="token-rule-count">${n ? `已達成 ${n} 次` : "還沒達成"}</div>
             </div>`;
         }).join("")}
-      </div>
-      <div class="token-history">
-        <div class="token-history-title">最近紀錄</div>
-        ${recent.length
-          ? recent.map((row) => {
-              const t = tokenEntryText(row, rulesByCode);
-              const amt = Number(row.amount) || 0;
-              const day = String(row.created_on || "").slice(5).replace("-", "/");
-              return `
-                <div class="token-row">
-                  <span class="token-row-date">${F.escapeHtml(day)}</span>
-                  <span class="token-row-main"><strong>${F.escapeHtml(t.title)}</strong>${t.sub ? `<span>${F.escapeHtml(t.sub)}</span>` : ""}</span>
-                  <span class="token-row-amt ${amt < 0 ? "neg" : ""}">${amt > 0 ? "+" : ""}${amt}</span>
-                </div>`;
-            }).join("")
-          : `<div class="token-empty">還沒有紀錄。寫完一題看詳解，就會拿到第一筆代幣。</div>`}
       </div>`;
-  }
-
-  function applyTokenCard() {
-    const card = document.getElementById("subTokenCard");
-    if (!card) return;
-    card.classList.toggle("hidden", !tokenCardVisible());
-    const cnt = document.getElementById("subTokenCount");
-    if (cnt) cnt.textContent = tokenCardCountText();
-    const sub = document.getElementById("subTokenSub");
-    if (sub) sub.textContent = tokenCardSubText();
-    renderTokenPanel();
   }
 
   // Tell the student about tokens earned since they last looked (own account only).
@@ -1917,18 +1858,12 @@
 
   async function refreshTokens({ quiet = false } = {}) {
     const uid = tokenTargetUserId();
-    if (!uid) {
-      applyTokenCard();
-      return;
-    }
+    if (!uid) return;
     if (tokenState.userId !== uid) {
       tokenState.userId = uid;
       tokenState.data = null;
     }
-    if (!sync.checkOnline()) {
-      applyTokenCard();
-      return;
-    }
+    if (!sync.checkOnline()) return;
     const seq = ++tokenState.seq;
     try {
       const data = await sync.loadTokenData(uid);
@@ -1938,7 +1873,6 @@
     } catch (err) {
       try { console.warn("[tokens] load failed", err); } catch (_) {}
     }
-    applyTokenCard();
   }
 
   // --------------------------------------------------------------------------
@@ -4683,6 +4617,7 @@
       isInMistakeBook,
       tokenBalance,
       tokenEntryText,
+      tokenAchievementsHtml,
       openQuestion: async (q) => {
         state.attempts = await sync.loadAttemptMetadata();
         const ch = sync.catalog.byChapterId.get(q.chapter_id);

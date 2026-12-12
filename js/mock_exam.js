@@ -538,7 +538,8 @@
     }
 
     renderLobby() {
-      const exams = this.sync.getVisibleMockExams(this.lobbySubjectId);
+      // The all-subjects list leaves out 歷屆試題 full papers; they have their own page.
+      const exams = this.sync.getVisibleMockExams(this.lobbySubjectId, { includePast: Boolean(this.lobbySubjectId) });
       const sub = this.lobbySubjectId ? this.sync.catalog.bySubjectId.get(this.lobbySubjectId) : null;
       document.getElementById("examsTitle").textContent = sub ? `${sub.title}・模擬考卷` : "全部模擬考";
       document.getElementById("examsSub").textContent = sub
