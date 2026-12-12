@@ -64,6 +64,7 @@
   let sync = null;
   let admin = null;
   let mockExam = null;
+  let profilePage = null;
   let timeTracker = null;
   let practiceClock = null;
   let cardZoomPan = null;
@@ -379,7 +380,8 @@
       workspace: "viewWorkspace",
       exams: "viewExams",
       examPaper: "viewExamPaper",
-      admin: "viewAdmin"
+      admin: "viewAdmin",
+      profile: "viewProfile"
     };
     Object.entries(map).forEach(([k, id]) => {
       document.getElementById(id)?.classList.toggle("active", k === viewName);
@@ -1143,6 +1145,9 @@
       ? (sync.students.find((s) => s.id === sync.viewingStudentId)?.display_name || "學員")
       : (sync.profile?.display_name || sync.profile?.email || "");
     document.getElementById("subHubUserText").textContent = `目前帳號：${who}`;
+    const avatarEl = document.getElementById("subProfileAvatar");
+    if (avatarEl) avatarEl.textContent = Array.from(String(who).trim())[0] || "我";
+    document.getElementById("subProfileBtn")?.setAttribute("aria-label", sync.isViewingStudent() ? "學員個人資料" : "個人資料");
 
     const visibleSubIds = new Set(subjects.map((s) => s.id));
     const scopedQs = (sync.catalog.activeQuestions || []).filter((q) => visibleSubIds.has(q.subject_id));
@@ -3455,6 +3460,19 @@
       });
     });
 
+    // 個人資料頁：科目大廳右上角的頭貼、後台側邊欄的「我的個人資料」
+    const subProfileBtn = document.getElementById("subProfileBtn");
+    subProfileBtn?.addEventListener("click", () => {
+      window.withButtonLoading(subProfileBtn, () => profilePage?.open({ origin: "subjects" }));
+    });
+    const adminProfileBtn = document.getElementById("adminProfileBtn");
+    adminProfileBtn?.addEventListener("click", () => {
+      window.withButtonLoading(adminProfileBtn, async () => {
+        sync.viewingStudentId = null;
+        await profilePage?.open({ origin: "admin" });
+      });
+    });
+
     // Navigation back buttons
     const backToSubjectsBtn = document.getElementById("backToSubjectsBtn");
     backToSubjectsBtn.addEventListener("click", () => {
@@ -4108,6 +4126,32 @@
       }
     });
     window.__MOCK_EXAM__ = mockExam;
+
+    profilePage = new window.ProfilePage({
+      sync,
+      showView,
+      showToast,
+      isAttemptDone,
+      isInMistakeBook,
+      tokenBalance,
+      tokenEntryText,
+      openQuestion: async (q) => {
+        state.attempts = await sync.loadAttemptMetadata();
+        const ch = sync.catalog.byChapterId.get(q.chapter_id);
+        const rowIdx = ch ? ch.rows.findIndex((r) => r.id === q.row_id) : -1;
+        const variantIdx = rowIdx >= 0 ? ch.rows[rowIdx].questions.findIndex((x) => x.id === q.id) : -1;
+        await jumpToLastProgress({ q, ch, rowIdx, variantIdx });
+      },
+      onBack: async (origin) => {
+        if (origin === "admin" && sync.isTeacher()) {
+          sync.viewingStudentId = null;
+          showView("admin");
+          await admin.open();
+        } else {
+          await openSubjectHub();
+        }
+      }
+    });
 
     admin = new window.AdminDashboard({
       sync,
