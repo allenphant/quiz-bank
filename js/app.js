@@ -1563,7 +1563,7 @@
               <div style="min-width:0;">
                 <div class="resume-eyebrow">
                   <span class="badge dark">${headingLabel}</span>
-                  <span>${F.escapeHtml(ch?.code || "")} ${F.escapeHtml(ch?.title || "")}</span>
+                  <span>${F.escapeHtml(ch?.code && !String(ch?.title || "").startsWith(ch.code) ? `${ch.code} ${ch?.title || ""}` : (ch?.title || ""))}</span>
                   <span class="${statusMeta.cls ? `badge ${statusMeta.cls}` : "badge"}">${statusMeta.text}</span>
                 </div>
                 <div class="resume-title">${F.escapeHtml(q.label)}${row?.title ? `・${F.escapeHtml(row.title)}` : ""}</div>
@@ -2516,7 +2516,7 @@
       const ch = sync.catalog.byChapterId.get(state.currentChapterId);
       const row = ch?.rows?.[state.rowIndex];
       if (!ch || !row) return;
-      document.getElementById("wsTitle").textContent = `${ch.code}・${ch.title}`;
+      document.getElementById("wsTitle").textContent = String(ch.title || "").startsWith(ch.code || "\u0000") ? ch.title : `${ch.code}・${ch.title}`;
       document.getElementById("wsSub").textContent = `${state.rowIndex + 1} / ${ch.rows.length}・${row.title}`;
     } else {
       const idx = overrideIdx !== null ? overrideIdx : state.playlistIndex;

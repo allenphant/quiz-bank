@@ -795,6 +795,8 @@ html, body {
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 16px;
 }
+/* 首頁「科目」下面接「練習」、歷屆試題每一科一段：段落之間留空 */
+.card-grid + .section-label { margin-top: 24px; }
 .hub-card {
   background: var(--surface);
   border: 1px solid var(--border);
