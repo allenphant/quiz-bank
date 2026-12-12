@@ -774,10 +774,19 @@
 
     const rect = btn.getBoundingClientRect();
     const top = Math.min(window.innerHeight - 190, rect.bottom + 8);
-    const right = Math.max(12, window.innerWidth - rect.right);
     pop.style.top = `${Math.max(12, top)}px`;
-    pop.style.right = `${right}px`;
-    pop.style.left = "auto";
+    anchorPopoverX(pop, rect);
+  }
+
+  // 按鈕在畫面左半邊（作答頂列預設在左）就從按鈕左緣往右展開，右半邊就靠右對齊
+  function anchorPopoverX(pop, rect) {
+    if (rect.left + rect.width / 2 < window.innerWidth / 2) {
+      pop.style.left = `${Math.max(12, rect.left)}px`;
+      pop.style.right = "auto";
+    } else {
+      pop.style.right = `${Math.max(12, window.innerWidth - rect.right)}px`;
+      pop.style.left = "auto";
+    }
   }
 
   // ---- Version announcement (red dot on the status button; notes in js/release_notes.js) ----
@@ -1453,8 +1462,7 @@
     menu.classList.remove("hidden");
     const rect = btn.getBoundingClientRect();
     menu.style.top = `${Math.max(12, rect.bottom + 8)}px`;
-    menu.style.right = `${Math.max(12, window.innerWidth - rect.right)}px`;
-    menu.style.left = "auto";
+    anchorPopoverX(menu, rect);
   }
 
   function closeAvatarMenu() {

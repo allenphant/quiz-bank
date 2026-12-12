@@ -943,10 +943,6 @@ html, body {
 .ws-topbar-inner {
   gap: 10px;
 }
-.ws-brand-group {
-  flex: 1 1 0;
-  min-width: 0;
-}
 .ws-title-stack {
   min-width: 0;
   overflow: hidden;
@@ -2311,9 +2307,6 @@ html, body {
     flex-wrap: wrap;
     row-gap: 6px;
   }
-  .ws-brand-group { order: 1; flex: 1 1 55%; }
-  .ws-topbar-actions { order: 2; }
-  .ws-dots-wrap { order: 3; width: 100%; padding-bottom: 2px; }
 }
 /* Very short windows (phone on its side, split view): two sticky bars would
    leave almost no room to write, so the pen toolbar scrolls with the page there. */
@@ -3505,9 +3498,6 @@ body.app-is-offline [data-action="save-note"] {
   /* The back buttons on 章節大廳, 篩選 and 模考列表 show only the arrow; aria-label keeps the name */
   .topbar:not(.ws-topbar) .brand-group > .btn { padding: 5px 8px; }
   .topbar:not(.ws-topbar) .brand-group > .btn span { display: none; }
-  /* Practice and exam headers: title and buttons share one row when they fit */
-  .ws-brand-group { flex: 1 1 150px; }
-  .ws-topbar-actions { margin-left: auto; }
   .admin-topbar { padding-left: 12px; padding-right: 12px; }
 }
 @media (max-width: 400px) {
@@ -4394,3 +4384,156 @@ body.app-drawer-open { overflow: hidden; }
 .shop-soon { text-align: center; padding: 6px 8px 2px; }
 .shop-soon strong { display: block; font-size: 15px; margin-bottom: 4px; }
 .shop-soon p { margin: 0; font-size: 13.5px; color: var(--fg-muted); line-height: 1.6; }
+
+/* ----------------------------------------------------------------------------
+   作答頂列（練習 + 考卷）v.78
+   題號導覽（圓點 + 目錄）、計時、狀態點、頭貼排成一組 .ws-cluster：
+   預設放在左邊，右手寫字時不會被手遮住；左撇子模式 body.hand-left 整組鏡像到右邊。
+   題目卡寬度、筆跡座標都不受這裡影響。
+   ---------------------------------------------------------------------------- */
+.ws-topbar .ws-topbar-inner { justify-content: flex-start; gap: 8px; }
+.ws-topbar .ws-back {
+  order: 1;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 0 12px 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: none;
+}
+.ws-topbar .ws-back:hover { background: var(--surface-hover); }
+.ws-cluster {
+  order: 2;
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ws-topbar .ws-title-stack {
+  order: 3;
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: right;
+  padding-left: 6px;
+}
+.ws-topbar .ws-topbar-actions { gap: 6px; }
+
+/* 題號導覽膠囊：圓點和目錄合在一起 */
+.ws-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: min(46vw, 540px);
+  height: 36px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.ws-nav:not(:has(.ws-nav-toc)):has(> .ws-dots-wrap:empty) { display: none; }
+.ws-nav .ws-dots-wrap {
+  flex: 0 1 auto;
+  min-width: 0;
+  justify-content: flex-start;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.ws-nav .ws-dots-wrap::-webkit-scrollbar { display: none; }
+.ws-nav .page-dots-pill {
+  padding: 0 4px;
+  background: transparent;
+  border: 0;
+}
+.ws-nav-toc {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--border);
+  cursor: pointer;
+}
+.ws-nav-toc:hover { background: var(--surface-hover); }
+[data-theme="dark"] .ws-nav-toc { background: var(--surface-hover); box-shadow: 0 0 0 1px var(--border-strong); }
+.ws-nav-toc svg { color: var(--fg-muted); }
+
+/* 考卷題號圓點（作答／對錯顏色沿用 .ws-dot.dot-* ） */
+.ws-dot {
+  position: relative;
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  margin: 0 3.5px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid #a1a1aa;
+  background: #ffffff;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.ws-dot::before { content: ""; position: absolute; inset: -8px -4px; }
+.ws-dot.active { transform: scale(1.3); box-shadow: 0 0 0 1.5px var(--surface-muted), 0 0 0 3px var(--fg); }
+.ws-dot.active:not(.dot-answered):not(.dot-ok):not(.dot-warn):not(.dot-err) { background: #18181b; border-color: #18181b; box-shadow: none; }
+[data-theme="dark"] .ws-dot { background: #27272a; border-color: #71717a; }
+[data-theme="dark"] .ws-dot.active:not(.dot-answered):not(.dot-ok):not(.dot-warn):not(.dot-err) { background: #fafafa; border-color: #fafafa; }
+#examPageDots { position: relative; padding: 0 6px; gap: 0; }
+
+/* 計時：圓角膠囊 */
+.ws-topbar .clock-pill { height: 32px; border-radius: 999px; padding: 0 12px; }
+
+/* 狀態點：不再是方框，改成圓形淡底（所有頁面一起） */
+.status-pill {
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-muted);
+}
+.status-pill:hover { background: var(--surface-hover); }
+[data-theme="dark"] .status-pill { background: var(--surface-hover); }
+
+/* 左撇子模式：整組鏡像到右邊，標題靠左 */
+body.hand-left .ws-topbar .ws-title-stack { order: 2; text-align: left; padding-left: 0; padding-right: 6px; }
+body.hand-left .ws-cluster { order: 3; flex-direction: row-reverse; }
+body.hand-left .ws-topbar .ws-topbar-actions { flex-direction: row-reverse; }
+
+/* 窄螢幕（手機、iPad 直式分割）：第一行 返回／計時狀態頭貼／標題，第二行題號導覽 */
+@media (max-width: 820px) {
+  .ws-cluster { display: contents; }
+  .ws-topbar .ws-topbar-actions { order: 2; }
+  .ws-topbar .ws-title-stack { order: 3; }
+  .ws-nav { order: 4; flex: 0 1 auto; max-width: 100%; }
+  .ws-topbar .ws-topbar-inner::after { content: ""; order: 3; flex: 0 0 100%; height: 0; }
+  body.hand-left .ws-topbar .ws-title-stack { order: 2; }
+  body.hand-left .ws-topbar .ws-topbar-actions { order: 3; }
+  body.hand-left .ws-nav { margin-left: auto; }
+}
+@media (max-width: 640px) {
+  .ws-topbar .ws-back { padding: 0 8px 0 4px; }
+  .ws-topbar .ws-back span { display: none; }
+  .ws-nav-toc-text { display: none; }
+  .ws-nav-toc { padding: 0 9px; }
+}
+
+/* 目錄抽屜跟著「目錄」按鈕那一邊打開：預設從左邊滑出，左撇子模式從右邊 */
+#conceptDrawer.open { justify-content: flex-start; }
+#conceptDrawer .drawer-panel { border-left: 0; border-right: 1px solid var(--border); }
+body.hand-left #conceptDrawer.open { justify-content: flex-end; }
+body.hand-left #conceptDrawer .drawer-panel { border-right: 0; border-left: 1px solid var(--border); }

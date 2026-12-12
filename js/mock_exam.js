@@ -886,7 +886,7 @@
           if (!this.overtimeNotified) {
             this.overtimeNotified = true;
             this.showOvertimeBanner(true);
-            this.showToast("測驗時間已到！可立即點擊右上角「交卷核對」，或繼續完成並記錄超時時間");
+            this.showToast("測驗時間已到！可立即點擊頂列的「交卷核對」，或繼續完成並記錄超時時間");
           }
         }
         this.updateTimerDisplay();
@@ -1986,8 +1986,9 @@
         } else if (hasSubChoice ? (subAllPicked || (subAnyPicked && hasInk)) : ((r?.selected?.length || 0) > 0 || hasInk)) {
           stateCls = "dot-answered";
         }
-        return `<button type="button" class="ws-dot ${stateCls} ${idx === this.activeDotIndex ? "active" : ""}" data-exam-dot="${idx}" title="第 ${entry.number} 題"></button>`;
+        return `<button type="button" class="ws-dot ${stateCls} ${idx === this.activeDotIndex ? "active" : ""}" data-exam-dot="${idx}" title="第 ${entry.number} 題" aria-label="第 ${entry.number} 題"></button>`;
       }).join("");
+      this.keepActiveDotInView();
 
       wrap.querySelectorAll("[data-exam-dot]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -2024,8 +2025,22 @@
           document.querySelectorAll("#examPageDots .ws-dot").forEach((dot, i) => {
             dot.classList.toggle("active", i === bestIdx);
           });
+          this.keepActiveDotInView();
         }
       });
+    }
+
+    // 題數多的考卷，頂列的圓點列可以左右滑；目前這題的圓點保持在看得到的地方
+    keepActiveDotInView() {
+      const wrap = document.getElementById("examPageDots");
+      const dot = wrap?.querySelector(".ws-dot.active");
+      if (!wrap || !dot || wrap.scrollWidth <= wrap.clientWidth) return;
+      const left = dot.offsetLeft; // #examPageDots is position:relative, so this is the spot inside the row
+      const pad = 24;
+      if (left < wrap.scrollLeft + pad) wrap.scrollLeft = Math.max(0, left - pad);
+      else if (left + dot.offsetWidth > wrap.scrollLeft + wrap.clientWidth - pad) {
+        wrap.scrollLeft = left + dot.offsetWidth - wrap.clientWidth + pad;
+      }
     }
 
     // Live Classroom Realtime: a peer (re)joined, resend the ink drawn on this paper.
