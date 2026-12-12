@@ -4353,27 +4353,54 @@
     let updateBannerDismissed = false;
     let refreshBusy = false;
 
+    // 「立即更新」/「更新至最新版」. Every step here can hang on an iPad (an upload that
+    // never answers after the app was in the background, the browser's storage or service
+    // worker not answering), and the button used to wait on them forever. Each step now
+    // has a time limit and the page always reloads in the end; a second tap while it runs
+    // does nothing.
+    let hardReloading = false;
+    const settleWithin = (promiseOrFn, ms) => {
+      let p;
+      try { p = Promise.resolve(typeof promiseOrFn === "function" ? promiseOrFn() : promiseOrFn); }
+      catch (_) { p = Promise.resolve(); }
+      return Promise.race([p.catch(() => {}), new Promise((r) => setTimeout(r, ms))]);
+    };
+    const markUpdateButtonsBusy = () => {
+      const banner = document.getElementById("updateBannerReloadBtn");
+      if (banner) {
+        banner.disabled = true;
+        banner.textContent = "更新中…";
+      }
+    };
     const performHardReload = async () => {
-      try {
-        timeTracker?.flush();
-        await sync?.flushAllPending();
-      } catch (_) {}
-      try {
+      if (hardReloading) return;
+      hardReloading = true;
+      markUpdateButtonsBusy();
+      const url = new URL(window.location.href);
+      url.searchParams.set("r", String(Date.now()));
+      const go = () => window.location.replace(url.toString());
+      // Last resort: if anything below still hangs, reload anyway.
+      const fallback = setTimeout(go, 8000);
+      try { timeTracker?.flush(); } catch (_) {}
+      // Save what was just written (it also stays in this device's queue if this runs out).
+      await settleWithin(() => sync?.flushAllPending(), 4000);
+      await settleWithin(async () => {
         if ("caches" in window) {
           const keys = await caches.keys();
           await Promise.all(keys.filter((k) => k.startsWith("quiz-bank-shell-")).map((k) => caches.delete(k)));
         }
+      }, 1500);
+      await settleWithin(async () => {
         if ("serviceWorker" in navigator) {
           const reg = await navigator.serviceWorker.getRegistration();
           if (reg) {
-            await reg.update().catch(() => {});
+            await settleWithin(() => reg.update(), 2500);
             reg.waiting?.postMessage({ type: "SKIP_WAITING" });
           }
         }
-      } catch (_) {}
-      const url = new URL(window.location.href);
-      url.searchParams.set("r", String(Date.now()));
-      window.location.replace(url.toString());
+      }, 3000);
+      clearTimeout(fallback);
+      go();
     };
 
     const syncPopUpdateBtn = document.getElementById("syncPopUpdateBtn");
