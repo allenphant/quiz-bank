@@ -3986,3 +3986,51 @@ body.settings-open { overflow: hidden; }
 .profile-entry-avatar.has-img { overflow: hidden; padding: 0; }
 .pf-avatar img,
 .profile-entry-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: inherit; }
+
+/* ----------------------------------------------------------------------------
+   Left menu: uniform nav buttons, 設定 + 登出 side by side at the bottom (Dec 12)
+   ---------------------------------------------------------------------------- */
+.sb-footer-row { flex-direction: row; gap: 6px; }
+.sb-footer-row .sb-nav-btn { flex: 1 1 0; justify-content: center; min-width: 0; }
+.admin-sidebar.collapsed .sb-footer-row { flex-direction: column; }
+
+.app-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 57;
+  background: rgba(9, 9, 11, 0.45);
+}
+.app-drawer-backdrop[hidden] { display: none; }
+.app-drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 58;
+  width: min(280px, 84vw);
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 12px calc(14px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transform: translateX(-105%);
+  visibility: hidden;
+  transition: transform 0.2s ease, visibility 0s linear 0.2s;
+}
+.app-drawer.open {
+  transform: none;
+  visibility: visible;
+  box-shadow: var(--shadow-lg);
+  transition: transform 0.2s ease;
+}
+.app-drawer .sb-brand .brand-group { min-width: 0; }
+.app-drawer .brand-title,
+.app-drawer .brand-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-drawer-avatar { flex-shrink: 0; }
+.app-drawer .sb-nav-btn { padding: 11px 10px; font-size: 14.5px; }
+body.app-drawer-open { overflow: hidden; }
+/* 科目大廳的書本圖示換成選單按鈕 */
+#viewSubjects .topbar .brand-group .brand-mark { display: none; }
+.app-menu-btn { flex-shrink: 0; }
