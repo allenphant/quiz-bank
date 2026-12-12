@@ -91,15 +91,28 @@
           return;
         }
         if (e.target.closest("#profileSettingsBtn")) {
-          this.d.showToast("設定頁還在規劃中，之後會放頭貼、筆的顏色等設定");
+          window.AppSettings?.open();
         }
       });
     }
 
+    // 暱稱和頭貼來自設定頁（js/settings.js）；沒設定就用原本的顯示名稱和第一個字。
+    targetLook() {
+      const s = this.sync;
+      const AS = window.AppSettings;
+      if (s.isViewingStudent()) {
+        const row = s.students?.find((x) => x.id === s.viewingStudentId) || {};
+        return AS?.lookOf ? AS.lookOf(row) : { displayName: row.display_name || "", nickname: "", avatarData: null, realName: row.display_name || "" };
+      }
+      return AS?.getProfileLook ? AS.getProfileLook() : { displayName: s.profile?.display_name || "", nickname: "", avatarData: null, realName: s.profile?.display_name || "" };
+    }
+
     targetName() {
       const s = this.sync;
-      if (s.isViewingStudent()) return s.students?.find((x) => x.id === s.viewingStudentId)?.display_name || "學員";
-      return s.profile?.display_name || String(s.profile?.email || "").split("@")[0] || "我";
+      const look = this.targetLook();
+      if (look.displayName) return look.displayName;
+      if (s.isViewingStudent()) return "學員";
+      return String(s.profile?.email || "").split("@")[0] || "我";
     }
 
     targetAccount() {
@@ -182,6 +195,11 @@
       const account = this.targetAccount();
       const role = viewing ? "學生" : (this.sync.isTeacher?.() ? "老師帳號" : "學生");
       const initial = Array.from(String(name).trim())[0] || "我";
+      const look = this.targetLook();
+      const avatarInner = look.avatarData
+        ? `<img src="${F.escapeHtml(look.avatarData)}" alt="">`
+        : F.escapeHtml(initial);
+      const realName = look.nickname && look.realName && look.realName !== look.nickname ? look.realName : "";
       const kpi = (label, value, sub) => `
         <div class="pf-kpi">
           <div class="pf-kpi-label">${label}</div>
@@ -191,15 +209,15 @@
       const offlineNote = this.data.online ? "" : `<div class="pf-note">目前離線，代幣、練習天數和圖表要連上網路才看得到。</div>`;
       root.innerHTML = `
         <section class="pf-hero">
-          <div class="pf-avatar" aria-hidden="true">${F.escapeHtml(initial)}</div>
+          <div class="pf-avatar${look.avatarData ? " has-img" : ""}" aria-hidden="true">${avatarInner}</div>
           <div class="pf-hero-text">
             <div class="pf-name">${F.escapeHtml(name)}</div>
-            <div class="pf-meta">${F.escapeHtml(role)}${account ? `・${F.escapeHtml(account)}` : ""}</div>
+            <div class="pf-meta">${F.escapeHtml(role)}${account ? `・${F.escapeHtml(account)}` : ""}${realName ? `・${F.escapeHtml(realName)}` : ""}</div>
           </div>
           ${viewing ? "" : `
-            <button type="button" class="btn sm pf-settings-btn" id="profileSettingsBtn" aria-label="設定（規劃中）">
+            <button type="button" class="btn sm pf-settings-btn" id="profileSettingsBtn" aria-label="設定">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-              <span>設定</span><span class="badge">規劃中</span>
+              <span>設定</span>
             </button>`}
         </section>
         ${offlineNote}

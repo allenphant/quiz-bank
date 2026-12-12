@@ -2245,13 +2245,23 @@
         .select(cols)
         .order("created_at", { ascending: true })
         .order("id", { ascending: true }));
-      // is_archived / archived_at come from 20261211_student_accounts.sql.
-      let { data, error } = this._archiveColsMissing
-        ? await loadProfiles(baseCols)
-        : await loadProfiles(`${baseCols}, is_archived, archived_at`);
-      if (error && !this._archiveColsMissing && /42703|is_archived|archived_at/.test(`${error.code || ""} ${error.message || ""}`)) {
-        this._archiveColsMissing = true;
-        ({ data, error } = await loadProfiles(baseCols));
+      // is_archived / archived_at come from 20261211_student_accounts.sql;
+      // nickname / avatar_data from 20261212_profile_settings.sql (設定頁).
+      const colsNow = () => [
+        baseCols,
+        this._archiveColsMissing ? "" : "is_archived, archived_at",
+        this._lookColsMissing ? "" : "nickname, avatar_data"
+      ].filter(Boolean).join(", ");
+      let { data, error } = await loadProfiles(colsNow());
+      for (let tries = 0; error && tries < 2; tries++) {
+        const msg = `${error.code || ""} ${error.message || ""}`;
+        if (!/42703/.test(msg) && !/is_archived|archived_at|nickname|avatar_data/.test(msg)) break;
+        if (!this._lookColsMissing && /nickname|avatar_data/.test(msg)) this._lookColsMissing = true;
+        else if (!this._archiveColsMissing && /is_archived|archived_at/.test(msg)) this._archiveColsMissing = true;
+        else if (!this._lookColsMissing) this._lookColsMissing = true;
+        else if (!this._archiveColsMissing) this._archiveColsMissing = true;
+        else break;
+        ({ data, error } = await loadProfiles(colsNow()));
       }
       if (!error && Array.isArray(data)) {
         this.students = data.map((s) => ({
