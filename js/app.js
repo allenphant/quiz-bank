@@ -673,6 +673,101 @@
     pop.style.left = "auto";
   }
 
+  // ---- Version announcement (red dot on the status button; notes in js/release_notes.js) ----
+  const NEWS_SEEN_KEY = "quiz_release_notes_seen";
+
+  function compareVersions(a, b) {
+    const pa = String(a || "").split(".").map((x) => Number(x) || 0);
+    const pb = String(b || "").split(".").map((x) => Number(x) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const d = (pa[i] || 0) - (pb[i] || 0);
+      if (d) return d;
+    }
+    return 0;
+  }
+
+  // Notes up to this page's version, newest first (a note for a newer, not yet loaded version is skipped).
+  function getReleaseNotes() {
+    const localVer = window.CHEM_CONFIG?.APP_VERSION || "";
+    const all = Array.isArray(window.RELEASE_NOTES) ? window.RELEASE_NOTES.filter((n) => n && n.version) : [];
+    return all
+      .filter((n) => !localVer || compareVersions(n.version, localVer) <= 0)
+      .sort((a, b) => compareVersions(b.version, a.version));
+  }
+
+  function hasUnreadNews() {
+    const note = getReleaseNotes()[0];
+    if (!note) return false;
+    let seen = null;
+    try { seen = localStorage.getItem(NEWS_SEEN_KEY); } catch (_) {}
+    return seen !== note.version;
+  }
+
+  function refreshNewsDots() {
+    const hasNotes = getReleaseNotes().length > 0;
+    const unread = hasNotes && hasUnreadNews();
+    document.querySelectorAll(".sync-pill").forEach((p) => p.classList.toggle("has-news", unread));
+    document.getElementById("syncPopNewsBtn")?.classList.toggle("hidden", !hasNotes);
+    document.getElementById("syncPopNewsTag")?.classList.toggle("hidden", !unread);
+  }
+
+  function buildReleaseNoteEntry(note, isTeacher) {
+    const wrap = document.createElement("div");
+    wrap.className = "release-notes-entry";
+    const meta = document.createElement("p");
+    meta.className = "release-notes-meta";
+    const date = note.date ? `・${String(note.date).replace(/-/g, "/")}` : "";
+    meta.textContent = `v${note.version}${date}${note.title ? `・${note.title}` : ""}`;
+    wrap.appendChild(meta);
+    const sections = [
+      ["新增", note.added],
+      ["修正", note.fixed]
+    ];
+    if (isTeacher) sections.push(["老師端", note.teacher]);
+    sections.forEach(([label, items]) => {
+      if (!Array.isArray(items) || !items.length) return;
+      const h = document.createElement("h4");
+      h.className = "release-notes-section";
+      h.textContent = label;
+      const ul = document.createElement("ul");
+      ul.className = "release-notes-list";
+      items.forEach((t) => {
+        const li = document.createElement("li");
+        li.textContent = String(t);
+        ul.appendChild(li);
+      });
+      wrap.append(h, ul);
+    });
+    return wrap;
+  }
+
+  function openReleaseNotes() {
+    const modal = document.getElementById("releaseNotesModal");
+    const body = document.getElementById("releaseNotesBody");
+    const notes = getReleaseNotes();
+    if (!modal || !body || !notes.length) return;
+    const isTeacher = Boolean(sync?.isTeacher?.());
+    body.replaceChildren(buildReleaseNoteEntry(notes[0], isTeacher));
+    if (notes.length > 1) {
+      const older = document.createElement("details");
+      older.className = "release-notes-older";
+      const sum = document.createElement("summary");
+      sum.textContent = "較早的更新";
+      older.appendChild(sum);
+      notes.slice(1).forEach((n) => older.appendChild(buildReleaseNoteEntry(n, isTeacher)));
+      body.appendChild(older);
+    }
+    try { localStorage.setItem(NEWS_SEEN_KEY, notes[0].version); } catch (_) {}
+    closeSyncPopover();
+    refreshNewsDots();
+    body.scrollTop = 0;
+    modal.classList.add("open");
+  }
+
+  function closeReleaseNotes() {
+    document.getElementById("releaseNotesModal")?.classList.remove("open");
+  }
+
   function updateSyncBadges(status, text) {
     syncStatusState.status = status || "synced";
     syncStatusState.text = text || "";
@@ -4067,6 +4162,16 @@
         toggleSyncPopover(btn);
       });
     });
+    document.getElementById("syncPopNewsBtn")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openReleaseNotes();
+    });
+    document.getElementById("releaseNotesCloseBtn")?.addEventListener("click", closeReleaseNotes);
+    document.getElementById("releaseNotesOkBtn")?.addEventListener("click", closeReleaseNotes);
+    document.getElementById("releaseNotesModal")?.addEventListener("click", (e) => {
+      if (e.target.id === "releaseNotesModal") closeReleaseNotes();
+    });
+    refreshNewsDots();
     document.getElementById("syncPopRetryBtn")?.addEventListener("click", async () => {
       await sync?.flushAllPending();
       await sync?.replayOfflineQueue({ manual: true });
@@ -4080,7 +4185,10 @@
       }
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeSyncPopover();
+      if (e.key === "Escape") {
+        closeSyncPopover();
+        closeReleaseNotes();
+      }
     });
 
     document.getElementById("offlineRetryBtn")?.addEventListener("click", async () => {
