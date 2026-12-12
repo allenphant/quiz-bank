@@ -42,7 +42,7 @@
       // Filter states per tab
       this.studentSearch = "";
       this.reviewFilter = { studentId: "all", chapterId: "all", status: "all", format: "all", assist: "all" };
-      this.qFilter = { chapterId: "all", tier: "all", search: "" };
+      this.qFilter = { chapterId: "all", tier: "all", review: "all", search: "" };
       this.editingQuestion = null;
       this.tokenData = null;
       this.tokenOpenStudentId = null;
@@ -148,7 +148,9 @@
             removedMsg = `，並下架 ${n} 題`;
           }
           await this.refresh();
-          this.showToast(`已匯入 ${res.questions} 題${removedMsg}（遷移舊作答 ${res.migrated} 筆）`);
+          const trialN = bundle.questions.filter((q) => this.sync.catalog.byQuestionId.get(String(q.id))?.review_status === "draft").length;
+          const trialMsg = trialN ? `，其中 ${trialN} 題在試寫區，通過才會發行給學生` : "";
+          this.showToast(`已匯入 ${res.questions} 題${removedMsg}${trialMsg}（遷移舊作答 ${res.migrated} 筆）`);
         } catch (err) {
           this.showToast("匯入失敗：" + err.message);
         }
@@ -445,7 +447,8 @@
       const students = this.getStudentOnlyList();
       const studentIds = new Set(students.map((s) => s.id));
       const attempts = this.getScopedAttempts().filter((a) => studentIds.has(a.user_id));
-      const activeQs = this.getScopedQuestions().filter((q) => q.is_active !== false && !q.is_exam_only);
+      // 試寫和退回的題目學生看不到，不算進全班進度
+      const activeQs = this.getScopedQuestions().filter((q) => q.is_active !== false && !q.is_exam_only && this.sync.isQuestionPublished(q));
 
       const totalAttempts = attempts.reduce((acc, a) => acc + (Number(a.attempt_count) || 1), 0);
       const totalSolveSec = attempts.reduce((acc, a) => acc + (Number(a.solve_seconds) || 0), 0);
@@ -941,7 +944,7 @@
     }
 
     buildStudentListHtml() {
-      const practiceQs = this.getScopedQuestions().filter((q) => q.is_active !== false && !q.is_exam_only);
+      const practiceQs = this.getScopedQuestions().filter((q) => q.is_active !== false && !q.is_exam_only && this.sync.isQuestionPublished(q));
       const scopeSub = this.selectedSubjectId;
       const term = this.studentSearch.trim().toLowerCase();
       const all = this.overviewData.students || [];
@@ -1543,6 +1546,7 @@
         if (qf.chapterId !== "all" && q.chapter_id !== qf.chapterId) return false;
         const tier = q.solution?.quality_tier || "standard";
         if (qf.tier !== "all" && tier !== qf.tier) return false;
+        if (qf.review !== "all" && (q.review_status || "published") !== qf.review) return false;
         if (term) {
           const blob = `${q.id} ${q.label} ${F.stripHtml(q.stem_html)} ${(q.tags || []).join(" ")}`.toLowerCase();
           if (!blob.includes(term)) return false;
@@ -1551,6 +1555,12 @@
       });
 
       const v4FullCount = this.getScopedQuestions().filter((q) => q.solution?.quality_tier === "v4_full").length;
+      const reviewOn = this.sync.reviewAvailable();
+      const trialCount = this.getScopedQuestions().filter((q) => q.review_status === "draft").length;
+      const returnedCount = this.getScopedQuestions().filter((q) => q.review_status === "returned").length;
+      const chapterTrial = (reviewOn && qf.chapterId !== "all")
+        ? this.sync.chapterTrialQuestions(qf.chapterId).length
+        : 0;
 
       return `
         <div class="panel-card">
@@ -1575,6 +1585,14 @@
               <option value="v4_full" ${qf.tier === "v4_full" ? "selected" : ""}>完整零基礎詳解</option>
               <option value="standard" ${qf.tier === "standard" ? "selected" : ""}>待升級詳解</option>
             </select>
+            ${reviewOn ? `
+            <select id="qbReviewSel" class="select" style="width:auto; min-width:150px; font-size:13px;">
+              <option value="all" ${qf.review === "all" ? "selected" : ""}>全部發行狀態</option>
+              <option value="draft" ${qf.review === "draft" ? "selected" : ""}>試寫中（${trialCount}）</option>
+              <option value="returned" ${qf.review === "returned" ? "selected" : ""}>已退回（${returnedCount}）</option>
+              <option value="published" ${qf.review === "published" ? "selected" : ""}>已發行</option>
+            </select>` : ""}
+            ${chapterTrial ? `<button type="button" class="btn primary sm" id="qbPublishChapterBtn" data-ch="${F.escapeHtml(qf.chapterId)}">整章發行試寫題（${chapterTrial} 題）</button>` : ""}
             <input type="search" id="qbSearchInput" class="input" value="${F.escapeHtml(qf.search)}" placeholder="搜尋題號、題幹或標籤..." style="width:240px;">
           </div>
 
@@ -1595,6 +1613,7 @@
                   const ch = this.sync.catalog.byChapterId.get(q.chapter_id);
                   const isFull = q.solution?.quality_tier === "v4_full";
                   const isActive = q.is_active !== false;
+                  const review = q.review_status || "published";
                   return `
                     <tr style="${isActive ? "" : "opacity:0.55;"}">
                       <td style="min-width:150px;">
@@ -1614,8 +1633,13 @@
                       </td>
                       <td style="white-space:nowrap;">
                         ${isActive ? `<span class="badge ok">上架中</span>` : `<span class="badge">已下架</span>`}
+                        ${review === "draft" ? `<span class="badge warn" title="只有管理員看得到">試寫</span>` : ""}
+                        ${review === "returned" ? `<span class="badge err" title="只有管理員看得到">已退回</span>` : ""}
+                        ${review === "returned" && q.review_note ? `<div style="font-size:11.5px; color:var(--fg-muted); margin-top:4px; white-space:normal; max-width:180px;">${F.escapeHtml(q.review_note)}</div>` : ""}
                       </td>
                       <td style="text-align:right; white-space:nowrap;">
+                        ${review !== "published" ? `<button type="button" class="btn sm qb-review-btn" data-qid="${F.escapeHtml(q.id)}" data-review="published">通過發行</button>` : ""}
+                        ${review === "draft" ? `<button type="button" class="btn sm qb-review-btn" data-qid="${F.escapeHtml(q.id)}" data-review="returned">退回</button>` : ""}
                         <button type="button" class="btn primary sm qb-edit-btn" data-qid="${F.escapeHtml(q.id)}">編輯</button>
                         <button type="button" class="btn sm qb-toggle-btn" data-qid="${F.escapeHtml(q.id)}" data-active="${isActive ? "1" : "0"}">${isActive ? "下架" : "恢復"}</button>
                       </td>
@@ -1651,6 +1675,43 @@
       document.getElementById("qbTierSel")?.addEventListener("change", (e) => {
         this.qFilter.tier = e.target.value;
         this.renderActiveTab();
+      });
+      document.getElementById("qbReviewSel")?.addEventListener("change", (e) => {
+        this.qFilter.review = e.target.value;
+        this.renderActiveTab();
+      });
+      document.getElementById("qbPublishChapterBtn")?.addEventListener("click", async (e) => {
+        const chId = e.currentTarget.dataset.ch;
+        const ch = this.sync.catalog.byChapterId.get(chId);
+        const qs = this.sync.chapterTrialQuestions(chId);
+        if (!qs.length) return;
+        if (!confirm(`把「${ch?.code || ""} ${ch?.title || ""}」的 ${qs.length} 題試寫題發行給學生？\n\n已退回的題目不會一起發行。`)) return;
+        try {
+          const n = await this.sync.setQuestionReview(qs.map((q) => q.id), "published");
+          this.renderActiveTab();
+          this.showToast(`已發行 ${n} 題，學生重新整理後就看得到`);
+        } catch (err) {
+          this.showToast("發行失敗：" + err.message);
+        }
+      });
+      document.querySelectorAll(".qb-review-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const qid = btn.dataset.qid;
+          const status = btn.dataset.review;
+          let note = "";
+          if (status === "returned") {
+            const answer = prompt("退回原因（哪裡有問題，可以留空）：", "");
+            if (answer === null) return;
+            note = answer;
+          }
+          try {
+            await this.sync.setQuestionReview([qid], status, note);
+            this.renderActiveTab();
+            this.showToast(status === "published" ? "已發行，學生重新整理後就看得到" : "已退回，學生看不到這題");
+          } catch (err) {
+            this.showToast("操作失敗：" + err.message);
+          }
+        });
       });
       document.getElementById("qbSearchInput")?.addEventListener("input", (e) => {
         this.qFilter.search = e.target.value;
