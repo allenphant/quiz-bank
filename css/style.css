@@ -4037,3 +4037,52 @@ body.app-drawer-open { overflow: hidden; }
 /* 科目大廳的書本圖示換成選單按鈕 */
 #viewSubjects .topbar .brand-group .brand-mark { display: none; }
 .app-menu-btn { flex-shrink: 0; }
+
+/* ----------------------------------------------------------------------------
+   Admin left menu opens like the students' menu at every width (Dec 12):
+   hidden until ☰, slides over the page with a backdrop, closes with ✕ / backdrop / Esc.
+   切換身份 sits alone at the top of both menus.
+   ---------------------------------------------------------------------------- */
+#mobileMenuBtn { display: inline-flex; }
+.admin-sidebar,
+.admin-sidebar.collapsed {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  height: auto;
+  z-index: 58;
+  width: min(280px, 84vw);
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 12px calc(14px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px));
+  overscroll-behavior: contain;
+  transform: translateX(-105%);
+  visibility: hidden;
+  box-shadow: none;
+  transition: transform 0.2s ease, visibility 0s linear 0.2s;
+}
+.admin-sidebar.mobile-open {
+  transform: none;
+  visibility: visible;
+  box-shadow: var(--shadow-lg);
+  transition: transform 0.2s ease;
+}
+.admin-sidebar .sb-hide { display: revert; }
+.admin-sidebar .sb-footer-row { flex-direction: row; }
+.admin-sidebar .sb-nav-btn { padding: 11px 10px; font-size: 14.5px; }
+#adminSidebarBackdrop { z-index: 57; }
+
+.sb-switch {
+  padding: 0 0 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sb-switch .sb-nav-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--surface-muted);
+  color: var(--fg);
+  font-weight: 600;
+}
+.sb-switch .sb-nav-btn:hover { background: var(--surface-hover); }

@@ -55,23 +55,43 @@
     }
 
     bindShellEvents() {
+      // Left menu opens and closes like the students' menu (Allen, Dec 12): hidden until the
+      // ☰ button in the top bar, slides over the page with a dimmed backdrop, and closes with
+      // ✕, a tap on the backdrop, Esc, or any button inside it.
       const sidebar = document.getElementById("adminSidebar");
-      document.getElementById("toggleSidebarBtn")?.addEventListener("click", () => {
-        sidebar.classList.toggle("collapsed");
-      });
-      document.getElementById("mobileMenuBtn")?.addEventListener("click", () => {
-        sidebar.classList.toggle("mobile-open");
+      const backdrop = document.getElementById("adminSidebarBackdrop");
+      const openMenu = () => {
+        if (!sidebar) return;
+        sidebar.classList.add("mobile-open");
+        sidebar.setAttribute("aria-hidden", "false");
+        if (backdrop) backdrop.hidden = false;
+        document.body.classList.add("app-drawer-open");
+      };
+      const closeMenu = () => {
+        if (!sidebar || !sidebar.classList.contains("mobile-open")) return;
+        sidebar.classList.remove("mobile-open");
+        sidebar.setAttribute("aria-hidden", "true");
+        if (backdrop) backdrop.hidden = true;
+        document.body.classList.remove("app-drawer-open");
+      };
+      this.closeMenu = closeMenu;
+      sidebar?.setAttribute("aria-hidden", "true");
+      document.getElementById("toggleSidebarBtn")?.addEventListener("click", closeMenu);
+      document.getElementById("mobileMenuBtn")?.addEventListener("click", openMenu);
+      backdrop?.addEventListener("click", closeMenu);
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && sidebar?.classList.contains("mobile-open")) closeMenu();
       });
 
-      // Any button in the sidebar (tabs, 個人資料, 答題畫面, 設定, 登出) closes the phone overlay.
+      // Any button in the menu (tabs, 個人資料, 切換身份, 設定, 登出) closes it.
       sidebar?.addEventListener("click", (e) => {
-        if (e.target.closest("button") && !e.target.closest("#toggleSidebarBtn")) sidebar.classList.remove("mobile-open");
+        if (e.target.closest("button")) closeMenu();
       });
       document.getElementById("adminNav")?.addEventListener("click", (e) => {
         const btn = e.target.closest("[data-tab]");
         if (!btn) return;
         this.activeTab = btn.dataset.tab;
-        sidebar.classList.remove("mobile-open");
+        closeMenu();
         this.updateNavState();
         this.renderActiveTab();
       });

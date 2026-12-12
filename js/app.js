@@ -1268,7 +1268,7 @@
     }
     document.getElementById("appDrawerName").textContent = name;
     document.getElementById("appDrawerSub").textContent = viewing ? "正在看這位學員的畫面" : (sync.user?.email || "");
-    document.getElementById("appDrawerAdminBtn")?.classList.toggle("hidden", !sync.isTeacher());
+    document.getElementById("appDrawerSwitch")?.classList.toggle("hidden", !sync.isTeacher());
     const active = drawerActiveKey();
     drawer.querySelectorAll("[data-go]").forEach((b) => b.classList.toggle("active", b.dataset.go === active));
     closeSyncPopover();
