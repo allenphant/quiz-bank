@@ -1618,7 +1618,7 @@
           </div>
           <div>
             <div class="quick-title">模擬考</div>
-            <div class="quick-sub">各科的限時考卷・含未曝光新題與自動計分</div>
+            <div class="quick-sub">各科的限時考卷・交卷自動計分</div>
           </div>
         </div>
         <div class="quick-count-wrap"><div class="quick-count">${visibleExams.length}</div><div class="quick-count-note">全部科目</div></div>
