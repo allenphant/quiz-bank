@@ -2,6 +2,7 @@
  * 個人資料頁 (#viewProfile)
  * - 頭貼（目前是名字第一個字）、名字、帳號；設定頁還在規劃，先留位置
  * - 四個數字：持有代幣、寫過的題目、答對率、練習天數
+ * - 代幣與成就：每條規則給多少、達成幾次（原本在首頁）
  * - 三張圖：近 14 天作答題數、各章答對率、代幣累積
  * - 紀錄分頁：作答、模考、代幣獲得、兌換（兌換還沒開放）
  * 只讀資料，不改任何東西。學生看自己的；老師看自己的，或從後台檢視學員時看那位學員的。
@@ -227,6 +228,7 @@
           ${kpi("答對率", st.accuracy === null ? "—" : `${st.accuracy}<small>%</small>`, st.judgedCount ? `${st.judgedCount} 題裡對 ${st.correctCount} 題` : "")}
           ${kpi("練習天數", st.practiceDays === null ? "—" : `${st.practiceDays}<small> 天</small>`, "")}
         </section>
+        ${this.achievementsHtml()}
         <section class="pf-charts">
           ${this.dailyChartHtml()}
           ${this.tokenChartHtml()}
@@ -237,6 +239,22 @@
           <div class="pf-list" id="profileList"></div>
         </section>`;
       this.renderRecords();
+    }
+
+    // ---------------------------------------------------------------- 成就
+    // 代幣與成就 moved here from the home page: each active rule, what it pays and
+    // how many times it was earned. What tokens buy is still to be decided.
+    achievementsHtml() {
+      const data = this.data.tokens;
+      const grid = data && this.d.tokenAchievementsHtml ? this.d.tokenAchievementsHtml(data) : "";
+      if (!grid) return "";
+      const viewing = this.sync.isViewingStudent();
+      return `
+        <section class="pf-achieve">
+          <div class="pf-chart-title">代幣與成就</div>
+          <div class="pf-achieve-note">${viewing ? "學員練習時做到下面這些，就會自動拿到代幣。" : "練習時做到下面這些，就會自動拿到代幣。代幣會一直保留，用途之後公布。"}</div>
+          ${grid}
+        </section>`;
     }
 
     // ---------------------------------------------------------------- charts
