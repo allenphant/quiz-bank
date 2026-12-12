@@ -24,8 +24,8 @@ begin
 end $$;
 
 -- 目前四份考卷的難度（Allen 可以直接改數字再執行）
-update public.mock_exams set difficulty = 3 where id in ('ch3_mock_a', 'ch3_mock_b');
-update public.mock_exams set difficulty = 4 where id in ('ast115_chem_full', 'ast115_phys_full');
+update public.mock_exams set difficulty = 3, updated_at = now() where id in ('ch3_mock_a', 'ch3_mock_b');
+update public.mock_exams set difficulty = 4, updated_at = now() where id in ('ast115_chem_full', 'ast115_phys_full');
 
 -- 模擬卷 B 的常數原本寫在說明裡，搬到 constants，說明只留前半段
 update public.mock_exams
