@@ -2933,6 +2933,7 @@
       ? `<div class="sol-block sol-story-block">
            <div class="sol-block-title">① 題目情境在說什麼？</div>
            <div class="sol-story-body">${F.formatRichText(sol.phenomenon_story)}</div>
+             ${F.solutionFiguresHtml(sol, "story")}
          </div>`
       : "";
 
@@ -2963,6 +2964,7 @@
              <div class="sol-step">
                <div class="sol-step-head">${F.formatRichText(st.title || `步驟 ${idx + 1}`)}</div>
                <div class="sol-step-body">${F.formatRichText(st.body)}</div>
+               ${F.solutionFiguresHtml(sol, `step${idx + 1}`)}
              </div>`).join("")}
          </div>`
       : "";

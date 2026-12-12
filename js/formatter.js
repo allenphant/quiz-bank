@@ -249,6 +249,16 @@
     return scrubHtml(s);
   }
 
+  // A figure under a solution block: solution.figures = [{ at: "story" | "step1" | "step2" ..., svg, caption }].
+  // White box in both themes, like the question's own picture, so the drawing's colours never change.
+  function solutionFiguresHtml(sol, at) {
+    return ((sol && sol.figures) || []).filter((f) => f && f.at === at && f.svg).map((f) => {
+      const svg = sanitizeSvg(f.svg);
+      if (!svg) return "";
+      return `<figure class="sol-fig">${svg}${f.caption ? `<figcaption>${formatRichText(f.caption)}</figcaption>` : ""}</figure>`;
+    }).join("");
+  }
+
   function formatSeconds(sec) {
     const s = Math.max(0, Math.round(Number(sec) || 0));
     if (s < 60) return `${s} 秒`;
@@ -319,6 +329,7 @@
     formatRichText,
     sanitizeSvg,
     formatSeconds,
+    solutionFiguresHtml,
     formatClock,
     formatShortDate,
     formatMonthDay,
