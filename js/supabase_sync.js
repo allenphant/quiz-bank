@@ -2317,6 +2317,33 @@
       return { available: true, rules: rulesRes.data || [], ledger: sortTokenLedger(ledgerRes.data) };
     }
 
+    // 個人資料頁的統計：每次「看詳解／交卷」的作答事件和模考成績，都由
+    // 20261211_tokens.sql 的觸發器寫入，學生只能讀自己的。表還沒建好或離線時回傳空的。
+    async loadProfileActivity(userId = null) {
+      const empty = { available: false, events: [], examResults: [] };
+      if (this.mockMode || !this.client || !this.user) return empty;
+      if (!this.checkOnline()) return empty;
+      const uid = userId || this.user.id;
+      const [evRes, exRes] = await Promise.all([
+        fetchAllPages(() => this.client
+          .from("answer_events")
+          .select("id, question_id, subject_id, source, is_correct, verified, answered_on, answered_at")
+          .eq("user_id", uid)
+          .order("id", { ascending: true })),
+        fetchAllPages(() => this.client
+          .from("exam_results")
+          .select("session_id, exam_id, subject_id, verified_score, verified_max, is_first_for_exam, submitted_on, submitted_at")
+          .eq("user_id", uid)
+          .order("session_id", { ascending: true }))
+      ]);
+      const err = evRes.error || exRes.error;
+      if (err) {
+        if (isMissingTableError(err)) return empty;
+        throw err;
+      }
+      return { available: true, events: evRes.data || [], examResults: exRes.data || [] };
+    }
+
     async loadAllTokenData() {
       const empty = { available: false, rules: [], ledger: [] };
       if (!this.isTeacher() || this.mockMode || !this.client) return empty;
