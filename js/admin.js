@@ -103,14 +103,7 @@
         this.renderActiveTab();
       });
 
-      const refreshBtn = document.getElementById("adminRefreshBtn");
-      refreshBtn?.addEventListener("click", () => {
-        if (!this.sync.requireOnline("更新儀表板資料")) return;
-        window.withButtonLoading(refreshBtn, async () => {
-          await this.refresh();
-          this.showToast("儀表板資料已更新");
-        });
-      });
+      // 儀表板的「重新整理資料」在右上角狀態圓點點開的視窗裡（js/app.js）
 
       const toPracticeBtn = document.getElementById("adminToPracticeBtn");
       toPracticeBtn?.addEventListener("click", () => {
