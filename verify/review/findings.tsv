@@ -1,0 +1,418 @@
+ch2_gas_q01	phenomenon_story	重複	情境區用10 L、5 L再推得A分子質量為2倍	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q01	option_analysis	重複	(A)重算10:5＝2:1，(C)也再推體積比的反比	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q01	common_traps	重複	首項倒置體積比的錯法已在(B)診斷說明	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q01	core_formulas	不能單獨看懂	公式使用R卻未交代意義與單位	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch2_gas_q01	core_formulas	單位或有效數字	把帶g/mol的莫耳質量稱為「分子量」，混用有單位與無因次量	M帶g/mol時稱莫耳質量；分子量另寫為相同數值且不帶單位
+ch2_gas_q01	thinking_strategy	圖文不符	說圖上有100°C的垂直虛線，但題圖只有兩條水平虛線與讀值點	改成沿100°C對應的兩個標示點讀值，或在圖上補垂直輔助線
+ch2_gas_q02	phenomenon_story	重複	情境區重述各段PV為6、壓力變3倍的數值推論	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q02	option_analysis	重複	三個小題核對只是重述步驟與答案	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q02	core_formulas	不能單獨看懂	合併氣體定律只列比值式，未命名並交代為何PV/T固定	命名合併氣體定律，說明定量理想氣體由PV＝nRT得PV/T＝nR固定
+ch2_gas_q03	phenomenon_story	重複	情境區再次列出A、B、C、D的PV為1、3、6、6	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q03	option_analysis	重複	(A)(C)(E)再次代數字計算溫度	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q03	core_formulas	不能單獨看懂	合併氣體定律只列比值式，未命名並交代為何PV/T固定	命名合併氣體定律，說明定量理想氣體由PV＝nRT得PV/T＝nR固定
+ch2_gas_q04	phenomenon_story	重複	情境區由體積3倍再推出壓力為三分之一	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q04	common_traps	重複	首項把斜率比當壓力比已在(A)診斷說明	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q04	ch2_gas_q04	圖文不符	由SVG兩線端點求斜率比為(108/92)/(51/152)≈3.50，並非標示3倍	依相同座標尺度重畫兩線，讓斜率比精確為3:1
+ch2_gas_q04	core_formulas	不能單獨看懂	詳解使用PV＝nRT與定壓體積溫度關係，未給理想氣體方程式或查理定律名稱	在詳解中命名理想氣體方程式與查理定律，不只在作答前基礎觀念提及
+ch2_gas_q05	phenomenon_story	重複	情境區再次算出向下38、向上114 cmHg	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q05	option_analysis	重複	(C)(E)再次完整代入波以耳定律計算長度	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q05	common_traps	重複	上下加減號弄反與水平誤加水銀柱，已在選項診斷交代	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q06	phenomenon_story	重複	情境區再算76−40＝36 cmHg	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q06	option_analysis	重複	(D)再次計算40 cmHg與36 cm	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q06	common_traps	重複	兩項分別重複(B)讀數不變、(C)方向相反的診斷	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q07	phenomenon_story	重複	情境區再次給出57、95 cmHg及76×30.0	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q07	option_analysis	重複	(A)再次完整計算兩種氣柱長度	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q07	common_traps	重複	加減號弄反、壓力比顛倒已在(B)(E)診斷交代	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q07	core_formulas	不能單獨看懂	只寫PL守恆，詳解未解釋定截面積如何由PV轉成PL	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch2_gas_q07	steps	重複	Step 3先由水平狀態求24.0 cm，再用向下狀態重算同一長度	保留一種完整計算；另一種僅說明初始狀態不同但結果相同
+ch2_gas_q08	option_analysis	重複	(B)再次代入完整公式算出240	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q08	common_traps	重複	首項漏扣殘留氣體已在(A)診斷說明	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q08	core_formulas	不能單獨看懂	只給PV分配式，未命名其理想氣體方程式依據及解釋PV代表氣體量	說明同溫理想氣體PV＝nRT，故可用PV差代表放出莫耳數再按每球分配
+ch2_gas_q09	phenomenon_story	重複	情境區重算373至374的增幅1/373	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q09	option_analysis	重複	(C)再次計算(374−373)/373	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q09	common_traps	重複	兩項分別重複(B)錯用273、(A)用攝氏的診斷	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q09	core_formulas	不能單獨看懂	V₁、V₂及ΔV未完整定義並標示體積單位	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch2_gas_q10	phenomenon_story	重複	情境區重算450/300、剩餘2/3及逸出1/3	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q10	option_analysis	重複	(C)再次計算剩餘2/3與逸出1/3	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q10	common_traps	重複	第二項逸出50%的錯法已在(A)診斷說明	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q10	core_formulas	不能單獨看懂	PV＝nRT中的P、V、R未定義與標單位，n也缺mol	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch2_gas_q11	phenomenon_story	重複	情境區重算選項(E)15%與(D)10%	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q11	option_analysis	重複	五項再次逐一計算膨脹率	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q11	common_traps	重複	兩項重複(B)(C)用攝氏與(D)只比溫差的診斷	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q12	phenomenon_story	重複	情境區重算空間5/3倍、剩餘3/5及逸出2/5	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q12	option_analysis	重複	(B)再次計算剩餘60%與逸出40%	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q12	common_traps	重複	兩項分別重複(D)剩餘當逸出、(E)用攝氏的診斷	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q12	core_formulas	不能單獨看懂	詳解直接使用nT固定，未交代此式源自理想氣體方程式	補上PV＝nRT及符號單位，說明定壓定容使PV/R固定而得nT固定
+ch2_gas_q13	option_analysis	重複	(C)再次完整代入760＋68/13.6−18	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q13	common_traps	重複	首項高度差用減號已在(E)診斷說明	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q13	core_formulas	不能單獨看懂	缺道耳頓分壓定律名稱與總壓相加式，以及密度換算的理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch2_gas_q14	option_analysis	重複	(D)再次完整代入760−136/13.6−26	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q14	common_traps	重複	兩項分別重複(B)方向錯、(A)漏扣蒸氣壓的診斷	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q14	core_formulas	不能單獨看懂	缺道耳頓分壓定律名稱與總壓相加式，以及水柱除13.6的理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch2_gas_q14	takeaway	觀念錯誤	「用760−h」把特定大氣壓760當通式，也未標h須為汞柱等效高度	改成P總＝P大氣−ΔP，ΔP由水柱高度與密度換算
+ch2_gas_q15	option_analysis	重複	(B)再次完整計算壓縮後總壓1544 mmHg	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q15	common_traps	重複	兩項分別重複(A)總壓加倍、(C)漏加水蒸氣壓的診斷	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q15	core_formulas	不能單獨看懂	總壓相加式未命名為道耳頓定律，P總及壓縮後氮氣分壓未定義	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch2_gas_q15	ch2_gas_q15/sol1	觀念錯誤	圖例寫N₂「不溶於水」，題幹只說難溶，兩者不同	改成N₂難溶於水，本題忽略溶解量變化
+ch2_gas_q16	phenomenon_story	重複	情境區另算全為氧氣24 g、全為氦氣3 g	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q16	option_analysis	重複	(A)重述steps已列出的莫耳分率與分子數比答案	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q16	common_traps	重複	兩項分別重複(E)比例顛倒、(B)質量當分子數的診斷	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q16	core_formulas	不能單獨看懂	使用22.4 L/mol求n但未列n＝V/Vm的定義與Vm＝RT/P的依據	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch2_gas_q16	core_formulas	單位或有效數字	把帶g/mol的莫耳質量稱為「分子量」，混用有單位與無因次量	M帶g/mol時稱莫耳質量；分子量另寫為相同數值且不帶單位
+ch2_gas_q17	phenomenon_story	重複	情境區提前給出升溫後空氣分壓1.33 atm	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q17	option_analysis	重複	小題(1)重算分壓，小題(2)再走一次莫耳數與莫耳質量計算	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q17	core_formulas	不能單獨看懂	使用定容升溫、道耳頓與理想氣體式，未交代各定律名稱及完整符號	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch2_gas_q17	common_traps	越界	兩項陷阱展開錯用壓力後的完整M計算	只指出錯用總壓或未修正空氣升溫，不另完整代入計算
+ch2_gas_q18	phenomenon_story	重複	情境區提前算出總量半莫耳、平均分子量18及各半	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q18	option_analysis	重複	(C)再次計算0.25×2＋0.25	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q18	common_traps	重複	兩項分別重複(B)分子當原子、(D)氦也乘2的診斷	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q18	core_formulas	不能單獨看懂	缺n＝V/Vm及STP莫耳體積成立理由，n氧、n氦未各自定義	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch2_gas_q18	core_formulas	單位或有效數字	把帶g/mol的莫耳質量稱為「分子量」，混用有單位與無因次量	M帶g/mol時稱莫耳質量；分子量另寫為相同數值且不帶單位
+ch2_gas_q19	phenomenon_story	重複	情境區提前給出空氣分壓1.33 atm	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q19	option_analysis	重複	(C)再次重算分壓、莫耳數與分子量	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q19	common_traps	重複	首項未扣空氣已在(A)診斷說明	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q19	core_formulas	不能單獨看懂	缺PX、nX、M的完整意義單位，以及所用氣體定律名稱	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch2_gas_q20	option_analysis	重複	(B)再次重算莫耳數與分子量	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q20	core_formulas	不能單獨看懂	n與M未定義意義及單位	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch2_gas_q20	steps	單位或有效數字	把帶g/mol的莫耳質量稱為「分子量」，混用有單位與無因次量	M帶g/mol時稱莫耳質量；分子量另寫為相同數值且不帶單位
+ch2_gas_q20	ch2_gas_q20	圖文不符	全汽化直線段按刻度換算斜率約2.48 mmHg/K，與570/300＝1.90不符	依P＝(570/300)T重畫折點後直線，延長線應通過絕對零度原點
+ch2_gas_q21	phenomenon_story	重複	情境區重算質量差0.30 kg、壓力差8.35 atm	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q21	option_analysis	重複	(E)再次完整代入差值式求44.2	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q21	core_formulas	不能單獨看懂	M未定義為莫耳質量及標g/mol，未明示差值式源自理想氣體式	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch2_gas_q21	steps	單位或有效數字	把帶g/mol的莫耳質量稱為「分子量」，混用有單位與無因次量	M帶g/mol時稱莫耳質量；分子量另寫為相同數值且不帶單位
+ch2_gas_q22	phenomenon_story	重複	情境區再次算出放出質量0.14 kg	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q22	option_analysis	重複	(B)再次計算140/5.0＝28.0	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q22	core_formulas	不能單獨看懂	Δn、M、R未完整定義及標單位	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch2_gas_q22	steps	單位或有效數字	把帶g/mol的莫耳質量稱為「分子量」，混用有單位與無因次量	M帶g/mol時稱莫耳質量；分子量另寫為相同數值且不帶單位
+ch2_gas_q23	option_analysis	重複	(B)再次計算氫氣莫耳數與體積	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q23	common_traps	重複	首項忽略2:1係數已在(C)診斷說明	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q23	core_formulas	不能單獨看懂	nHCl、nH₂、VH₂未完整定義及標單位	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch2_gas_q24	phenomenon_story	重複	情境區由體積3倍再推出單分子質量為1/3	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q24	option_analysis	重複	(A)再次由體積比推得分子量比	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q24	common_traps	重複	首項體積比直接當分子量比已在(B)診斷說明	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q24	core_formulas	不能單獨看懂	R未定義；w、P未標單位	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch2_gas_q24	core_formulas	單位或有效數字	把帶g/mol的莫耳質量稱為「分子量」，混用有單位與無因次量	M帶g/mol時稱莫耳質量；分子量另寫為相同數值且不帶單位
+ch2_gas_q25	phenomenon_story	重複	情境區重述PV＝4與定容壓力1至4 atm的結果	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q25	option_analysis	重複	三個小題核對只是重述步驟與答案	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q25	core_formulas	不能單獨看懂	合併氣體定律只列比值式，未命名並交代為何PV/T固定	命名合併氣體定律，說明定量理想氣體由PV＝nRT得PV/T＝nR固定
+ch2_gas_q26	option_analysis	重複	(A)(C)(E)再次代數字計算溫度	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q26	common_traps	重複	首項壓力較低就以為溫度較低，重複(D)定溫診斷	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q26	core_formulas	不能單獨看懂	合併氣體定律只列比值式，未命名並交代為何PV/T固定	命名合併氣體定律，說明定量理想氣體由PV＝nRT得PV/T＝nR固定
+ch2_gas_q27	phenomenon_story	重複	情境區由斜率4倍直接算出壓力為1/4	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q27	common_traps	重複	首項直接使用斜率比已在(A)診斷說明	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q27	core_formulas	不能單獨看懂	R未定義；n、P未標單位	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch2_gas_q27	ch2_gas_q27	圖文不符	由SVG兩線端點求斜率比為(112/76)/(40/156)≈5.75，並非標示4倍	依相同座標尺度重畫兩線，讓斜率比精確為4:1
+ch2_gas_q28	option_analysis	重複	(D)再次約分6.0:2.4＝5:2	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q28	common_traps	重複	首項莫耳數比取反比已在(A)診斷說明	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q28	core_formulas	不能單獨看懂	R未定義；V、n未標單位	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch2_gas_q29	phenomenon_story	重複	情境區再次算出向下57、向上95 cmHg	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q29	option_analysis	重複	(C)(E)再次完整計算氣柱長度	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q29	common_traps	重複	首項管口上下加減號弄反已在(B)(D)診斷說明	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q30	phenomenon_story	重複	情境區提前給出開口後高度差26 cm	刪除數值推算與作答結論，只保留現象背後的因果說明
+ch2_gas_q30	option_analysis	重複	(D)再次計算瓶內壓力與高度差	完整計算只留在steps；此區只保留判斷依據與錯因，非選題可刪除整區
+ch2_gas_q30	common_traps	重複	兩項重複(B)(E)混淆閉口與開口讀數、(C)方向錯的診斷	刪除已在option_analysis交代的錯法，只留新的分岔點
+ch2_gas_q31	phenomenon_story	重複	情境區重算88 cmHg及改裝後12 cm高度差	刪除數值推論與答案，只保留現象的因果關係
+ch2_gas_q31	option_analysis	重複	(A)再次重算88−76＝12 cm	完整計算留在steps，選項區只寫判斷依據與錯因
+ch2_gas_q31	common_traps	重複	首項右端一定改為較低的錯法重複(B)方向診斷	刪除選項診斷已說過的錯法，只留新的提醒
+ch2_gas_q32	phenomenon_story	重複	情境區重算向下38、向上114 cmHg	刪除數值推論與答案，只保留現象的因果關係
+ch2_gas_q32	option_analysis	重複	(B)再次完整計算兩種氣柱長度	完整計算留在steps，選項區只寫判斷依據與錯因
+ch2_gas_q32	common_traps	重複	兩項重複(A)順序與(C)壓力比顛倒的診斷	刪除選項診斷已說過的錯法，只留新的提醒
+ch2_gas_q32	core_formulas	不能單獨看懂	未說明均勻細管V＝AL，因此PV守恆才可改寫為PL守恆	補上定截面積A的意義與單位，並由波以耳定律約去A
+ch2_gas_q33	option_analysis	重複	(B)(C)再次完整計算750/2.5＝300	完整計算留在steps，選項區只寫判斷依據與錯因
+ch2_gas_q33	common_traps	重複	首項未扣殘留量已在(A)診斷說明	刪除選項診斷已說過的錯法，只留新的提醒
+ch2_gas_q33	core_formulas	不能單獨看懂	只給PV分配式，未命名其理想氣體方程式依據及解釋PV代表氣體量	說明同溫理想氣體PV＝nRT，故可用PV差代表放出莫耳數再按每球分配
+ch2_gas_q34	phenomenon_story	重複	情境區再算300至301的變化率1/300	刪除數值推論與答案，只保留現象的因果關係
+ch2_gas_q34	option_analysis	重複	(B)再次計算(301−300)/300	完整計算留在steps，選項區只寫判斷依據與錯因
+ch2_gas_q34	common_traps	重複	兩項重複(C)錯用273與(D)用終溫的診斷	刪除選項診斷已說過的錯法，只留新的提醒
+ch2_gas_q34	core_formulas	不能單獨看懂	V₁、V₂或ΔV未逐一定義且未標體積單位	補上起始、末態體積與ΔV＝V₂−V₁，體積用L並說明比值無因次
+ch2_gas_q35	phenomenon_story	重複	情境區再算−2/400＝−1/200	刪除數值推論與答案，只保留現象的因果關係
+ch2_gas_q35	option_analysis	重複	(D)再次計算−2/400	完整計算留在steps，選項區只寫判斷依據與錯因
+ch2_gas_q35	common_traps	重複	兩項重複(C)用終溫與(B)錯用273的診斷	刪除選項診斷已說過的錯法，只留新的提醒
+ch2_gas_q35	core_formulas	不能單獨看懂	V₁、V₂或ΔV未逐一定義且未標體積單位	補上起始、末態體積與ΔV＝V₂−V₁，體積用L並說明比值無因次
+ch2_gas_q36	phenomenon_story	重複	情境區再次計算(C)(D)升溫倍數1.2與1.15	刪除數值推論與答案，只保留現象的因果關係
+ch2_gas_q36	option_analysis	重複	五項再次逐一計算膨脹率	完整計算留在steps，選項區只寫判斷依據與錯因
+ch2_gas_q36	common_traps	重複	首項只比溫差重複(E)診斷	刪除選項診斷已說過的錯法，只留新的提醒
+ch2_gas_q36	core_formulas	不能單獨看懂	V₁、V₂或ΔV未逐一定義且未標體積單位	補上起始、末態體積與ΔV＝V₂−V₁，體積用L並說明比值無因次
+ch2_gas_q37	phenomenon_story	重複	情境區再次算出剩餘3/4及逸出1/4	刪除數值推論與答案，只保留現象的因果關係
+ch2_gas_q37	option_analysis	重複	(A)再次計算剩餘75%與逸出25%	完整計算留在steps，選項區只寫判斷依據與錯因
+ch2_gas_q37	common_traps	重複	兩項重複(D)剩餘當逸出、(B)分母取錯的診斷	刪除選項診斷已說過的錯法，只留新的提醒
+ch2_gas_q37	core_formulas	不能單獨看懂	n₁、n₂未各自定義並標mol，公式也缺由理想氣體方程式推導的交代	補齊各符號及單位，說明P、V固定時由PV＝nRT得nT固定
+ch2_gas_q38	phenomenon_story	重複	情境區再次算出剩餘4/5＝80%	刪除數值推論與答案，只保留現象的因果關係
+ch2_gas_q38	option_analysis	重複	(E)再次計算400/500＝80%	完整計算留在steps，選項區只寫判斷依據與錯因
+ch2_gas_q38	common_traps	重複	兩項重複(A)多減1、(C)用攝氏的診斷	刪除選項診斷已說過的錯法，只留新的提醒
+ch2_gas_q38	core_formulas	不能單獨看懂	n₁、n₂未各自定義並標mol，公式也缺由理想氣體方程式推導的交代	補齊各符號及單位，說明P、V固定時由PV＝nRT得nT固定
+ch3_mock_a_q01	option_analysis	重複	選項診斷重述steps已有的計算或性質排序，未提供新的診斷內容	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_a_q01	common_traps	重複	忽略功率而直接比時間，已在(A)(C)診斷交代	刪除已在option_analysis說明的錯法，只留新的分岔點
+ch3_mock_a_q01	core_formulas	不能單獨看懂	Q與ΔT未定義並標單位	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_a_q02	option_analysis	重複	選項診斷重述steps已有的計算或性質排序，未提供新的診斷內容	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_a_q02	common_traps	重複	漏加分母中的溶質莫耳數，已在(C)診斷提及	刪除已在option_analysis說明的錯法，只留新的分岔點
+ch3_mock_a_q02	core_formulas	不能單獨看懂	X溶質未交代無因次；拉午耳式未說明理想溶液假設	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_a_q02	steps	單位或有效數字	把M＝質量/莫耳數所得g/mol稱為分子量	有單位者稱莫耳質量，分子量另列不帶單位的相同數值
+ch3_mock_a_q02	stem	單位或有效數字	「水分子量＝18.0 g/mol」把分子量與莫耳質量混用	改為水的莫耳質量18.0 g/mol，或分子量18.0
+ch3_mock_a_q02	option_analysis	觀念錯誤	(C)聲稱漏分母溶質會得到60，但照該錯法算出的是50.4	刪除未經驗算的歸因；指出60與正確莫耳數不符即可
+ch3_mock_a_q03	option_analysis	重複	選項診斷重述steps已有的計算或性質排序，未提供新的診斷內容	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_a_q03	common_traps	重複	NaCl未乘解離因子2，重複(A)診斷	刪除已在option_analysis說明的錯法，只留新的分岔點
+ch3_mock_a_q03	phenomenon_story	重複	情境區提前計算有效粒子數0.30 mol	刪除數值推算與答案，只說明現象背後的道理
+ch3_mock_a_q03	core_formulas	不能單獨看懂	缺拉午耳定律P＝X水P°及如何由等蒸氣壓推出水量比的理由	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_a_q04	option_analysis	重複	選項診斷重述steps已有的計算或性質排序，未提供新的診斷內容	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_a_q04	common_traps	重複	氣相莫耳分率當液相，重複(A)診斷	刪除已在option_analysis說明的錯法，只留新的分岔點
+ch3_mock_a_q04	phenomenon_story	重複	情境區由各半液相推算氣相75%，提前解答	刪除數值推算與答案，只說明現象背後的道理
+ch3_mock_a_q04	core_formulas	不能單獨看懂	PA、PB未定義單位，缺道耳頓名稱及Y＝分壓/總壓的依據	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_a_q04	option_analysis	觀念錯誤	(D)說顛倒純物質蒸氣壓會得XA＝0.25；實際會得XA＝0.90	刪除不成立的錯法歸因，直接檢核XA＝0.25不符YA＝0.75
+ch3_mock_a_q05	option_analysis	重複	選項診斷重述steps已有的計算或性質排序，未提供新的診斷內容	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_a_q05	common_traps	重複	蒸氣壓偏高誤認沸點偏高，重複(B)診斷	刪除已在option_analysis說明的錯法，只留新的分岔點
+ch3_mock_a_q05	core_formulas	不能單獨看懂	ΔH混與ΔV混未標單位，理想壓力P理的拉午耳計算式未列	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_a_q05	takeaway	越界	只列正負偏差的記憶表，未寫成看到條件就用公式	改成看到異種引力變強，就以負偏差判斷蒸氣壓與沸點
+ch3_mock_a_q06	option_analysis	重複	選項診斷重述steps已有的計算或性質排序，未提供新的診斷內容	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_a_q06	core_formulas	不能單獨看懂	kH未標單位，且缺蒸氣壓下降與沸點上升的公式及成立理由	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_a_q06	ch3_mock_a_q06/sol1	圖文不符	只給各杯0.10 m，圖卻標每圈0.10 mol，未指定每杯含1 kg水	註明以每杯1 kg水為比較基準，或將圈的標示改成每kg水的粒子量
+ch3_mock_a_q07	option_analysis	重複	三個小題核對再次列出分壓、折點體積與總壓	刪除此區，保留steps的完整解法
+ch3_mock_a_q07	core_formulas	不能單獨看懂	P全汽易與總壓混淆，且V未定義，缺道耳頓名稱及完整公式說明	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_a_q07	steps	重複	末項給分要點再次列出前面步驟已有的中間結果與答案	給分標示直接附在對應步驟，刪去末項重述
+ch3_mock_a_q08	option_analysis	重複	各小題核對區重述steps已算出的數值與標準答案	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_a_q08	phenomenon_story	重複	情境區提前給出25%→50%→75%的作答結果	刪除數值推算與答案，只說明現象背後的道理
+ch3_mock_a_q08	core_formulas	不能單獨看懂	缺莫耳分率X＝n/n總的定義式與計算氣相比例的成立理由	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_a_q08	steps	重複	末項給分要點再次列出前面步驟已有的中間結果與答案	給分標示直接附在對應步驟，刪去末項重述
+ch3_mock_a_q08	takeaway	重複	再次列出0.25→0.50→0.75的計算結果	改成看到蒸氣完全冷凝，就用X新＝Y舊，再依拉午耳與道耳頓定律
+ch3_mock_b_q01	option_analysis	重複	選項診斷重述steps已有的計算或性質排序，未提供新的診斷內容	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_b_q01	common_traps	重複	兩項分別重複(A)超過飽和上限、(E)氣液質量混淆	刪除已在option_analysis說明的錯法，只留新的分岔點
+ch3_mock_b_q01	core_formulas	不能單獨看懂	n、R、T、V未完整定義及標單位，也未命名理想氣體方程式	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_b_q01	steps	單位或有效數字	把0.035 mol直接寫成等於0.63 g，等號兩側物理量不同	先寫n氣＝0.035 mol，再寫m氣＝nM＝0.63 g
+ch3_mock_b_q02	option_analysis	重複	選項診斷重述steps已有的計算或性質排序，未提供新的診斷內容	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_b_q02	common_traps	重複	平台誤取2至8分的錯法已在(D)診斷說明	刪除已在option_analysis說明的錯法，只留新的分岔點
+ch3_mock_b_q02	core_formulas	不能單獨看懂	Q、ΔT未定義與標單位，也未交代降溫時均取放熱量與溫降的正值	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_b_q03	option_analysis	重複	選項診斷重述steps已有的計算或性質排序，未提供新的診斷內容	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_b_q03	common_traps	重複	整區重複(E)莫耳分率分母錯、(C)ΔP分母錯的診斷	刪除已在option_analysis說明的錯法，只留新的分岔點
+ch3_mock_b_q03	phenomenon_story	重複	情境區再次算出汞柱下降42與36 mm	刪除數值推算與答案，只說明現象背後的道理
+ch3_mock_b_q03	core_formulas	不能單獨看懂	X、n水、n溶質、M未完整定義及標單位，缺拉午耳名稱與質量換算式	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_b_q03	steps	單位或有效數字	把M＝質量/莫耳數所得g/mol稱為分子量	有單位者稱莫耳質量，分子量另列不帶單位的相同數值
+ch3_mock_b_q04	option_analysis	重複	選項診斷重述steps已有的計算或性質排序，未提供新的診斷內容	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_b_q04	common_traps	重複	整區逐一重複(D)(A)(E)(B)選項診斷	刪除已在option_analysis說明的錯法，只留新的分岔點
+ch3_mock_b_q04	core_formulas	不能單獨看懂	n、X氮及P總未完整定義；未交代道耳頓定律與莫耳分率等於體積分率	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_b_q04	core_formulas	單位或有效數字	kH寫成mol/L，未含壓力單位，與n＝kHPV不相容	改為kH＝6.4×10⁻⁴ mol/(L·atm)
+ch3_mock_b_q04	takeaway	觀念錯誤	釋出量寫「溶解度×分壓差×體積」，若溶解度為mol/L則量綱錯誤	改為Δn＝kHΔP V，並標kH為mol/(L·atm)
+ch3_mock_b_q04	thinking_strategy	單位或有效數字	「溶解度×分壓差×血液體積」把mol/L當比例常數，量綱多出壓力	改成kH×分壓差×血液體積，或先除以1.0 atm基準壓力
+ch3_mock_b_q05	option_analysis	重複	選項診斷重述steps已有的計算或性質排序，未提供新的診斷內容	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_b_q05	common_traps	重複	兩項重複(B)漏解離因子、(C)誤判蒸乾的診斷	刪除已在option_analysis說明的錯法，只留新的分岔點
+ch3_mock_b_q05	phenomenon_story	重複	情境區再次算出CaCl₂粒子數0.15 mol	刪除數值推算與答案，只說明現象背後的道理
+ch3_mock_b_q05	core_formulas	不能單獨看懂	n、neff及各杯水量未完整定義，缺拉午耳定律及水量比推導	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_b_q05	steps	格式壞掉	Step 2含字面上的反斜線n（\n驗算），不是真正換行	將字面\n替換為實際換行字元或<br>
+ch3_mock_b_q06	option_analysis	重複	選項診斷重述steps已有的計算或性質排序，未提供新的診斷內容	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_b_q06	common_traps	重複	整區重複(A)(E)(C)選項診斷	刪除已在option_analysis說明的錯法，只留新的分岔點
+ch3_mock_b_q06	phenomenon_story	重複	情境區提前算出氣相甲佔2/3	刪除數值推算與答案，只說明現象背後的道理
+ch3_mock_b_q06	core_formulas	不能單獨看懂	P總、P°與平均分子量未完整定義，缺拉午耳、道耳頓名稱及成立理由	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_b_q07	option_analysis	重複	選項診斷重述steps已有的計算或性質排序，未提供新的診斷內容	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_b_q07	common_traps	重複	定溫降壓的先沸騰者，已在(D)診斷交代	刪除已在option_analysis說明的錯法，只留新的分岔點
+ch3_mock_b_q07	phenomenon_story	重複	情境區提前列出三者正常沸點與排序	刪除數值推算與答案，只說明現象背後的道理
+ch3_mock_b_q07	core_formulas	不能單獨看懂	T、Tb、ΔH汽未完整定義與標單位	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_b_q08	option_analysis	重複	選項診斷重述steps已有的計算或性質排序，未提供新的診斷內容	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_b_q08	common_traps	重複	蒸氣壓偏低對應沸點偏高，已在(C)診斷交代	刪除已在option_analysis說明的錯法，只留新的分岔點
+ch3_mock_b_q08	phenomenon_story	重複	情境區提前給出理想壓力210 mmHg與負偏差判斷	刪除數值推算與答案，只說明現象背後的道理
+ch3_mock_b_q08	core_formulas	不能單獨看懂	XA、XB、P°A、P°B、ΔH混、ΔV混未定義與標單位	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_b_q09	option_analysis	重複	選項診斷重述steps已有的計算或性質排序，未提供新的診斷內容	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_b_q09	common_traps	重複	體積減半誤以為濕度減半，重複(E)診斷	刪除已在option_analysis說明的錯法，只留新的分岔點
+ch3_mock_b_q09	core_formulas	不能單獨看懂	RH、T未完整定義，步驟用定溫體積減半分壓加倍卻未列波以耳定律	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_b_q10	option_analysis	重複	各小題核對區重述steps已算出的數值與標準答案	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_b_q10	core_formulas	不能單獨看懂	Q、s、ΔT、Δt、L熔未完整定義與標單位	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_b_q10	steps	重複	末項給分要點再次列出前面步驟已有的中間結果與答案	給分標示直接附在對應步驟，刪去末項重述
+ch3_mock_b_q11	option_analysis	重複	各小題核對區重述steps已算出的數值與標準答案	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_b_q11	core_formulas	不能單獨看懂	P總、P氮、P°、V等未完整定義，缺氣體定律名稱與成立理由	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_b_q11	steps	重複	末項給分要點再次列出前面步驟已有的中間結果與答案	給分標示直接附在對應步驟，刪去末項重述
+ch3_mock_b_q12	option_analysis	重複	各小題核對區重述steps已算出的數值與標準答案	完整計算與結論只留steps；選擇題保留錯因，非選題可刪除核對區
+ch3_mock_b_q12	phenomenon_story	重複	情境區提前給出液相甲1/4、原總壓450 mmHg	刪除數值推算與答案，只說明現象背後的道理
+ch3_mock_b_q12	core_formulas	不能單獨看懂	X、Y、P總等未完整定義，且缺氣相平均分子量加權公式與成立理由	補齊所用定律名稱、公式、每個符號意義與單位，並加一句成立理由
+ch3_mock_b_q12	steps	重複	末項給分要點再次列出前面步驟已有的中間結果與答案	給分標示直接附在對應步驟，刪去末項重述
+ch3_mock_b_q12	takeaway	觀念錯誤	提高易揮發成分比例不會降低沸騰所需蒸氣壓門檻；門檻由外壓決定	改為提高易揮發成分比例可提高同溫總蒸氣壓，使其達到固定外壓
+ch3_solution_q01	option_analysis	重複	四個小題核對重述步驟中的熔點、潛熱比、比熱比與固液比	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q01	core_formulas	不能單獨看懂	熔化比例式的兩個時間符號未定義與標s；Q可用J但s只列cal制	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q01	takeaway	越界	帶走一句話寫成性質口訣或答案整理，未依規則寫成條件對應公式	改成「看到〔關鍵條件〕就用〔對應公式或定律〕」的一句話
+ch3_solution_q02	option_analysis	重複	逐項重新列出步驟已有的三種性質排序及正常沸點定義	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q02	common_traps	重複	兩項重複(E)各自正常沸點壓力相同與(B)(C)(D)排序診斷	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q02	takeaway	越界	帶走一句話寫成性質口訣或答案整理，未依規則寫成條件對應公式	改成「看到〔關鍵條件〕就用〔對應公式或定律〕」的一句話
+ch3_solution_q03	option_analysis	重複	三個小題核對重述沸點、比熱、汽化熱計算與答案	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q03	steps	重複	末項給分要點再次列出前面步驟已有的答案與中間數值	給分資訊直接附在對應步驟，刪除末項重述
+ch3_solution_q04	option_analysis	重複	(C)(D)(E)重述steps的查表結果與降壓推論	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q04	common_traps	重複	兩項重複(D)降壓順序與(E)758小於760的診斷	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q04	takeaway	越界	帶走一句話寫成性質口訣或答案整理，未依規則寫成條件對應公式	改成「看到〔關鍵條件〕就用〔對應公式或定律〕」的一句話
+ch3_solution_q05	option_analysis	重複	(D)再次計算空氣740→1480、總壓1500	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q05	takeaway	重複	帶走一句話又代入本題數字完整計算，重複steps	改成看到題目條件就用對應通式，不再代入本題數字
+ch3_solution_q06	option_analysis	重複	(B)(C)(D)再次計算氣體分壓、總壓與水質量	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q06	common_traps	重複	首項超過折點仍取27 mmHg已在(B)診斷說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q06	core_formulas	不能單獨看懂	n未定義mol，總壓相加用到道耳頓定律卻未命名與完整列式	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q06	prerequisite_concepts	觀念錯誤	寫V≤10 L時仍有液態水，但V＝10 L折點恰好全汽化	改為V<10 L仍有液體；V＝10 L為飽和蒸氣且無液態殘留
+ch3_solution_q07	option_analysis	重複	兩個小題核對再次給出RH與假想壓力判斷	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q07	core_formulas	不能單獨看懂	n、R、T未分別定義與標單位	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q07	prerequisite_concepts	觀念錯誤	把P假想＝P°也歸為必有液態殘留；等號時恰全汽化，只有飽和蒸氣	分三種：小於則未飽和全汽化、等於則恰全汽化、大於才有液態殘留
+ch3_solution_q08	option_analysis	重複	(A)再次列出步驟已有的壓力比較與物態結論	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q08	common_traps	重複	兩項重複(C)(D)未檢查水量及(B)誤判有液態水的診斷	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q08	core_formulas	不能單獨看懂	w未定義且未命名理想氣體方程式的依據	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q08	prerequisite_concepts	觀念錯誤	把P假想＝P°也歸為必有液態殘留；等號時恰全汽化，只有飽和蒸氣	分三種：小於則未飽和全汽化、等於則恰全汽化、大於才有液態殘留
+ch3_solution_q09	option_analysis	重複	小題(1)(2)再次計算水銀柱高度差求壓力	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q09	core_formulas	不能單獨看懂	求分子量用n＝w/M，但未列公式、定義質量與莫耳質量符號	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q09	takeaway	重複	帶走一句話又代入本題數字完整計算，重複steps	改成看到題目條件就用對應通式，不再代入本題數字
+ch3_solution_q09	option_analysis	單位或有效數字	「分子量無單位（或寫36 g/mol）」誤稱兩者可互換單位	改為分子量36，或莫耳質量36 g/mol，清楚區分名稱
+ch3_solution_q10	option_analysis	重複	核對區重述水量守恆與重量莫耳濃度的答案	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q10	phenomenon_story	重複	情境區直接給出A杯蒸乾為0 g的答案	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q10	core_formulas	不能單獨看懂	缺拉午耳定律名稱及由等水莫耳分率推得n/W相同的成立理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q10	stem	題目有問題	不確定：標準答案把2000 g水全分至杯中，但未明示忽略氣相水蒸氣質量	補上忽略氣相水蒸氣質量，否則需鐘罩氣相體積及溫度數據
+ch3_solution_q11	option_analysis	重複	(A)重述P與ΔP的計算結果	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q11	common_traps	重複	首項P與ΔP代反已在(D)診斷說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q11	core_formulas	不能單獨看懂	n水、n葡萄糖未定義與標mol，且質量轉莫耳數式未列	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q12	option_analysis	重複	(E)重述溶質毫莫耳數與體積排序	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q12	common_traps	重複	兩項分別重複(C)只比初濃度、(A)以為等體積的診斷	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q12	phenomenon_story	重複	情境區直接作出最終體積隨溶質總量排序的結論	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q12	core_formulas	不能單獨看懂	n未明確定義mmol，亦缺拉午耳等蒸氣壓推導與稀溶液近似條件	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q12	core_formulas	觀念錯誤	等蒸氣壓一般推出水活度或理想液相莫耳分率相等，不能直接推出體積莫耳濃度相等	先推n溶質/水質量相同；加上稀薄溶液與密度近似才用V末∝n
+ch3_solution_q12	stem	題目有問題	未明示稀薄理想溶液及密度近似，僅由非電解質不能保證平衡溶液體積按n排序	補上理想稀薄溶液、密度皆近似水且忽略溶質體積等假設
+ch3_solution_q13	option_analysis	重複	三個小題核對再次完整代入求各分壓與純液蒸氣壓	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q13	phenomenon_story	重複	情境區再次算出液相0.80、0.20與氣相各0.50	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q13	core_formulas	不能單獨看懂	X＝n/n總未正式定義，且缺拉午耳與道耳頓公式成立理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q14	option_analysis	重複	四個小題核對再次計算總壓、氣相分率及平均分子量	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q14	phenomenon_story	重複	情境區提前算出氣相苯佔2/3	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q14	core_formulas	不能單獨看懂	Pi、P總未完整定義；拉午耳與道耳頓未命名並說明成立理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q14	core_formulas	單位或有效數字	將帶g/mol的M稱為「分子量」，混淆莫耳質量與無因次分子量	M帶g/mol時稱莫耳質量；分子量另列不帶單位的相同數值
+ch3_solution_q15	option_analysis	重複	(A)再次計算單一分壓乘2的總壓	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q15	common_traps	重複	兩項重複(E)漏乘2及(B)取算術平均的診斷	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q15	core_formulas	不能單獨看懂	P甲、P乙與n總未完整定義，缺拉午耳、道耳頓名稱及成立理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q16	option_analysis	重複	三個小題核對重述純液蒸氣壓、沸點與氣相分率	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q16	core_formulas	不能單獨看懂	缺道耳頓名稱與YA＝分壓/總壓成立理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q17	option_analysis	重複	(A)再次完整代入求140 mmHg，(E)再判一次正偏差	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q17	common_traps	重複	正偏差誤認放熱與體積縮小，已在(B)(D)診斷交代	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q17	phenomenon_story	重複	情境區提前給出理想140 mmHg與正偏差判斷	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q17	core_formulas	不能單獨看懂	ΔH、ΔV未標單位，也缺拉午耳名稱與莫耳分率定義式	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q17	takeaway	越界	帶走一句話寫成性質口訣或答案整理，未依規則寫成條件對應公式	改成「看到〔關鍵條件〕就用〔對應公式或定律〕」的一句話
+ch3_solution_q17	prerequisite_concepts	觀念錯誤	把正偏差說成異種分子「彼此排斥」，引力較弱不代表淨排斥	刪除彼此排斥，只說異種分子吸引較原有作用弱
+ch3_solution_q18	option_analysis	重複	逐項重述steps已判斷的沸點與負偏差性質	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q18	common_traps	重複	兩項重複(A)沸點方向與(C)(D)負偏差性質的診斷	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q18	core_formulas	不能單獨看懂	P實測、P理想、ΔH、ΔV未完整定義與標單位	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q18	takeaway	越界	帶走一句話寫成性質口訣或答案整理，未依規則寫成條件對應公式	改成「看到〔關鍵條件〕就用〔對應公式或定律〕」的一句話
+ch3_solution_q19	option_analysis	重複	(A)再次計算(220＋180)/2，(B)重述偏差判斷	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q19	phenomenon_story	重複	情境區再算200−170＝30 mmHg並判負偏差	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q19	core_formulas	不能單獨看懂	P理想、ΔH、ΔV未完整定義及標單位，也缺拉午耳名稱	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q19	takeaway	越界	帶走一句話寫成性質口訣或答案整理，未依規則寫成條件對應公式	改成「看到〔關鍵條件〕就用〔對應公式或定律〕」的一句話
+ch3_solution_q20	option_analysis	重複	選項區再次逐一重述正偏差的引力、熱效應與體積結論	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q20	common_traps	重複	算術平均前提已在(E)診斷說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q20	core_formulas	不能單獨看懂	F、ΔH、ΔV未完整定義與標單位，P理的拉午耳公式未列	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q20	core_formulas	觀念錯誤	以F_AB小於兩同種F的算術平均作定量判準，未定義距離與比較狀態，並非通用公式	移除力的算術平均不等式，改用定性的分子間吸引比較
+ch3_solution_q20	option_analysis	觀念錯誤	(E)說非理想溶液「必偏高」於純液蒸氣壓算術平均，忽略液相組成權重	改成正偏差高於同組成的理想加權總壓；等莫耳時才比較算術平均
+ch3_solution_q21	option_analysis	重複	(D)再次完整計算4.80×10⁻³×0.20×2	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q21	common_traps	重複	兩項重複(C)漏水量與(A)漏氧分壓的診斷	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q21	phenomenon_story	重複	情境區提前算出氧分壓比例0.20與水量2倍	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q21	core_formulas	不能單獨看懂	kH未標單位；P總、X氧、P基準及V基準未完整定義	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q22	option_analysis	重複	核對區再次重述單位換算結果9.6×10⁻³ g/L	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q22	common_traps	重複	第二項原子量16與氧氣32混淆已在單位核對說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q22	phenomenon_story	重複	情境區再次算出B瓶分壓與溶解度為A的0.20倍	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q22	core_formulas	不能單獨看懂	SB未定義；由空氣體積百分率轉分壓缺道耳頓公式及成立理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q23	option_analysis	重複	整區與steps逐一核對亨利定律適用條件的內容相同	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q23	common_traps	重複	首項高壓愈準已在(A)診斷說明，第二項重述(E)溶解度方向	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q23	core_formulas	不能單獨看懂	kH與P分壓未標單位，且S兩種單位對應不同kH單位未交代	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q23	core_formulas	觀念錯誤	把亨利常數「隨溫度升高而變小」寫成所有氣體的通則	改成常數隨溫度而變；常見氣體在水中通常隨升溫溶解度下降
+ch3_solution_q24	option_analysis	重複	(D)再次完整重述6.80 g/L→4.0 atm→8.0 atm	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q24	common_traps	重複	重複(A)(B)漏水量與分壓當總壓的診斷	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q24	phenomenon_story	重複	情境區完整算出6.80 g/L、4 atm及總壓再乘2	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q24	core_formulas	不能單獨看懂	缺亨利與道耳頓定律名稱、P基準定義與各比值成立理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q24	common_traps	觀念錯誤	稱(A)2 atm為少過一關，實際只漏水量或只漏50%都得4 atm；2 atm需兩項皆漏	改為(A)同時漏水量換算及氣體分率，(B)可由任一單項漏算造成
+ch3_solution_q25	option_analysis	重複	(B)(C)(D)再次重述比熱、潛熱及固液質量計算	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q25	common_traps	重複	首項水平段不放熱已在(E)診斷說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q25	takeaway	越界	帶走一句話寫成性質口訣或答案整理，未依規則寫成條件對應公式	改成「看到〔關鍵條件〕就用〔對應公式或定律〕」的一句話
+ch3_solution_q26	option_analysis	重複	(B)(C)再次列出比熱比與熔化熱計算結果	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q26	common_traps	重複	首項乙質量較大不能直接比時間已在(D)診斷說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q26	core_formulas	不能單獨看懂	兩個Δt未定義意義並標min，升溫及熔化的取時區間應交代	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q27	option_analysis	重複	三個小題核對再次完整加總熱量並計算時間	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q27	common_traps	重複	首項冰誤用水的比熱已在小題(1)核對說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q27	core_formulas	不能單獨看懂	ΔT未定義及標°C，各Q未定義與標cal	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q28	option_analysis	重複	逐項重述steps已有的各外壓沸點與定壓沸騰結論	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q28	common_traps	重複	大火讓沸水更燙已在(D)診斷說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q28	phenomenon_story	重複	情境區逐項給出外壓對應沸點與(D)作答結論	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q28	core_formulas	不能單獨看懂	Tb未定義及標溫度單位	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q29	option_analysis	重複	(A)(B)(D)再次重述性質排序與降壓沸騰次序	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q29	common_traps	重複	定溫降壓順序已在(D)診斷說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q29	phenomenon_story	重複	情境區提前給出甲在兩種操作都最先沸騰的作答結論	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q29	core_formulas	不能單獨看懂	降壓判斷用到P°＝P外卻未列沸騰條件式與P外定義	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q29	takeaway	越界	帶走一句話寫成性質口訣或答案整理，未依規則寫成條件對應公式	改成「看到〔關鍵條件〕就用〔對應公式或定律〕」的一句話
+ch3_solution_q30	option_analysis	重複	(B)再次比較760、280與300並作相同物態判斷	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q30	core_formulas	觀念錯誤	敞開容器含外界空氣時，P飽和小於總外壓只表示未沸騰，不能保證最後仍有液體	限制為純物質定壓相平衡並排除固態；或改為只判斷是否沸騰
+ch3_solution_q30	stem	題目有問題	不確定：敞開容器未交代外界組成與物質量，未沸騰的Y仍可能蒸乾，不能保證有液體	改為純物質封閉活塞定壓系統且溫度高於熔點，或只問沸騰條件
+ch3_solution_q31	option_analysis	重複	(B)再次計算1200＋25與水蒸氣剩1/3	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q31	common_traps	重複	兩項重複(A)總壓乘3與(C)飽和分壓不變誤認莫耳數不變	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q31	phenomenon_story	重複	情境區提前算出氮氣分壓3倍、水氣剩1/3及凝結2/3	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q31	core_formulas	不能單獨看懂	R、T及各氮氣分壓未完整定義與標單位，缺道耳頓名稱與依據	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q31	prerequisite_concepts	格式壞掉	末句粗體以雙星號開頭卻只剩單星號結尾，且V誤帶星號	改成「**n直接正比於氣體體積$V$**」，避免混入折點符號V*
+ch3_solution_q32	option_analysis	重複	三個小題核對再次算壓力減半、總重與氣液各半	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q32	phenomenon_story	重複	情境區提前算出16.4 L壓力減半與4.1 L氣液各半	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q32	core_formulas	不能單獨看懂	各w、P₂、V₂、R、T未完整定義與標單位	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q32	phenomenon_story	觀念錯誤	寫8.2 L以內都有液態水，與同段折點最後一滴恰蒸完矛盾	改為V<8.2 L才有液態水，等號時恰全汽化
+ch3_solution_q33	option_analysis	重複	(C)再次計算30×6/10＋80＝98	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q33	core_formulas	不能單獨看懂	P水(10 L)未完整定義，總壓相加與氮氣波以耳式未完整列出	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q34	option_analysis	重複	(A)再次完整計算32.0×50%，(B)(D)重述步驟結果	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q34	common_traps	重複	降溫反而RH上升已在(B)診斷說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q35	option_analysis	重複	三個小題核對再次列出假想壓力、實際壓力與氣液質量	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q35	core_formulas	不能單獨看懂	n氣、w氣、w液等未完整定義，R與T也未分別定義及標單位	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q35	prerequisite_concepts	觀念錯誤	把P假想＝P°也歸為必有液態殘留；等號時恰全汽化，只有飽和蒸氣	分三種：小於則未飽和全汽化、等於則恰全汽化、大於才有液態殘留
+ch3_solution_q36	option_analysis	重複	(C)再次重述0.030 mol與0.54 g換算	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q36	common_traps	重複	整區重複(D)未扣原有水氣與(A)答成原有量的診斷	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q36	phenomenon_story	重複	情境區再次算出尚缺75%水氣額度	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q36	core_formulas	不能單獨看懂	Δn、w、M、R、T未完整定義與標單位，缺RH定義與理想氣體式依據	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q37	option_analysis	重複	(C)再次驗算2.5/(10＋2.5)與下降量	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q37	common_traps	重複	分母漏尿素莫耳數已在(B)診斷說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q37	phenomenon_story	重複	情境區再算5/25＝1/5與尿素:水＝1:4	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q37	core_formulas	不能單獨看懂	X溶質無因次及由莫耳數換質量公式未完整交代	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q37	takeaway	重複	帶走一句話又代入本題數字完整計算，重複steps	改成看到題目條件就用對應通式，不再代入本題數字
+ch3_solution_q37	core_formulas	單位或有效數字	將帶g/mol的M稱為「分子量」，混淆莫耳質量與無因次分子量	M帶g/mol時稱莫耳質量；分子量另列不帶單位的相同數值
+ch3_solution_q38	option_analysis	重複	(B)(C)再次列出粒子數與蒸氣壓排序	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q38	common_traps	重複	未考慮解離與混淆P及ΔP，已在(D)(A)診斷說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q38	core_formulas	不能單獨看懂	P°、n水、ΔP、P溶液、Tb未完整定義與標單位	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q38	takeaway	越界	帶走一句話寫成性質口訣或答案整理，未依規則寫成條件對應公式	改成「看到〔關鍵條件〕就用〔對應公式或定律〕」的一句話
+ch3_solution_q38	option_analysis	觀念錯誤	(B)說ΔP正比於粒子總數，但本題所列精確式分母也隨粒子數改變	改為水量相同時ΔP隨粒子數單調增加；正比只作極稀近似
+ch3_solution_q39	option_analysis	重複	三個小題核對再次計算ΔP、莫耳分率與葡萄糖質量	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q39	common_traps	重複	首項P與ΔP搞混已在小題(1)核對說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q39	phenomenon_story	重複	情境區再次計算汞柱差4 mmHg	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q39	core_formulas	不能單獨看懂	n水、n葡萄糖未定義與標mol，且缺拉午耳名稱與成立理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q40	option_analysis	重複	(B)再次重述2:3分水與300→400 g的水流判斷	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q40	common_traps	重複	漏乘NaCl解離因子已在(A)診斷說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q40	phenomenon_story	重複	情境區再算0.40 mol及初始濃度1.33 m、0.86 m	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q40	core_formulas	不能單獨看懂	n與n粒子未完整定義，缺由拉午耳等蒸氣壓推得水量比的成立理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q41	option_analysis	重複	三個小題核對再次計算600−400、莫耳數倍數與18.4/0.20	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q41	phenomenon_story	重複	情境區提前算出甲200 g及乙溶質為甲2倍	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q41	core_formulas	不能單獨看懂	W甲末未定義，缺拉午耳公式及由等蒸氣壓推出水量比的理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q41	core_formulas	單位或有效數字	將帶g/mol的M稱為「分子量」，混淆莫耳質量與無因次分子量	M帶g/mol時稱莫耳質量；分子量另列不帶單位的相同數值
+ch3_solution_q42	option_analysis	重複	(A)(C)再次計算初始與最終濃度並排序	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q42	common_traps	重複	誤猜B杯水量增加已在(D)診斷說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q42	phenomenon_story	重複	情境區提前計算初濃度、總水400 g與B末態100 g	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q42	core_formulas	不能單獨看懂	WA末、WB末、WC末未完整定義，缺拉午耳公式與水量比例成立理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q42	takeaway	越界	帶走一句話寫成性質口訣或答案整理，未依規則寫成條件對應公式	改成「看到〔關鍵條件〕就用〔對應公式或定律〕」的一句話
+ch3_solution_q43	option_analysis	重複	(C)再次完整驗算200/250＝0.80	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q43	phenomenon_story	重複	情境區完整推出氣相4:1→液相各0.50的答案	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q43	core_formulas	不能單獨看懂	PA、PB未定義及標mmHg，缺拉午耳與道耳頓名稱與成立理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q43	common_traps	越界	整區在比較兩種正確解法的效率，並非指出新的錯誤分岔	移到thinking_strategy，常見陷阱改指出混淆X與Y或留空
+ch3_solution_q44	option_analysis	重複	核對區再代入兩組實驗，並重算300 mmHg與2/3	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q44	phenomenon_story	重複	情境區提前換算兩組液相分率並比較揮發性	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q44	core_formulas	不能單獨看懂	缺拉午耳與道耳頓名稱及氣相分率式成立理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q45	option_analysis	重複	(D)再次重述0.72使總壓達760的計算結果	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q45	common_traps	重複	把X乙當X甲已在(A)診斷說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q45	core_formulas	不能單獨看懂	理想總壓加權式缺拉午耳定律名稱與成立理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q46	option_analysis	重複	(B)再次完整計算40×0.80＋80×0.20	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q46	common_traps	重複	兩關錯法都得53.3已在(C)診斷說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q46	phenomenon_story	重複	情境區提前算出液相2/3、氣相80%及平均分子量48	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q46	core_formulas	不能單獨看懂	ni、Xi、Pi、P總未完整定義及標單位，缺各氣液定律成立理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q46	core_formulas	單位或有效數字	將帶g/mol的M稱為「分子量」，混淆莫耳質量與無因次分子量	M帶g/mol時稱莫耳質量；分子量另列不帶單位的相同數值
+ch3_solution_q47	option_analysis	重複	(B)(C)再次計算氣相比例並重述新總壓250	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q47	common_traps	重複	雙底軸方向看反已在(E)診斷說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q47	phenomenon_story	重複	情境區提前完整給出氣相75%、新總壓250 mmHg	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q47	core_formulas	不能單獨看懂	原P總未定義；缺拉午耳、道耳頓名稱與氣相分率式成立理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q47	takeaway	越界	帶走一句話寫成性質口訣或答案整理，未依規則寫成條件對應公式	改成「看到〔關鍵條件〕就用〔對應公式或定律〕」的一句話
+ch3_solution_q48	option_analysis	重複	三個小題核對再次計算P°、總壓與平均分子量	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q48	phenomenon_story	重複	情境區提前計算總壓240 mmHg與氣相各半	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q48	core_formulas	不能單獨看懂	P°、P總與平均分子量未完整定義，缺Y＝分壓/總壓及定律成立理由	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q48	takeaway	越界	帶走一句話寫成性質口訣或答案整理，未依規則寫成條件對應公式	改成「看到〔關鍵條件〕就用〔對應公式或定律〕」的一句話
+ch3_solution_q48	core_formulas	單位或有效數字	將帶g/mol的M稱為「分子量」，混淆莫耳質量與無因次分子量	M帶g/mol時稱莫耳質量；分子量另列不帶單位的相同數值
+ch3_solution_q49	option_analysis	重複	逐項重述steps已判定的正偏差、沸點、引力與熱效應	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q49	common_traps	重複	端點蒸氣壓與沸點反向已在(B)診斷說明	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q49	core_formulas	不能單獨看懂	F、P實測、P理想、ΔH、ΔV未完整定義與標單位	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q49	takeaway	越界	帶走一句話寫成性質口訣或答案整理，未依規則寫成條件對應公式	改成「看到〔關鍵條件〕就用〔對應公式或定律〕」的一句話
+ch3_solution_q50	option_analysis	重複	三個小題核對再次完整計算莫耳數、逸出質量與冷藏結論	完整計算與結論留在steps；選擇題只留錯因，非選題刪除純重述部分
+ch3_solution_q50	common_traps	重複	兩項重複小題(1)漏乘體積與小題(2)逸出和剩餘混淆	刪除option_analysis已講過的錯法，只保留新的分岔點
+ch3_solution_q50	phenomenon_story	重複	情境區先算出溶解能力變1/6，與steps重複	刪除數值推算及作答結論，保留現象背後的因果說明
+ch3_solution_q50	core_formulas	不能單獨看懂	S、n₁、n₂、w逸出未完整定義意義及單位	補齊所用定律名稱、公式、各符號意義與一致單位，並加一句成立理由
+ch3_solution_q50	option_analysis	觀念錯誤	小題(3)說氣體溶解度與溫度「成反比」，只有降溫通常增加，並非S∝1/T	改為CO₂在水中的溶解度通常隨降溫增加，不寫成反比定律
+ch3_solution_q50	steps	單位或有效數字	0.040與3.0、0.50皆兩位有效數字，最終逸出質量卻寫2.20 g三位	依數據精度改2.2 g；若預期2.20 g須提高原始數據精度
