@@ -1,0 +1,1974 @@
+[
+ {
+  "id": "ch2_gas_q39",
+  "chapter": "選修化學 I・第 2 章 氣體（新題）",
+  "type": "single_choice",
+  "stem_html": "同溫同壓下，以同一個容積固定的容器分別裝滿三種氣體後稱重：裝滿甲烷（CH<sub>4</sub>）時總質量為 <b>100.80 g</b>，裝滿氧氣（O<sub>2</sub>）時總質量為 <b>101.60 g</b>，裝滿某氣體 X 時總質量為 <b>102.90 g</b>。假設三種氣體皆為理想氣體，則 X 的分子量為何？",
+  "given": "參考數值：原子量 H = 1、C = 12、O = 16",
+  "options": [
+   "(A) 32",
+   "(B) 44",
+   "(C) 58",
+   "(D) 64",
+   "(E) 116"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ch2_gas_q40",
+  "chapter": "選修化學 I・第 2 章 氣體（新題）",
+  "type": "single_choice",
+  "stem_html": "同溫同壓下，取 <b>10 mL</b> 某氣態烴 C<sub>x</sub>H<sub>y</sub> 與 <b>80 mL</b> 氧氣（過量）混合，點火使烴完全燃燒。冷卻回到原來的溫度與壓力後（生成的水凝結為液態，體積可忽略），剩餘氣體體積為 <b>65 mL</b>；再將剩餘氣體通過足量氫氧化鈉溶液，完全吸收其中的二氧化碳，氣體體積變為 <b>35 mL</b>。則此烴的分子式為何？",
+  "given": "",
+  "options": [
+   "(A) C<sub>2</sub>H<sub>6</sub>",
+   "(B) C<sub>3</sub>H<sub>4</sub>",
+   "(C) C<sub>3</sub>H<sub>6</sub>",
+   "(D) C<sub>3</sub>H<sub>8</sub>",
+   "(E) C<sub>4</sub>H<sub>8</sub>"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ch2_gas_q41",
+  "chapter": "選修化學 I・第 2 章 氣體（新題）",
+  "type": "multi_choice",
+  "stem_html": "下列有關亞佛加厥定律及其應用的敘述，哪些正確？（各氣體皆視為理想氣體）【應選 3 項】",
+  "given": "參考數值：原子量 H = 1、C = 12、N = 14、O = 16",
+  "options": [
+   "(A) 同溫同壓下，等質量的 H<sub>2</sub> 與 O<sub>2</sub>，體積比為 16 : 1",
+   "(B) 同溫同壓下，等體積的 O<sub>2</sub> 與 O<sub>3</sub>，所含氧原子數相同",
+   "(C) 同溫同壓下，CO<sub>2</sub> 的密度約為 N<sub>2</sub> 的 11/7 倍",
+   "(D) 定溫下，在剛性密閉容器中再充入同一種氣體，使容器內莫耳數變為原來的 2 倍，則壓力也變為原來的 2 倍",
+   "(E) 0°C、1 atm 下，1 莫耳任何物質的體積都約為 22.4 L"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ch2_gas_q42",
+  "chapter": "選修化學 I・第 2 章 氣體（新題）",
+  "type": "single_choice",
+  "stem_html": "在定溫、定壓下，一個附有可自由移動活塞的汽缸內裝有 <b>30 mL 一氧化碳</b>與 <b>20 mL 氧氣</b>。點火使一氧化碳完全反應：2 CO(g) + O<sub>2</sub>(g) → 2 CO<sub>2</sub>(g)，反應後恢復原來的溫度與壓力。則反應後汽缸內氣體的密度為反應前的幾倍？",
+  "given": "",
+  "options": [
+   "(A) $\\dfrac{7}{10}$",
+   "(B) $\\dfrac{10}{7}$",
+   "(C) $\\dfrac{5}{3}$",
+   "(D) $\\dfrac{5}{4}$",
+   "(E) 1"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ch2_gas_q43",
+  "chapter": "選修化學 I・第 2 章 氣體（新題）",
+  "type": "free_response",
+  "stem_html": "定溫下，將純氨氣（NH<sub>3</sub>）裝入一個剛性密閉容器，測得壓力為 <b>1.20 atm</b>。在同溫下使部分氨氣分解：2 NH<sub>3</sub>(g) → N<sub>2</sub>(g) + 3 H<sub>2</sub>(g)，一段時間後測得容器內總壓為 <b>1.80 atm</b>。試回答下列問題：<br>(1) 氨氣分解了原有的百分之多少？<br>(2) 此時容器內混合氣體的平均分子量為何？<br>(3) 若改在定溫、定壓的活塞汽缸中，讓同樣的氨氣分解到相同程度，則反應後氣體體積為反應前的幾倍？",
+  "given": "參考數值：原子量 H = 1、N = 14",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ch3_solution_q51",
+  "chapter": "選修化學 I・第 3 章 溶液（新題）",
+  "type": "single_choice",
+  "stem_html": "將 <b>6.00 g</b> 某非揮發性、非電解質的物質溶於 <b>250 g</b> 水中，在 1 atm 下測得此溶液的沸點為 <b>100.104°C</b>。此物質的分子量約為何？",
+  "given": "參考數值：水的沸點上升常數 K<sub>b</sub> = 0.52°C·kg/mol",
+  "options": [
+   "(A) 30",
+   "(B) 60",
+   "(C) 120",
+   "(D) 240",
+   "(E) 480"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ch3_solution_q52",
+  "chapter": "選修化學 I・第 3 章 溶液（新題）",
+  "type": "single_choice",
+  "stem_html": "在 1 atm 下加熱 <b>0.50 m</b> 葡萄糖水溶液，溶液開始沸騰。持續沸騰一段時間後（只有水蒸發，葡萄糖不揮發也不分解），測得溶液此時的沸點為 <b>100.39°C</b>。則從開始沸騰到此時，原有溶劑水約已蒸發掉幾分之幾？",
+  "given": "參考數值：水的沸點上升常數 K<sub>b</sub> = 0.52°C·kg/mol",
+  "options": [
+   "(A) $\\dfrac{1}{4}$",
+   "(B) $\\dfrac{1}{3}$",
+   "(C) $\\dfrac{1}{2}$",
+   "(D) $\\dfrac{2}{3}$",
+   "(E) $\\dfrac{3}{4}$"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ch3_solution_q53",
+  "chapter": "選修化學 I・第 3 章 溶液（新題）",
+  "type": "multi_choice",
+  "stem_html": "右圖為純水（甲）與某非揮發性、非電解質的稀水溶液（乙）的蒸氣壓對溫度關係圖（為了看清楚，兩曲線的間距已放大）。下列敘述哪些正確？【應選 3 項】",
+  "given": "",
+  "options": [
+   "(A) 同一溫度下，乙的蒸氣壓低於甲",
+   "(B) 乙在 1 atm 下沸騰時，液面上水蒸氣的壓力等於 760 mmHg",
+   "(C) 若在外壓 600 mmHg 的高山上加熱，乙的沸點仍高於甲的沸點",
+   "(D) 乙在 1 atm 下開始沸騰後，若持續加熱，溫度會固定不變直到水全部蒸乾",
+   "(E) 若把溶質換成莫耳數相同、但分子量較大的非電解質（水量不變），乙的沸點上升度數會變大"
+  ],
+  "figure_svg": "ch3_solution_q53",
+  "figure_png": null
+ },
+ {
+  "id": "ch3_solution_q54",
+  "chapter": "選修化學 I・第 3 章 溶液（新題）",
+  "type": "single_choice",
+  "stem_html": "某金屬 M 的氯化物化學式為 MCl<sub>2</sub>，在水中可完全解離。將 <b>2.22 g</b> MCl<sub>2</sub> 溶於 <b>100 g</b> 水中，在 1 atm 下測得溶液沸點為 <b>100.312°C</b>。則 M 最可能是下列哪一種元素？",
+  "given": "參考數值：水的 K<sub>b</sub> = 0.52°C·kg/mol；原子量 Mg = 24、Ca = 40、Zn = 65、Sr = 88、Ba = 137、Cl = 35.5<br>備註（課綱外補充）：強電解質溶於水會解離成離子，依數性質看的是溶液中所有溶質粒子（分子與離子）的總濃度，因此解離出的粒子都要算進去。",
+  "options": [
+   "(A) Mg",
+   "(B) Ca",
+   "(C) Zn",
+   "(D) Sr",
+   "(E) Ba"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ch3_solution_q55",
+  "chapter": "選修化學 I・第 3 章 溶液（新題）",
+  "type": "free_response",
+  "stem_html": "將氯化鈉（NaCl）與葡萄糖（C<sub>6</sub>H<sub>12</sub>O<sub>6</sub>）的混合物共 <b>9.54 g</b> 溶於 <b>400 g</b> 水中，在 1 atm 下測得溶液沸點為 <b>100.156°C</b>。假設 NaCl 在水中完全解離，試回答下列問題：<br>(1) 溶液中溶質粒子的總重量莫耳濃度為何？<br>(2) 混合物中含 NaCl 幾克？<br>(3) 若要讓此溶液的沸點變為 100.26°C，還需再加入葡萄糖幾克？（水量不變）",
+  "given": "參考數值：水的 K<sub>b</sub> = 0.52°C·kg/mol；NaCl 式量 58.5、葡萄糖分子量 180<br>備註（課綱外補充）：強電解質溶於水會解離成離子，依數性質看的是溶液中所有溶質粒子（分子與離子）的總濃度，因此解離出的粒子都要算進去。",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ch3_solution_q56",
+  "chapter": "選修化學 I・第 3 章 溶液（新題）",
+  "type": "single_choice",
+  "stem_html": "某溶劑 X 的沸點上升常數未知。實驗一：將 <b>0.640 g</b> 萘（C<sub>10</sub>H<sub>8</sub>，分子量 128）溶於 <b>20.0 g</b> X 中，測得沸點比純 X 高 <b>0.625°C</b>。實驗二：將 <b>1.20 g</b> 非揮發性、非電解質的未知物 Y 溶於 <b>25.0 g</b> X 中，測得沸點比純 X 高 <b>0.800°C</b>。則 Y 的分子量約為何？",
+  "given": "",
+  "options": [
+   "(A) 31",
+   "(B) 75",
+   "(C) 150",
+   "(D) 188",
+   "(E) 240"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ch3_solution_q57",
+  "chapter": "選修化學 I・第 3 章 溶液（新題）",
+  "type": "multi_choice",
+  "stem_html": "在 1 atm 下以相同方式冷卻純水（甲）與某非電解質稀水溶液（乙），記錄溫度隨時間的變化如右圖（溫度軸已放大）。下列敘述哪些正確？【應選 3 項】",
+  "given": "參考數值：水的凝固點下降常數 K<sub>f</sub> = 1.86°C·kg/mol",
+  "options": [
+   "(A) 甲曲線的水平段代表冰與水共存，溫度維持在 0°C",
+   "(B) 兩條曲線一開始都降到凝固點以下才開始結冰，是因為液體結晶需要先形成晶核",
+   "(C) 乙開始結冰後溫度仍持續下降，是因為析出的是純冰，剩下的溶液越來越濃",
+   "(D) 乙的凝固點應取曲線上最低的溫度",
+   "(E) 由圖可知乙的重量莫耳濃度為 0.25 m"
+  ],
+  "figure_svg": "ch3_solution_q57",
+  "figure_png": null
+ },
+ {
+  "id": "ch3_solution_q58",
+  "chapter": "選修化學 I・第 3 章 溶液（新題）",
+  "type": "single_choice",
+  "stem_html": "汽車水箱中加入乙二醇（C<sub>2</sub>H<sub>6</sub>O<sub>2</sub>，分子量 62，非揮發性、非電解質）作為防凍劑。若要使 <b>5.0 kg</b> 水的凝固點降到 <b>−9.3°C</b>，需加入乙二醇多少？此時溶液在 1 atm 下的沸點為何？",
+  "given": "參考數值：水的 K<sub>f</sub> = 1.86°C·kg/mol、K<sub>b</sub> = 0.52°C·kg/mol",
+  "options": [
+   "(A) 0.31 kg；100.52°C",
+   "(B) 1.55 kg；102.6°C",
+   "(C) 1.55 kg；109.3°C",
+   "(D) 1.55 kg；97.4°C",
+   "(E) 7.75 kg；102.6°C"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ch3_solution_q59",
+  "chapter": "選修化學 I・第 3 章 溶液（新題）",
+  "type": "single_choice",
+  "stem_html": "將 <b>1.20 g</b> 乙酸（CH<sub>3</sub>COOH）溶於 <b>50.0 g</b> 苯中，測得溶液凝固點比純苯低 <b>1.024°C</b>。由此實驗算出的乙酸「表觀分子量」及其最合理的解釋為何？",
+  "given": "參考數值：苯的凝固點下降常數 K<sub>f</sub> = 5.12°C·kg/mol；原子量 H = 1、C = 12、O = 16<br>備註（課綱外補充）：「表觀分子量」是由依數性質量到的粒子數反推出來的分子量；若溶質在溶液中實際存在的粒子形式和化學式不同，表觀分子量就會和化學式算出的分子量不一樣。",
+  "options": [
+   "(A) 60；乙酸在苯中以單一分子存在",
+   "(B) 120；乙酸在苯中兩兩以氫鍵結合成雙聚體",
+   "(C) 30；乙酸在苯中解離成兩個離子",
+   "(D) 120；乙酸在苯中解離成兩個離子",
+   "(E) 240；乙酸在苯中四個分子聚在一起"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ch3_solution_q60",
+  "chapter": "選修化學 I・第 3 章 溶液（新題）",
+  "type": "multi_choice",
+  "stem_html": "下列有關凝固點下降的敘述，哪些正確？【應選 3 項】",
+  "given": "參考數值：水的 K<sub>f</sub> = 1.86°C·kg/mol、K<sub>b</sub> = 0.52°C·kg/mol；葡萄糖分子量 180、蔗糖分子量 342",
+  "options": [
+   "(A) 冬天在結冰的路面撒鹽可使冰融化，因為鹽水的凝固點低於 0°C",
+   "(B) 海水結冰時析出的冰幾乎是純水，因此可用冷凍法淡化海水",
+   "(C) 凝固點下降常數 K<sub>f</sub> 與溶質種類有關，溶質分子量越大，K<sub>f</sub> 越大",
+   "(D) 各取 10 g 葡萄糖與蔗糖，分別溶於 1 kg 水中，兩溶液的凝固點相同",
+   "(E) 同一杯非電解質稀水溶液，凝固點下降的度數大於沸點上升的度數"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ch3_solution_q61",
+  "chapter": "選修化學 I・第 3 章 溶液（新題）",
+  "type": "single_choice",
+  "stem_html": "某硫酸鈉（Na<sub>2</sub>SO<sub>4</sub>）水溶液在 1 atm 下的凝固點為 <b>−0.558°C</b>，假設 Na<sub>2</sub>SO<sub>4</sub> 在水中完全解離。另配製一杯葡萄糖水溶液，其重量莫耳濃度與此 Na<sub>2</sub>SO<sub>4</sub> 溶液相同，則葡萄糖溶液在 1 atm 下的沸點為何？",
+  "given": "參考數值：水的 K<sub>f</sub> = 1.86°C·kg/mol、K<sub>b</sub> = 0.52°C·kg/mol<br>備註（課綱外補充）：強電解質溶於水會解離成離子，依數性質看的是溶液中所有溶質粒子（分子與離子）的總濃度，因此解離出的粒子都要算進去。",
+  "options": [
+   "(A) 100.017°C",
+   "(B) 100.052°C",
+   "(C) 100.104°C",
+   "(D) 100.156°C",
+   "(E) 100.30°C"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ch3_solution_q62",
+  "chapter": "選修化學 I・第 3 章 溶液（新題）",
+  "type": "free_response",
+  "stem_html": "將 <b>0.20 mol</b> 葡萄糖溶於 <b>500 g</b> 水中，在 1 atm 下緩慢冷卻（不考慮過冷）。試回答下列問題：<br>(1) 此溶液開始結冰的溫度為何？<br>(2) 冷卻到 <b>−1.86°C</b> 時，已析出冰多少克？<br>(3) 從 −1.86°C 繼續冷卻到 <b>−3.72°C</b>，又再析出冰多少克？",
+  "given": "參考數值：水的 K<sub>f</sub> = 1.86°C·kg/mol",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q01",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "single_choice",
+  "stem_html": "掃地機器人在地板上移動，取 $x$ 軸向東、$y$ 軸向北，長度單位為 m。指令「甲」使機器人產生位移 $\\vec{A} = 2\\hat{i} + \\hat{j}$，指令「乙」使機器人產生位移 $\\vec{B} = -2\\hat{i} - 6\\hat{j}$。若機器人連續執行兩次指令甲，再把指令乙反過來執行一次（產生位移 $-\\vec{B}$），則這三段的合位移為何？",
+  "given": "出處：自編",
+  "options": [
+   "(A) $10\\text{ m}$，東偏北 $53^\\circ$",
+   "(B) $10\\text{ m}$，東偏北 $37^\\circ$",
+   "(C) $5\\text{ m}$，向南",
+   "(D) $\\sqrt{65}\\text{ m}$，與正東夾 $\\theta$ 偏北，$\\tan\\theta = \\dfrac{7}{4}$",
+   "(E) $10\\text{ m}$，西偏南 $53^\\circ$"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q02",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "single_choice",
+  "stem_html": "某人由 O 點出發，先沿直線走 $3\\text{ m}$，接著轉一個角度，再沿直線走 $5\\text{ m}$，結果停在距 O 點 $7\\text{ m}$ 處。以 $\\vec{A}$、$\\vec{B}$ 分別表示這兩段位移，$\\theta$ 為 $\\vec{A}$ 與 $\\vec{B}$ 的夾角。若第二段改成朝相反方向走 $5\\text{ m}$（位移為 $-\\vec{B}$），他會停在距 O 點 $|\\vec{A} - \\vec{B}|$ 處。則 $\\theta$ 與 $|\\vec{A} - \\vec{B}|$ 分別為何？",
+  "given": "出處：自編",
+  "options": [
+   "(A) $\\theta = 60^\\circ$，$|\\vec{A} - \\vec{B}| = \\sqrt{19}\\text{ m}$",
+   "(B) $\\theta = 60^\\circ$，$|\\vec{A} - \\vec{B}| = 7\\text{ m}$",
+   "(C) $\\theta = 90^\\circ$，$|\\vec{A} - \\vec{B}| = \\sqrt{34}\\text{ m}$",
+   "(D) $\\theta = 120^\\circ$，$|\\vec{A} - \\vec{B}| = 7\\text{ m}$",
+   "(E) $\\theta = 60^\\circ$，$|\\vec{A} - \\vec{B}| = 2\\text{ m}$"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q03",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "single_choice",
+  "stem_html": "在海面上取 $x$ 軸向東、$y$ 軸向北，長度單位為 m。甲船的位置向量為 $\\vec{r}_{\\text{甲}} = 2\\hat{i} - \\hat{j}$，乙船的位置向量為 $\\vec{r}_{\\text{乙}} = 6\\hat{i} + 2\\hat{j}$。若甲船以量值 $10\\text{ m/s}$ 的速度沿直線駛向乙船，則甲船的速度向量為何（單位 m/s）？",
+  "given": "出處：自編",
+  "options": [
+   "(A) $4\\hat{i} + 3\\hat{j}$",
+   "(B) $8\\hat{i} + 6\\hat{j}$",
+   "(C) $6\\hat{i} + 8\\hat{j}$",
+   "(D) $-8\\hat{i} - 6\\hat{j}$",
+   "(E) $40\\hat{i} + 30\\hat{j}$"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q04",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "multi_choice",
+  "stem_html": "關於平面上的兩個非零向量 $\\vec{A}$、$\\vec{B}$，下列敘述哪些正確？",
+  "given": "出處：自編",
+  "options": [
+   "(A) 若 $|\\vec{A}+\\vec{B}| = |\\vec{A}-\\vec{B}|$，則 $\\vec{A}$ 與 $\\vec{B}$ 互相垂直",
+   "(B) 若 $|\\vec{A}+\\vec{B}| = |\\vec{A}| + |\\vec{B}|$，則 $\\vec{A}$ 與 $\\vec{B}$ 同方向",
+   "(C) $\\vec{A}+\\vec{B}$ 的量值一定大於 $\\vec{A}$ 的量值",
+   "(D) 不論直角坐標軸怎麼取，$\\vec{A}$ 的 $x$ 分量的絕對值都不會大於 $|\\vec{A}|$",
+   "(E) 把坐標軸旋轉一個角度後，$\\vec{A}$ 的分量會改變，$|\\vec{A}|$ 也會跟著改變"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q05",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "multi_choice",
+  "stem_html": "如圖，ABCDEF 為邊長 $a$ 的正六邊形，O 為其中心。以 $\\overrightarrow{AB}$ 表示由 A 指向 B 的位移，依此類推。一隻螞蟻在六邊形上爬行，下列敘述哪些正確？",
+  "given": "出處：自編",
+  "options": [
+   "(A) $\\overrightarrow{AB}+\\overrightarrow{BC}+\\overrightarrow{CD}=\\overrightarrow{AD}$，其量值為 $2a$",
+   "(B) $\\overrightarrow{AB}+\\overrightarrow{AF}=\\overrightarrow{AO}$，其量值為 $\\sqrt{3}a$",
+   "(C) $\\overrightarrow{AB}+\\overrightarrow{AC}+\\overrightarrow{AD}+\\overrightarrow{AE}+\\overrightarrow{AF}$ 的量值為 $6a$",
+   "(D) $\\overrightarrow{AC}-\\overrightarrow{AE}=\\overrightarrow{EC}$，其量值為 $\\sqrt{3}a$",
+   "(E) 螞蟻由 A 沿 A→B→C→D 爬到 D，所走的路徑長等於位移的量值"
+  ],
+  "figure_svg": "ph3_plane_q05",
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q06",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "free_response",
+  "stem_html": "如圖，登山客由營地 O 出發，先向東直線走 $60\\text{ m}$ 到 P 點，再沿北偏西 $37^\\circ$ 的方向直線走 $50\\text{ m}$ 到 Q 點。取 $x$ 軸向東、$y$ 軸向北，$\\sin 37^\\circ = 0.6$、$\\cos 37^\\circ = 0.8$。<br>(1) 第二段位移（P 到 Q）的 $x$ 分量與 $y$ 分量各為多少 m？<br>(2) 由 O 到 Q 的合位移量值為多少 m？方向為何？<br>(3) 若他要由 Q 沿直線走回營地 O，這段位移方向的單位向量為何（以 $\\hat{i}$、$\\hat{j}$ 表示）？",
+  "given": "出處：自編",
+  "options": [],
+  "figure_svg": "ph3_plane_q06",
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q07",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "single_choice",
+  "stem_html": "某時鐘的秒針長 $15\\text{ cm}$，其針尖作等速率圓周運動。在秒針由 $0\\text{ s}$ 位置（指向 12）轉動 $\\dfrac{1}{2}$ 圈的過程中，秒針針尖的平均速度量值為多少 cm/s？",
+  "given": "出處：基隆市立中山高中 110 學年度第一學期期末考（改寫）",
+  "options": [
+   "(A) 0",
+   "(B) 1",
+   "(C) $\\dfrac{\\pi}{2}$",
+   "(D) 2",
+   "(E) $\\pi$"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q08",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "single_choice",
+  "stem_html": "一輛汽車以 $10\\text{ m/s}$ 的速率向東行駛，在十字路口轉彎，經過 $2\\text{ s}$ 後以 $10\\text{ m/s}$ 的速率向北行駛。這 $2\\text{ s}$ 內汽車的平均加速度為何？",
+  "given": "出處：自編",
+  "options": [
+   "(A) $0$",
+   "(B) $5\\sqrt{2}\\text{ m/s}^2$，向東北",
+   "(C) $5\\sqrt{2}\\text{ m/s}^2$，向西北",
+   "(D) $10\\text{ m/s}^2$，向北",
+   "(E) $10\\sqrt{2}\\text{ m/s}^2$，向西北"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q09",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "single_choice",
+  "stem_html": "平面上某物體作等加速度運動，其初速度 $\\vec{v}_0 = 5\\hat{i} + 2\\hat{j}$、加速度 $\\vec{a} = 5\\hat{j}$（單位皆為 SI 制）。則物體在 $0 \\sim 4\\text{ s}$ 內的平均速度量值為多少 m/s？",
+  "given": "出處：基隆市立中山高中 110 學年度第一學期期末考（改寫）",
+  "options": [
+   "(A) 13",
+   "(B) 8",
+   "(C) 12",
+   "(D) 15",
+   "(E) 6"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q10",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "multi_choice",
+  "stem_html": "如圖，賽車以 $10\\text{ m/s}$ 的等速率沿半徑 $50\\text{ m}$ 的圓形跑道逆時針行駛，由 P 點繞半圈到達 Q 點，PQ 為直徑。下列敘述哪些正確？",
+  "given": "出處：自編",
+  "options": [
+   "(A) 這段運動的位移量值為 $100\\text{ m}$，路徑長為 $50\\pi\\text{ m}$",
+   "(B) 平均速度量值為 $\\dfrac{20}{\\pi}\\text{ m/s}$（約 $6.4\\text{ m/s}$）",
+   "(C) 平均速率等於平均速度的量值",
+   "(D) 平均加速度量值為 $\\dfrac{4}{\\pi}\\text{ m/s}^2$，方向與賽車在 P 點的速度方向相反",
+   "(E) 賽車的速率始終不變，所以這段期間的平均加速度為零"
+  ],
+  "figure_svg": "ph3_plane_q10",
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q11",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "multi_choice",
+  "stem_html": "如圖，ABCD 為邊長 $20\\text{ m}$ 的正方形廣場，A 在西南角、B 在東南角、C 在東北角、D 在西北角；M 為 AB 的中點，N 為 BC 的中點。小明以 $2\\text{ m/s}$ 的等速率沿 A→B→C→D 的邊行走，轉角處轉彎所需時間可忽略。下列敘述哪些正確？",
+  "given": "出處：自編",
+  "options": [
+   "(A) 由 A 走到 C，平均速度量值為 $\\sqrt{2}\\text{ m/s}$",
+   "(B) 由 A 走到 C，平均速率為 $2\\text{ m/s}$",
+   "(C) 小明在 B 點轉彎前後速率不變，因此由 M 走到 N 的過程中，平均加速度為零",
+   "(D) 由 M 走到 N，平均加速度量值為 $\\dfrac{\\sqrt{2}}{5}\\text{ m/s}^2$，方向指向西北",
+   "(E) 由 A 走到 D，平均速度量值為 $2\\text{ m/s}$"
+  ],
+  "figure_svg": "ph3_plane_q11",
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q12",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "free_response",
+  "stem_html": "一架無人機在水平面上飛行（俯視），取 $x$ 軸向東、$y$ 軸向北。$t = 0$ 時無人機位於原點 O，速度為 $6\\text{ m/s}$ 向東；$t = 5\\text{ s}$ 時位於座標 $(40\\text{ m},\\ 30\\text{ m})$ 的 P 點，速度為 $8\\text{ m/s}$ 向北。已知這 $5\\text{ s}$ 內無人機沿曲線飛行的路徑長為 $60\\text{ m}$。（$\\sin 37^\\circ = 0.6$，$\\cos 37^\\circ = 0.8$）<br>(1) $0 \\sim 5\\text{ s}$ 內，無人機的位移量值與平均速度（量值及方向）各為何？<br>(2) $0 \\sim 5\\text{ s}$ 內，無人機的平均速率為何？說明它為什麼比 (1) 的平均速度量值大。<br>(3) $0 \\sim 5\\text{ s}$ 內，無人機的平均加速度量值與方向為何？",
+  "given": "出處：自編",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q13",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "single_choice",
+  "stem_html": "如圖，一小球自離地高 $45\\text{ m}$ 的平臺邊緣，以 $20\\text{ m/s}$ 的初速水平拋出，不計空氣阻力，取 $g = 10\\text{ m/s}^2$。小球落地點與平臺邊緣正下方地面的水平距離為多少？",
+  "given": "出處：自編",
+  "options": [
+   "(A) 30 m",
+   "(B) 45 m",
+   "(C) 60 m",
+   "(D) 75 m",
+   "(E) 90 m"
+  ],
+  "figure_svg": "ph3_plane_q13",
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q14",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "multi_choice",
+  "stem_html": "在一固定高度的平臺上，將質量為 $m$ 的小球以初速 $v$ 水平發射。若不計空氣阻力，下列敘述哪些正確？（應選 2 項）",
+  "given": "出處：基隆市立中山高中 110 學年度第一學期期末考",
+  "options": [
+   "(A) 小球作等加速運動",
+   "(B) 將 $v$ 加大，小球落地的時間會增加",
+   "(C) 將 $m$ 加大時，小球落地的時間會變短",
+   "(D) 將 $v$ 加大，小球的水平射程增加",
+   "(E) 在下降過程中，單位時間內的速度變化量逐漸變大"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q15",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "single_choice",
+  "stem_html": "甲、乙兩顆大小相同但質量不同的均勻小球，自同一高度以不同的初速水平拋出，落在平坦的地面上。已知甲球的質量為乙球的 $4$ 倍，但甲球的初速為乙球的一半。若不計空氣阻力，則下列敘述何者錯誤？",
+  "given": "出處：112 學年度分科測驗物理考科第 13 題（改寫）",
+  "options": [
+   "(A) 乙球的水平射程較大",
+   "(B) 兩球在空中的飛行時間相等",
+   "(C) 落地前瞬間，甲球的速率較大",
+   "(D) 落地前瞬間，兩球的加速度相等",
+   "(E) 落地前瞬間，兩球速度的鉛直分量相等"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q16",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "multi_choice",
+  "stem_html": "如圖，一斜面與水平面的夾角為 $37^\\circ$。自斜面頂端 O 點以 $20\\text{ m/s}$ 的初速水平拋出一小球，小球最後落在斜面上的 P 點（斜面足夠長）。不計空氣阻力，取 $g = 10\\text{ m/s}^2$，$\\sin 37^\\circ = 0.6$，$\\cos 37^\\circ = 0.8$。下列敘述哪些正確？",
+  "given": "出處：自編",
+  "options": [
+   "(A) 小球在空中飛行的時間為 $3\\text{ s}$",
+   "(B) O、P 兩點沿斜面的距離為 $60\\text{ m}$",
+   "(C) 小球落在 P 點瞬間，速度與水平面的夾角 $\\phi$ 滿足 $\\tan\\phi = 1.5$",
+   "(D) 若初速改為 $10\\text{ m/s}$（仍落在斜面上），飛行時間變為原來的一半",
+   "(E) 若初速改為 $10\\text{ m/s}$（仍落在斜面上），落點與 O 點沿斜面的距離也變為原來的一半"
+  ],
+  "figure_svg": "ph3_plane_q16",
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q17",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "single_choice",
+  "stem_html": "如圖，一質量為 $m$ 可視為質點的小球從離地 $H$ 處水平射出，第一次落地時的水平位移為 $\\dfrac{4}{3}H$，反彈高度為 $\\dfrac{9}{16}H$。若地板為光滑，小球與地板接觸的時間極短可忽略，且空氣阻力可以忽略，重力加速度為 $g$。小球第一次落地點到第二次落地點的水平距離為何？",
+  "given": "出處：102 學年度指定科目考試物理考科第 10 題（改寫）",
+  "options": [
+   "(A) $H$",
+   "(B) $\\dfrac{4}{3}H$",
+   "(C) $\\dfrac{3}{2}H$",
+   "(D) $2H$",
+   "(E) $\\dfrac{8}{3}H$"
+  ],
+  "figure_svg": "ph3_plane_q17",
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q18",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "free_response",
+  "stem_html": "如圖，將甲球從高 $45\\text{ m}$ 處以速度 $15\\text{ m/s}$ 水平拋射，同時刻將乙球從距甲球水平方向距離 $30\\text{ m}$ 處由地面以初速 $22.5\\text{ m/s}$ 鉛直上拋，兩球在同一鉛直面內運動，結果兩球在空中相遇。不計空氣阻力，取 $g = 10\\text{ m/s}^2$，$\\sin 53^\\circ = 0.8$，$\\cos 53^\\circ = 0.6$。<br>(1) 從拋出到相遇經過多少時間？<br>(2) 相遇點距地面多高？相遇時乙球正在上升還是下降？<br>(3) 相遇時甲球的速度量值為多少 m/s？方向為何？",
+  "given": "出處：基隆市立中山高中 110 學年度第一學期期末考（改寫）",
+  "options": [],
+  "figure_svg": "ph3_plane_q18",
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q19",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "single_choice",
+  "stem_html": "如圖，自水平地面以初速 $50\\text{ m/s}$、仰角 $37^\\circ$ 斜向拋出一小球，最後落回同一水平地面。不計空氣阻力，取 $g = 10\\text{ m/s}^2$，$\\sin 37^\\circ = 0.6$，$\\cos 37^\\circ = 0.8$。小球的水平射程為多少？",
+  "given": "出處：自編",
+  "options": [
+   "(A) 120 m",
+   "(B) 180 m",
+   "(C) 240 m",
+   "(D) 250 m",
+   "(E) 300 m"
+  ],
+  "figure_svg": "ph3_plane_q19",
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q20",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "multi_choice",
+  "stem_html": "若不計空氣阻力，有關斜向拋射，下列敘述哪些正確？",
+  "given": "出處：基隆市立中山高中 110 學年度第一學期期末考（改寫）",
+  "options": [
+   "(A) 水平方向的速度始終維持定值",
+   "(B) 落回相同水平面時，上升時間與下降時間相等",
+   "(C) 落至同一水平面時之末速度與拋出之初速度大小相等",
+   "(D) 在飛行過程中，物體所受淨力恆為定值",
+   "(E) 物體達軌跡最高點時速度為 $0$，加速度大小為 $g$"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q21",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "multi_choice",
+  "stem_html": "如圖，自水平地面上同一點，以相同的初速率 $25\\text{ m/s}$，分別以仰角 $37^\\circ$ 與 $53^\\circ$ 斜向拋出甲、乙兩球，兩球都落回同一水平地面。不計空氣阻力，取 $g = 10\\text{ m/s}^2$，$\\sin 37^\\circ = \\cos 53^\\circ = 0.6$，$\\cos 37^\\circ = \\sin 53^\\circ = 0.8$。下列敘述哪些正確？",
+  "given": "出處：自編",
+  "options": [
+   "(A) 甲、乙兩球的水平射程相等，都是 $60\\text{ m}$",
+   "(B) 甲、乙兩球在空中的飛行時間比為 $3 : 4$",
+   "(C) 甲、乙兩球的最大高度比為 $3 : 4$",
+   "(D) 甲、乙兩球在最高點時的速率相等",
+   "(E) 若改以仰角 $45^\\circ$、同樣 $25\\text{ m/s}$ 拋出，水平射程為 $62.5\\text{ m}$，比甲、乙都遠"
+  ],
+  "figure_svg": "ph3_plane_q21",
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q22",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "single_choice",
+  "stem_html": "棒球抵達本壘板上方時，在離地 $1.0\\text{ m}$ 的高度，被打擊者以與水平面夾角為 $\\theta$（$\\cos\\theta = \\dfrac{3}{5}$）的仰角、量值為 $126\\text{ km/h}$ 的速度反向擊出，該球在被擊出後 $5.0\\text{ s}$ 恰好飛越全壘打牆的上空。試問球飛越全壘打牆瞬間，離地高度為多少 m？（假設棒球場地面為水平，不計空氣阻力，取重力加速度 $g = 10\\text{ m/s}^2$）",
+  "given": "出處：110 學年度指定科目考試物理考科第 4 題（改寫）",
+  "options": [
+   "(A) 1.0",
+   "(B) 15",
+   "(C) 16",
+   "(D) 40.2",
+   "(E) 105"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q23",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "single_choice",
+  "stem_html": "如圖，有顆石頭自離水平地面高 $9\\text{ m}$ 的懸崖頂端，以 $15\\text{ m/s}$、仰角 $53^\\circ$ 的初速度彈射而出，最後擊中地面上與懸崖底部水平距離為 $d$ 的目標物。不計空氣阻力，取 $g = 10\\text{ m/s}^2$，$\\sin 53^\\circ = 0.8$，$\\cos 53^\\circ = 0.6$。則 $d$ 為多少 m？",
+  "given": "出處：基隆市立中山高中 110 學年度第一學期期末考（改寫）",
+  "options": [
+   "(A) 9",
+   "(B) 36",
+   "(C) 45",
+   "(D) 27",
+   "(E) 18"
+  ],
+  "figure_svg": "ph3_plane_q23",
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q24",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "free_response",
+  "stem_html": "在水平地面上以仰角 $37^\\circ$ 發射一砲彈，經過 $9\\text{ s}$ 落回同一水平地面。不計空氣阻力，取 $g = 10\\text{ m/s}^2$，$\\sin 37^\\circ = 0.6$，$\\cos 37^\\circ = 0.8$，則：<br>(1) 砲彈的初速為多少 m/s？<br>(2) 砲彈的水平射程為多少 m？<br>(3) 砲彈的最大高度為多少 m？在最高點時的速率為多少 m/s？",
+  "given": "出處：基隆市立中山高中 109 學年度第一學期第二次段考（改寫）",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q25",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "single_choice",
+  "stem_html": "如圖，河寬 $60\\text{ m}$，河水以 $3\\text{ m/s}$ 的速度向東（下游）流動。小船由南岸的 O 點出發，相對於水的速率為 $4\\text{ m/s}$，船頭始終垂直河岸指向北岸。小船抵達北岸的地點，在 O 點正對岸的下游多少 m 處？",
+  "given": "出處：自編",
+  "options": [
+   "(A) 0",
+   "(B) 36",
+   "(C) 45",
+   "(D) 60",
+   "(E) 75"
+  ],
+  "figure_svg": "ph3_plane_q25",
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q26",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "single_choice",
+  "stem_html": "在無風的雨天，雨滴以 $8\\text{ m/s}$ 的等速度鉛直落下。小英騎腳踏車以 $6\\text{ m/s}$ 的速度向東等速前進。對小英而言，她所看到的雨滴速度為何？",
+  "given": "出處：自編",
+  "options": [
+   "(A) $8\\text{ m/s}$，鉛直落下",
+   "(B) $10\\text{ m/s}$，由前上方斜向後下方落下，與鉛直線夾 $37^\\circ$",
+   "(C) $10\\text{ m/s}$，由後上方斜向前下方落下，與鉛直線夾 $37^\\circ$",
+   "(D) $10\\text{ m/s}$，由前上方斜向後下方落下，與鉛直線夾 $53^\\circ$",
+   "(E) $14\\text{ m/s}$，由前上方斜向後下方落下，與鉛直線夾 $37^\\circ$"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q27",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "single_choice",
+  "stem_html": "一車廂的天花板上有一 P 點，其正下方的地板上為 Q 點，兩點的垂直距離為 $3\\text{ m}$，該車廂以固定的水平速度 $v$ 往右直線前進，如圖所示。在某時刻，一小球甲從 P 點相對於車廂自靜止自由落下，當甲球下墜至與 P 點的垂直距離為 $1\\text{ m}$ 時，另一顆小球乙也從 P 點相對於車廂自靜止自由落下。若空氣阻力可忽略，當甲球恰落於車廂地板瞬間，下列敘述何者正確？",
+  "given": "出處：99 學年度指定科目考試物理考科第 6 題",
+  "options": [
+   "(A) 甲球落於 Q 點，此時兩球高度差的量值大於 $1\\text{ m}$",
+   "(B) 甲球落於 Q 點，此時兩球高度差的量值等於 $1\\text{ m}$",
+   "(C) 甲球落於 Q 點，此時兩球高度差的量值小於 $1\\text{ m}$",
+   "(D) 甲球落於 Q 點左方，此時兩球高度差的量值大於 $1\\text{ m}$",
+   "(E) 甲球落於 Q 點左方，此時兩球高度差的量值等於 $1\\text{ m}$"
+  ],
+  "figure_svg": "ph3_plane_q27",
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q28",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "multi_choice",
+  "stem_html": "如圖，將甲球從高 $50\\text{ m}$ 處以速度 $20\\text{ m/s}$ 朝乙球的方向水平拋射，同時刻將乙球從距甲球水平方向距離 $40\\text{ m}$ 處由地面以初速 $25\\text{ m/s}$ 鉛直上拋。不計空氣阻力，重力加速度 $g = 10\\text{ m/s}^2$。下列敘述哪些正確？",
+  "given": "出處：基隆市立中山高中 110 學年度第一學期期末考（改寫）",
+  "options": [
+   "(A) 甲對乙而言，作等速直線運動",
+   "(B) 從拋出到相遇的時間為 $3\\text{ s}$",
+   "(C) 相遇時，乙球正在下降",
+   "(D) 相遇點距地高度為 $30\\text{ m}$",
+   "(E) 相遇時，甲的速率為 $30\\text{ m/s}$"
+  ],
+  "figure_svg": "ph3_plane_q28",
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q29",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "multi_choice",
+  "stem_html": "河寬 $120\\text{ m}$，河水以 $5\\text{ m/s}$ 的速度平行河岸流動。一艘小船相對於水的速率為 $3\\text{ m/s}$，船頭方向可任意調整。下列敘述哪些正確？（$\\sin 37^\\circ = 0.6$，$\\cos 37^\\circ = 0.8$）",
+  "given": "出處：自編",
+  "options": [
+   "(A) 渡河的最短時間為 $40\\text{ s}$",
+   "(B) 以最短時間渡河時，船靠岸的地點在出發點正對岸的下游 $200\\text{ m}$ 處",
+   "(C) 只要船頭適當偏向上游，小船就能抵達出發點的正對岸",
+   "(D) 若要使靠岸點離正對岸最近，船頭應與上游河岸夾 $53^\\circ$，此時渡河時間為 $50\\text{ s}$",
+   "(E) 承 (D)，此時靠岸點在正對岸的下游 $120\\text{ m}$ 處"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph3_plane_q30",
+  "chapter": "選修物理 I・平面運動（新題）",
+  "type": "free_response",
+  "stem_html": "一架轟炸機在距海面高度 $8000\\text{ m}$ 處以 $200\\text{ m/s}$ 的速度向右等速水平飛行。某時刻，砲彈 A 相對於轟炸機自靜止釋放。不計空氣阻力，重力加速度量值為 $10\\text{ m/s}^2$。<br>(1) 當砲彈 A 離開飛機 $15\\text{ s}$ 時，砲彈 A 與飛機的距離為多少 m？<br>(2) 砲彈 A 離開飛機的瞬間，位於飛機前方水平距離 $4000\\text{ m}$ 海面上的一艘靜止的軍艦鉛直向上發射砲彈 B，想在空中攔截 A。砲彈 B 的發射速率須為多少 m/s？<br>(3) 承 (2)，攔截點距海面的高度為多少 m？",
+  "given": "出處：基隆市立中山高中 110 學年度第一學期期末考（改寫）",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q01",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "single_choice",
+  "stem_html": "如圖（俯視圖），一個小鐵環 O 放在光滑水平桌面上，同時受到三條水平細繩的拉力：$\\vec{F}_1 = 50\\text{ N}$，方向東偏北 $37^\\circ$；$\\vec{F}_2 = 20\\text{ N}$，向西；$\\vec{F}_3 = 15\\text{ N}$，向南。$\\sin 37^\\circ = 0.6$，$\\cos 37^\\circ = 0.8$。鐵環所受合力的量值與方向為何？",
+  "given": "出處：自編",
+  "options": [
+   "(A) $85\\text{ N}$，東偏北 $37^\\circ$",
+   "(B) $25\\text{ N}$，東偏北 $37^\\circ$",
+   "(C) $25\\text{ N}$，東偏北 $53^\\circ$",
+   "(D) $15\\sqrt{5}\\text{ N}$，與正東夾 $\\theta$ 偏南，$\\tan\\theta = \\dfrac{1}{2}$",
+   "(E) $25\\text{ N}$，西偏南 $37^\\circ$"
+  ],
+  "figure_svg": "ph4_newton_q01",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q02",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "multi_choice",
+  "stem_html": "如圖，一幅重量為 $W$ 的畫，以一條輕繩掛在牆上的光滑小釘子上，繩的兩端繫在畫框頂邊左右對稱的兩點，畫保持靜止。釘子兩側的兩段繩之間的夾角為 $\\varphi$，兩段繩的張力量值都是 $T$。下列敘述哪些正確？",
+  "given": "出處：自編",
+  "options": [
+   "(A) 兩端繫點不變時，繩子越短（$\\varphi$ 越大），張力 $T$ 越大",
+   "(B) $\\varphi = 120^\\circ$ 時，$T = W$",
+   "(C) $\\varphi = 60^\\circ$ 時，$T = \\dfrac{\\sqrt{3}}{3}W$",
+   "(D) 只要繩子夠堅固，就能把繩子拉成水平（$\\varphi = 180^\\circ$）掛住這幅畫",
+   "(E) 不論 $\\varphi$ 為多少，$T$ 都不會小於 $W$"
+  ],
+  "figure_svg": "ph4_newton_q02",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q03",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "single_choice",
+  "stem_html": "如圖，水平地面上固定一個斜角 $37^\\circ$ 的光滑斜面，質量 $m = 2.0\\text{ kg}$ 的木塊放在斜面上。以一個水平方向的推力 $F$ 推木塊，使木塊靜止在斜面上。$g = 10\\text{ m/s}^2$，$\\sin 37^\\circ = 0.6$，$\\cos 37^\\circ = 0.8$。推力 $F$ 與斜面施於木塊的正向力 $N$ 分別為多少？",
+  "given": "出處：自編",
+  "options": [
+   "(A) $F = 15\\text{ N}$，$N = 25\\text{ N}$",
+   "(B) $F = 12\\text{ N}$，$N = 16\\text{ N}$",
+   "(C) $F = 15\\text{ N}$，$N = 16\\text{ N}$",
+   "(D) $F = 15\\text{ N}$，$N = 20\\text{ N}$",
+   "(E) $F = 25\\text{ N}$，$N = 15\\text{ N}$"
+  ],
+  "figure_svg": "ph4_newton_q03",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q04",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "single_choice",
+  "stem_html": "水平地面上固定一個斜角為 $37^\\circ$ 的光滑斜面，在斜面頂端以質量可忽略的細繩，沿平行斜面的方向拉住一個質量 $m = 2.0\\text{ kg}$ 的小木塊，使木塊靜止在斜面上，如圖。重力加速度 $g = 10\\text{ m/s}^2$，$\\sin 37^\\circ = 0.6$，$\\cos 37^\\circ = 0.8$。細繩張力 $T$ 與斜面施於木塊的正向力 $N$ 分別為多少？",
+  "given": "出處：102 學年度指定科目考試物理考科 非選擇題第二題第 1 小題（改寫）",
+  "options": [
+   "(A) $T = 12\\text{ N}$，$N = 16\\text{ N}$",
+   "(B) $T = 16\\text{ N}$，$N = 12\\text{ N}$",
+   "(C) $T = 20\\text{ N}$，$N = 20\\text{ N}$",
+   "(D) $T = 12\\text{ N}$，$N = 20\\text{ N}$",
+   "(E) $T = 0$，$N = 20\\text{ N}$"
+  ],
+  "figure_svg": "ph4_newton_q04",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q05",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "multi_choice",
+  "stem_html": "兩條完全相同的輕彈簧，原長皆為 $20\\text{ cm}$，彈力常數皆為 $k = 200\\text{ N/m}$。以三種方式懸掛質量 $m = 2.0\\text{ kg}$ 的物體並使其靜止，如圖：（甲）只用一條彈簧；（乙）兩彈簧上下相接（串聯）；（丙）兩彈簧並排、下端以質量可忽略的橫桿相連，物體掛在橫桿中央（並聯）。彈簧皆在彈性限度內，$g = 10\\text{ m/s}^2$。下列敘述哪些正確？",
+  "given": "出處：自編",
+  "options": [
+   "(A) 圖（甲）中彈簧的長度為 $30\\text{ cm}$",
+   "(B) 圖（乙）中上方彈簧所受的拉力是下方彈簧的 $2$ 倍",
+   "(C) 圖（丙）中每條彈簧的伸長量為 $10\\text{ cm}$",
+   "(D) 圖（丙）的兩彈簧可視為一條彈力常數 $400\\text{ N/m}$ 的彈簧",
+   "(E) 若把一條這種彈簧從正中央剪成兩段，每一段的彈力常數為 $400\\text{ N/m}$"
+  ],
+  "figure_svg": "ph4_newton_q05",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q06",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "free_response",
+  "stem_html": "如圖，繩 1 與繩 2 的一端分別固定在水平天花板上，另一端在結點 $O$ 打結；繩 1 與天花板夾 $37^\\circ$，繩 2 與天花板夾 $53^\\circ$。結點 $O$ 下方以一條彈力常數 $k = 500\\text{ N/m}$ 的輕彈簧懸掛質量 $4.0\\text{ kg}$ 的木塊，整個系統靜止。繩與彈簧的質量不計，$g = 10\\text{ m/s}^2$，$\\sin 37^\\circ = 0.6$，$\\cos 37^\\circ = 0.8$。試求：<br>(1) 彈簧的伸長量為多少 $\\text{cm}$？<br>(2) 繩 1 與繩 2 的張力 $T_1$、$T_2$ 各為多少 $\\text{N}$？<br>(3) 若兩繩所能承受的最大張力皆為 $50\\text{ N}$（彈簧不會損壞），兩繩方向不變，則彈簧下方最多可懸掛質量多少 $\\text{kg}$ 的木塊？",
+  "given": "出處：自編",
+  "options": [],
+  "figure_svg": "ph4_newton_q06",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q07",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "single_choice",
+  "stem_html": "某同學站在沿直線行駛中的公車內，雙腳站穩、沒有握扶手。當公車煞車時，他的身體會向前傾。下列哪一項是造成他身體向前傾的主要原因？",
+  "given": "出處：基隆市立中山高中 110 學年度第一學期第三次段考 高二物理（改寫，增加選項 (E)）",
+  "options": [
+   "(A) 車內空氣給他一個向前的力",
+   "(B) 車廂地板給他的雙腳一個向後的摩擦力，使雙腳隨車減速，而上半身仍保持原來的速度",
+   "(C) 車輪給他一個向前的力",
+   "(D) 公車煞車時改變了他所受重力的方向",
+   "(E) 煞車時他的慣性變大，因此被往前推"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q08",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "single_choice",
+  "stem_html": "質量為 $m$ 的木塊沿斜角為 $\\theta$ 的固定斜面以等速度 $v$ 下滑，如圖。重力加速度為 $g$，木塊所受的合力量值為何？",
+  "given": "出處：基隆市立中山高中 110 學年度第一學期第三次段考 高二物理",
+  "options": [
+   "(A) $mg\\sin\\theta$",
+   "(B) $mg\\cos\\theta$",
+   "(C) $mg\\tan\\theta$",
+   "(D) $mg$",
+   "(E) $0$"
+  ],
+  "figure_svg": "ph4_newton_q08",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q09",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "single_choice",
+  "stem_html": "小明坐在沿水平路面行駛的車廂內，將手中的籃球鉛直向上拋出。在下列哪一種情況下，車內乘客所觀察到的籃球運動，會和車廂靜止時所觀察到的完全相同（球鉛直上升後落回小明手中）？",
+  "given": "出處：基隆市立中山高中 110 學年度第一學期第三次段考 高二物理",
+  "options": [
+   "(A) 觀察到的現象和車廂的運動狀況無關",
+   "(B) 車廂轉彎時",
+   "(C) 車廂加速行駛時",
+   "(D) 車廂減速行駛時",
+   "(E) 車廂等速直線行駛時"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q10",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "multi_choice",
+  "stem_html": "關於物體的運動與所受合力的關係，下列敘述哪些正確？",
+  "given": "出處：基隆市立中山高中 110 學年度第一學期第三次段考 高二物理（改寫）",
+  "options": [
+   "(A) 物體的運動方向即為所受合力的方向",
+   "(B) 物體保持靜止不動時，所受合力一定為零",
+   "(C) 物體轉彎時，所受合力一定不為零",
+   "(D) 只要物體持續不停地運動，所受合力一定不為零",
+   "(E) 沿著斜面等速下滑的物體，所受合力一定不為零"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q11",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "multi_choice",
+  "stem_html": "一列火車在水平直軌道上運動，車頭朝右。車廂天花板以細線懸掛一個小擺錘，光滑的車廂地板上放一顆小鋼珠（與地板間摩擦力可忽略），地板上放一杯水，如圖。以下描述的都是火車上的乘客所看到的情形（擺錘與水面已穩定），下列敘述哪些正確？",
+  "given": "出處：自編",
+  "options": [
+   "(A) 火車等速直線前進時，懸線保持鉛直，鋼珠相對車廂靜止",
+   "(B) 火車向前起動加速時，擺錘偏向車尾方向",
+   "(C) 火車向前行駛並煞車時，鋼珠相對車廂向車頭方向滾動，是因為鋼珠受到一個向前的力",
+   "(D) 火車向前行駛並煞車時，杯中水面呈車頭側較高、車尾側較低的傾斜",
+   "(E) 若乘客看到擺錘穩定地偏向車頭方向，則火車一定是正在向前行駛並減速"
+  ],
+  "figure_svg": "ph4_newton_q11",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q12",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "free_response",
+  "stem_html": "在光滑水平冰面上，一個冰球受到三個水平力 $\\vec{F}_1$、$\\vec{F}_2$、$\\vec{F}_3$ 的作用，正以 $3\\text{ m/s}$ 的速率向東做等速度直線運動。其中 $\\vec{F}_1 = 6\\text{ N}$ 向東、$\\vec{F}_2 = 8\\text{ N}$ 向北，如圖（俯視圖，$\\vec{F}_3$ 未畫出）。試求：<br>(1) $\\vec{F}_3$ 的量值，以及它的方向（以「南偏西若干度」表示，可用 $\\sin 37^\\circ = 0.6$）。<br>(2) 若突然撤去 $\\vec{F}_2$，其餘兩力不變，則撤去後冰球所受合力的量值與方向為何？<br>(3) 若三力同時撤去，冰球之後將如何運動？",
+  "given": "出處：自編",
+  "options": [],
+  "figure_svg": "ph4_newton_q12",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q13",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "single_choice",
+  "stem_html": "如圖所示，將質量分別為 $m_1 = 30\\text{ kg}$、$m_2 = 20\\text{ kg}$ 及 $m_3 = 10\\text{ kg}$ 的三個物體，用細繩相連成串並置於光滑的水平桌面上。若對 $m_3$ 施一量值為 $60\\text{ N}$、向右的拉力 $F$，則 $m_1$ 與 $m_2$ 之間的繩張力 $T_1$、$m_2$ 與 $m_3$ 之間的繩張力 $T_2$ 各是多少？",
+  "given": "出處：基隆市立中山高中 109 學年度第一學期高二選修物理第二次段考第 36 題（改寫）",
+  "options": [
+   "(A) T₁ = 20 N，T₂ = 40 N",
+   "(B) T₁ = 40 N，T₂ = 20 N",
+   "(C) T₁ = 300 N，T₂ = 30 N",
+   "(D) T₁ = 50 N，T₂ = 30 N",
+   "(E) T₁ = 30 N，T₂ = 50 N"
+  ],
+  "figure_svg": "ph4_newton_q13",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q14",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "single_choice",
+  "stem_html": "質量 $2.0\\text{ kg}$ 的木塊靜置於光滑水平面上，自 $t = 0$ 起受一水平力 $F$ 作用而沿直線運動，其速度 $v$ 與時間 $t$ 的關係如圖所示（向右為正）。則在 $0 \\sim 2\\text{ s}$ 與 $6 \\sim 10\\text{ s}$ 兩段時間內，$F$ 的量值與方向依序為何？",
+  "given": "出處：自編",
+  "options": [
+   "(A) 8 N 向右；4 N 向右",
+   "(B) 8 N 向右；4 N 向左",
+   "(C) 4 N 向右；2 N 向左",
+   "(D) 16 N 向右；8 N 向左",
+   "(E) 8 N 向右；0"
+  ],
+  "figure_svg": "ph4_newton_q14",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q15",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "single_choice",
+  "stem_html": "如圖所示，甲、乙兩物體質量皆為 $5.0\\text{ kg}$，以細繩連接，跨過質量不計的滑輪，分別置於傾角 $37^\\circ$ 與 $53^\\circ$ 的固定光滑斜面上。若由靜止釋放，經過 $1.0\\text{ s}$ 後，甲相對於斜面移動了多少公尺？（$g = 10\\text{ m/s}^2$，$\\sin 37^\\circ = 0.6$，$\\sin 53^\\circ = 0.8$）",
+  "given": "出處：臺北市立第一女子高級中學 112 學年度第一學期高二選修物理第三次段考第 6 題（改寫）",
+  "options": [
+   "(A) 0",
+   "(B) 1/2",
+   "(C) 1",
+   "(D) 2",
+   "(E) 4"
+  ],
+  "figure_svg": "ph4_newton_q15",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q16",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "multi_choice",
+  "stem_html": "如圖所示，質量 $3.0\\text{ kg}$ 與 $2.0\\text{ kg}$ 的兩物體以輕繩相連，跨過一個以細繩懸吊於天花板的定滑輪，滑輪的質量與摩擦皆可忽略，兩物體原本等高。將系統由靜止釋放後，下列敘述哪些正確？（$g = 10\\text{ m/s}^2$）",
+  "given": "出處：自編",
+  "options": [
+   "(A) 兩物體的加速度量值皆為 2.0 m/s²",
+   "(B) 連接兩物體的繩張力為 30 N",
+   "(C) 連接兩物體的繩張力介於 20 N 與 30 N 之間",
+   "(D) 懸吊滑輪的細繩張力為 50 N",
+   "(E) 釋放後經過 1.0 s，兩物體的高度差為 2.0 m"
+  ],
+  "figure_svg": "ph4_newton_q16",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q17",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "multi_choice",
+  "stem_html": "如圖所示，將質量分別為 $1.0\\text{ kg}$ 與 $3.0\\text{ kg}$ 的木塊 A、B 分別置於兩張等高的光滑水平桌面上，以一條輕繩連接 A、B，輕繩分別繞過兩桌緣的定滑輪，在兩桌之間的那段繩上掛一個動滑輪，動滑輪中心再以另一條輕繩吊著質量 $2.0\\text{ kg}$ 的木塊 C，動滑輪兩側的繩子都保持鉛直。滑輪質量與一切摩擦均不計。將系統由靜止釋放的瞬間，下列敘述哪些正確？（$g = 10\\text{ m/s}^2$）",
+  "given": "出處：臺北市立第一女子高級中學 112 學年度第一學期高二選修物理第三次段考第 9 題（改寫）",
+  "options": [
+   "(A) 連接 A、B 的輕繩張力為 6.0 N",
+   "(B) A 的加速度量值為 6.0 m/s²",
+   "(C) B 的加速度量值為 4.0 m/s²",
+   "(D) C 的加速度量值為 4.0 m/s²",
+   "(E) 吊住 C 的輕繩張力等於 C 的重量 20 N"
+  ],
+  "figure_svg": "ph4_newton_q17",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q18",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "free_response",
+  "stem_html": "力升同學家住在 $24$ 層高樓的頂樓，他想研究電梯上升的運動過程。某天他搭乘電梯上樓時，攜帶了一個質量為 $5\\text{ kg}$ 的重物和一個磅秤，並將重物放在磅秤上。電梯從第 $1$ 層開始啟動，一直運動到第 $24$ 層停止，在這個過程中，他記錄了磅秤在不同時段的讀數如下表：<br><table border=\"1\" cellpadding=\"4\" style=\"border-collapse:collapse;text-align:center\"><tr><th>時間（s）</th><th>電梯啟動前</th><th>0～3</th><th>3～13</th><th>13～19</th><th>19 以後</th></tr><tr><th>磅秤讀數（N）</th><td>50</td><td>58</td><td>50</td><td>46</td><td>50</td></tr></table>根據表格中的資料，求：<br>(1) 電梯在最初加速階段與最後減速階段的加速度量值各為多少 $\\text{m/s}^2$？<br>(2) 電梯在中間階段（$3 \\sim 13\\text{ s}$）上升的速度量值為多少 $\\text{m/s}$？<br>(3) 該樓房平均每層樓的高度約為多少 $\\text{m}$？",
+  "given": "出處：基隆市立中山高中 109 學年度第一學期高二選修物理第二次段考計算題第 2 題",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q19",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "single_choice",
+  "stem_html": "如圖，有人用手對放在水平桌面上的木塊施一鉛直向下的力 $F$，木塊保持靜止。設 $W$ 代表木塊所受的地球引力（重力），$N$ 代表桌面作用於木塊的力。下列有關作用力與反作用力的敘述，何者正確？",
+  "given": "出處：基隆市立中山高中 109 學年度第一學期第三次段考 高二選修物理（改寫，註明 F 為鉛直向下）",
+  "options": [
+   "(A) $F$ 與 $W$ 互為作用力與反作用力",
+   "(B) $F$ 與 $N$ 互為作用力與反作用力",
+   "(C) $W$ 與 $N$ 互為作用力與反作用力",
+   "(D) $F$、$W$、$N$ 三力中，沒有任何兩力互為作用力與反作用力",
+   "(E) $N$ 與 $W$ 為一對平衡力"
+  ],
+  "figure_svg": "ph4_newton_q19",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q20",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "single_choice",
+  "stem_html": "質量 $60\\text{ kg}$ 的小華站在地面上的磅秤上，雙手握住一條從天花板垂下的繩子，用力向下拉，此時繩上張力為 $200\\text{ N}$，小華保持靜止，如圖。重力加速度 $g = 10\\text{ m/s}^2$，磅秤的讀數為多少？",
+  "given": "出處：自編",
+  "options": [
+   "(A) $20\\text{ kgw}$",
+   "(B) $40\\text{ kgw}$",
+   "(C) $60\\text{ kgw}$",
+   "(D) $80\\text{ kgw}$",
+   "(E) $0$"
+  ],
+  "figure_svg": "ph4_newton_q20",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q21",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "multi_choice",
+  "stem_html": "在光滑水平地面上，質量 $3\\text{ kg}$ 的木塊 A 與質量 $1\\text{ kg}$ 的木塊 B 左右並排緊靠，A 在左、B 在右。今同時以 $60\\text{ N}$ 的水平力向右推 A、以 $40\\text{ N}$ 的水平力向左推 B，如圖，兩木塊一起運動。下列敘述哪些正確？",
+  "given": "出處：基隆市立中山高中 110 學年度第一學期第三次段考 高二物理（改寫，依文字重建圖形）",
+  "options": [
+   "(A) 木塊 A 的加速度量值為 $20\\text{ m/s}^2$",
+   "(B) 木塊 B 的加速度量值為 $5\\text{ m/s}^2$",
+   "(C) 木塊 A 所受合力量值為 $15\\text{ N}$",
+   "(D) 木塊 B 所受合力量值為 $15\\text{ N}$",
+   "(E) 木塊 A 受到木塊 B 的作用力為 $15\\text{ N}$"
+  ],
+  "figure_svg": "ph4_newton_q21",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q22",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "multi_choice",
+  "stem_html": "甲、乙兩隊進行拔河比賽，繩子的質量可忽略。比賽開始後一段時間，繩子由靜止開始向甲隊一方加速移動，最後甲隊獲勝。下列敘述哪些正確？",
+  "given": "出處：自編",
+  "options": [
+   "(A) 比賽過程中，甲隊拉繩的力始終大於乙隊拉繩的力",
+   "(B) 甲隊拉繩的力與繩拉甲隊的力互為作用力與反作用力，量值永遠相等",
+   "(C) 甲隊拉繩的力與乙隊拉繩的力互為作用力與反作用力",
+   "(D) 繩子由靜止向甲方加速移動的期間，地面施於甲隊的水平摩擦力大於地面施於乙隊的水平摩擦力",
+   "(E) 若比賽中某段時間兩隊與繩子都靜止不動，則地面施於兩隊的水平摩擦力量值相等"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q23",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "single_choice",
+  "stem_html": "質量分別為 $1\\text{ kg}$、$2\\text{ kg}$、$5\\text{ kg}$ 的木塊 1、2、3，依序左右並排緊靠在光滑水平面上。以 $F = 16\\text{ N}$ 的水平力從左側向右推木塊 1，三木塊一起運動，如圖，此時木塊 2 與木塊 3 之間的接觸力量值為 $N_{\\text{甲}}$。若改用同樣 $16\\text{ N}$ 的水平力從右側向左推木塊 3，此時木塊 2 與木塊 3 之間的接觸力量值為 $N_{\\text{乙}}$。則 $N_{\\text{甲}}$、$N_{\\text{乙}}$ 分別為多少？",
+  "given": "出處：自編",
+  "options": [
+   "(A) $N_{\\text{甲}} = 10\\text{ N}$，$N_{\\text{乙}} = 6\\text{ N}$",
+   "(B) $N_{\\text{甲}} = 6\\text{ N}$，$N_{\\text{乙}} = 10\\text{ N}$",
+   "(C) $N_{\\text{甲}} = 10\\text{ N}$，$N_{\\text{乙}} = 10\\text{ N}$",
+   "(D) $N_{\\text{甲}} = 16\\text{ N}$，$N_{\\text{乙}} = 16\\text{ N}$",
+   "(E) $N_{\\text{甲}} = 14\\text{ N}$，$N_{\\text{乙}} = 6\\text{ N}$"
+  ],
+  "figure_svg": "ph4_newton_q23",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q24",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "free_response",
+  "stem_html": "質量 $50\\text{ kg}$ 的工人站在質量 $10\\text{ kg}$ 的吊籃中。一條輕繩跨過固定在天花板上的光滑輕滑輪，繩的一端繫在吊籃上，另一端由工人雙手握住，兩段繩皆鉛直，如圖。工人用力拉繩，使人與吊籃一起靜止懸在空中。$g = 10\\text{ m/s}^2$。試求：<br>(1) 繩上的張力為多少 $\\text{N}$？<br>(2) 吊籃底板施於工人的正向力量值與方向為何？<br>(3) 寫出 (2) 中正向力的反作用力：施力者、受力者、量值與方向。",
+  "given": "出處：自編",
+  "options": [],
+  "figure_svg": "ph4_newton_q24",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q25",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "single_choice",
+  "stem_html": "質量 $5.0\\text{ kg}$ 的木箱靜置於水平地面上，木箱與地面間的靜摩擦係數為 $0.40$、動摩擦係數為 $0.30$。某生先以 $15\\text{ N}$ 的水平力推靜止的木箱；之後改以 $25\\text{ N}$ 的水平力推靜止的木箱。兩種情況下，木箱所受摩擦力的量值依序為何？（$g = 10\\text{ m/s}^2$）",
+  "given": "出處：自編",
+  "options": [
+   "(A) 15 N、15 N",
+   "(B) 20 N、15 N",
+   "(C) 15 N、20 N",
+   "(D) 20 N、25 N",
+   "(E) 15 N、25 N"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q26",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "single_choice",
+  "stem_html": "質量 $4.0\\text{ kg}$ 的木塊靜置於水平桌面上，以水平拉力 $F$ 拉木塊，$F$ 由零開始緩慢增加，測得木塊所受摩擦力 $f$ 與拉力 $F$ 的關係如圖所示。則木塊與桌面間的靜摩擦係數 $\\mu_s$、動摩擦係數 $\\mu_k$，以及當 $F = 20\\text{ N}$ 時木塊的加速度量值 $a$，依序為何？（$g = 10\\text{ m/s}^2$）",
+  "given": "出處：自編",
+  "options": [
+   "(A) μs = 0.30、μk = 0.20、a = 3.0 m/s²",
+   "(B) μs = 0.30、μk = 0.20、a = 2.0 m/s²",
+   "(C) μs = 0.20、μk = 0.30、a = 3.0 m/s²",
+   "(D) μs = 0.30、μk = 0.20、a = 5.0 m/s²",
+   "(E) μs = 0.12、μk = 0.08、a = 3.0 m/s²"
+  ],
+  "figure_svg": "ph4_newton_q26",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q27",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "multi_choice",
+  "stem_html": "如圖所示，質量 $2.0\\text{ kg}$ 的木塊置於傾角 $37^\\circ$ 的固定斜面上，木塊與斜面間的靜摩擦係數為 $0.80$、動摩擦係數為 $0.50$。下列敘述哪些正確？（$g = 10\\text{ m/s}^2$，$\\sin 37^\\circ = 0.6$，$\\cos 37^\\circ = 0.8$）",
+  "given": "出處：自編",
+  "options": [
+   "(A) 木塊靜止時，所受摩擦力的量值為 12 N，方向沿斜面向上",
+   "(B) 木塊靜止時，所受摩擦力的量值為 12.8 N",
+   "(C) 斜面對木塊的正向力量值為 16 N",
+   "(D) 若給木塊一沿斜面向下的初速度，木塊將沿斜面加速下滑，加速度量值為 2.0 m/s²",
+   "(E) 若給木塊一沿斜面向上的初速度，木塊上滑到最高點停止後，將再沿斜面滑下"
+  ],
+  "figure_svg": "ph4_newton_q27",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q28",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "single_choice",
+  "stem_html": "如圖所示，質量 $10\\text{ kg}$ 的木箱置於水平地面上，以量值 $50\\text{ N}$、方向與水平成 $37^\\circ$ 斜向上的拉力 $F$ 拉木箱，使木箱沿地面向右滑動。若木箱與地面間的動摩擦係數為 $0.50$，則木箱的加速度量值為多少 $\\text{m/s}^2$？（$g = 10\\text{ m/s}^2$，$\\sin 37^\\circ = 0.6$，$\\cos 37^\\circ = 0.8$）",
+  "given": "出處：自編",
+  "options": [
+   "(A) 0",
+   "(B) 0.5",
+   "(C) 1.0",
+   "(D) 1.5",
+   "(E) 4.0"
+  ],
+  "figure_svg": "ph4_newton_q28",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q29",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "multi_choice",
+  "stem_html": "某生練習紙牌魔術，將一疊紙牌水平整齊放置在桌面上，用右手食指以量值為 $N$ 的正向力向下壓，然後向前水平推動，除了最上方數來第一張紙牌向前水平滑出之外，其他的紙牌皆不動、維持在原來的位置上（如圖）。假設每一張紙牌的質量皆為 $m$，紙牌與紙牌之間的靜摩擦係數與動摩擦係數分別為 $\\mu_s$ 與 $\\mu_k$，第一張紙牌與第二張紙牌之間作用力的水平分量量值為 $F_{12}$，第二張紙牌與第三張紙牌之間作用力的水平分量量值為 $F_{23}$，以此類推。令重力加速度為 $g$，且只考慮摩擦力、重力與手指下壓的力，則下列關於第一張紙牌滑出之過程中的選項哪些正確？",
+  "given": "出處：112 學年度分科測驗物理考科第 14 題",
+  "options": [
+   "(A) F₁₂ = F₂₃",
+   "(B) F₁₂ = μₖ(N + 2mg)",
+   "(C) F₂₃ = μₖ(N + 2mg)",
+   "(D) F₂₃ ≤ μₛ(N + 2mg)",
+   "(E) F₁₂ = μₖ(N + mg)"
+  ],
+  "figure_svg": "ph4_newton_q29",
+  "figure_png": null
+ },
+ {
+  "id": "ph4_newton_q30",
+  "chapter": "選修物理 I・牛頓運動定律（新題）",
+  "type": "free_response",
+  "stem_html": "如圖所示，質量為 $3m$ 的長木板甲靜置於光滑水平地面上，質量為 $m$ 的小木塊乙以速度 $v$ 向右滑上甲的左端。甲、乙之間的動摩擦係數為 $\\mu_k$，重力加速度為 $g$，乙的大小可忽略。<br>(1) 在甲、乙達到相同速度之前，甲、乙的加速度量值與方向各為何？<br>(2) 經過多少時間甲、乙達到相同速度？此共同速度為何？<br>(3) 為使乙不從甲上滑落，甲的長度至少為多少？",
+  "given": "出處：臺北市立第一女子高級中學 112 學年度第一學期高二選修物理第三次段考第 17 題（改寫）",
+  "options": [],
+  "figure_svg": "ph4_newton_q30",
+  "figure_png": null
+ },
+ {
+  "id": "ast115_chem_q01",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "single_choice",
+  "stem_html": "格雷姆擴散定律指出，在定溫定壓下，氣體的擴散速率與其分子量平方根（$\\sqrt{M}$）成反比。已知在定溫定壓時，氫氣的擴散速率是某氣體的 4 倍。試問某氣體為何？",
+  "given": "出處：115 學年度分科測驗化學考科第 1 題",
+  "options": [
+   "(A) 氦氣",
+   "(B) 氮氣",
+   "(C) 氧氣",
+   "(D) 氖氣",
+   "(E) 氯氣"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_chem_q02",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "single_choice",
+  "stem_html": "有甲、乙、丙三種 AgCl 的飽和溶液，甲為含有 1.434 克 AgCl 的 50 毫升水，乙為含有 1.434 克 AgCl 及 5.850 克 NaCl 的 100 毫升水，丙為含有 0.717 克 AgCl 的 100 毫升水。試問在 25°C 時，下列有關此三種溶液 [Ag⁺] 的大小比較，哪一項正確？（AgCl 的 $K_{sp}(25^\\circ\\text{C}) = 1 \\times 10^{-10}$；Ag 原子量為 107.9）",
+  "given": "出處：115 學年度分科測驗化學考科第 2 題",
+  "options": [
+   "(A) 甲 ＞ 乙 ＞ 丙",
+   "(B) 甲 ＞ 丙 ＞ 乙",
+   "(C) 甲 = 乙 = 丙",
+   "(D) 甲 = 丙 ＜ 乙",
+   "(E) 甲 = 丙 ＞ 乙"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_chem_q03",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "single_choice",
+  "stem_html": "溶液甲含有 0.1 莫耳的食鹽與 180 克的水，溶液乙含有 0.1 莫耳的葡萄糖與 180 克的水。在一大氣壓下，與純水的凝固點相較，溶液甲的凝固點下降 ΔT(甲)，溶液乙的凝固點下降 ΔT(乙)。$\\dfrac{\\Delta T(\\text{甲})}{\\Delta T(\\text{乙})} = a$。在室溫下，溶液甲的蒸氣壓為 P(甲)，溶液乙的蒸氣壓為 P(乙)。$\\dfrac{P(\\text{甲})}{P(\\text{乙})} = b$。假設溶液甲與溶液乙皆為理想溶液，下列有關 $a$ 與 $b$ 的敘述，何者正確？",
+  "given": "出處：115 學年度分科測驗化學考科第 3 題",
+  "options": [
+   "(A) $a > b$",
+   "(B) $a = b$",
+   "(C) $a < b$",
+   "(D) $a + b > 4$",
+   "(E) $a = 1$ 或 $b = 1$"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_chem_q04",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "single_choice",
+  "stem_html": "有一未知濃度的醋酸溶液 20.0 毫升，今以 0.10 M 的 NaOH 標準溶液滴定，當加入 20.0 毫升的 NaOH 溶液時，可達滴定終點。下列有關其滴定過程與滴定終點的敘述，何者正確？（醋酸的 $K_a = 1.8 \\times 10^{-5}$，$\\sqrt{\\dfrac{500}{18}} = 5.27$，$\\dfrac{10}{5.27} \\approx 1.90$）<br>（甲）在加入 5.0 毫升的 NaOH 溶液後，醋酸溶液的氫離子濃度約為 $5.4 \\times 10^{-5}$ M<br>（乙）達滴定終點時，溶液的 pH 值應介於 8 和 9 之間<br>（丙）已知溴瑞香草酚藍變色範圍約在 pH 6.0～8.0 之間，適用於判斷此滴定終點",
+  "given": "出處：115 學年度分科測驗化學考科第 4 題",
+  "options": [
+   "(A) 只有甲",
+   "(B) 只有乙",
+   "(C) 只有丙",
+   "(D) 甲與乙",
+   "(E) 甲與丙"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_chem_q05",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "single_choice",
+  "stem_html": "下列甲～戊的電子點式中，有哪些是 CH₂NO₂⁻ 陰離子的正確共振結構式？（甲～戊的電子點式如圖）",
+  "given": "出處：115 學年度分科測驗化學考科第 5 題",
+  "options": [
+   "(A) 甲、乙、丁",
+   "(B) 甲、乙、丙",
+   "(C) 乙、丙、戊",
+   "(D) 乙、丙、丁",
+   "(E) 丙、丁、戊"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_chem_q05.png"
+ },
+ {
+  "id": "ast115_chem_q06",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "single_choice",
+  "stem_html": "2016 年諾貝爾化學獎頒給三位在分子機械研究有巨大貢獻的科學家。其中，荷蘭化學家費倫加曾發表一個分子層級的四輪車，其結構如圖 1 所示。<br>下列有關此分子結構的敘述，哪一項<u>錯誤</u>？",
+  "given": "出處：115 學年度分科測驗化學考科第 6 題",
+  "options": [
+   "(A) 含有兩個炔基",
+   "(B) 含有三級胺基",
+   "(C) 含有 10 個五員環",
+   "(D) 有 36 個碳原子具有 sp³ 混成軌域",
+   "(E) 含有奇數個氮原子"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_chem_q06.png"
+ },
+ {
+  "id": "ast115_chem_q07",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "single_choice",
+  "stem_html": "2016 年諾貝爾化學獎頒給三位在分子機械研究有巨大貢獻的科學家。其中，荷蘭化學家費倫加曾發表一個分子層級的四輪車，其結構如圖 1 所示。<br>此分子四輪車的運轉原理，涉及一連串的碳碳雙鍵順、反異構化反應。則下列哪個基團代表車輪？（選項 (A)～(E) 的結構如圖）",
+  "given": "出處：115 學年度分科測驗化學考科第 7 題",
+  "options": [
+   "(A) 亞環戊基環戊烷（兩個環戊烷以 C=C 相連）",
+   "(B) 亞甲基茀（茀環上接 =CH₂）",
+   "(C) N-甲基咔唑",
+   "(D) 二苯基丁二炔",
+   "(E) 帶 C₆H₁₃ 與 CH₃ 的亞甲基茚滿片段"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_chem_q07.png"
+ },
+ {
+  "id": "ast115_chem_q08",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "十氧化四磷（P₄O₁₀）可將硝酸轉變成硝酸酐，反應式如式 1（未平衡）所示：<br>P₄O₁₀ + HNO₃ → H₃PO₄ + N₂O₅　（式 1）<br>下列相關敘述，哪些正確？",
+  "given": "出處：115 學年度分科測驗化學考科第 8 題",
+  "options": [
+   "(A) 該反應屬於氧化還原反應",
+   "(B) 硝酸根離子具有角錐形幾何結構",
+   "(C) N₂O₅ 溶於水中，會降低水的 pH 值",
+   "(D) 1 莫耳 P₄O₁₀ 要完全反應，需要 4 莫耳 HNO₃",
+   "(E) N₂O₅ 與 HNO₃ 中的氮，都具有相同的混成軌域"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_chem_q09",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "下列關於氫原子光譜的相關敘述，哪些正確？",
+  "given": "出處：115 學年度分科測驗化學考科第 9 題",
+  "options": [
+   "(A) 電子由 n = 5 躍遷至 n = 1 時，是吸收能量",
+   "(B) 電子由 n = 5 躍遷至 n = 3 的能量比 n = 4 躍遷至 n = 2 的能量大",
+   "(C) 電子由 n = 5 躍遷至 n = 4 的譜線波長比 n = 3 躍遷至 n = 2 的譜線波長長",
+   "(D) 電子分別由 n = 5、4、3、2 躍遷至 n = 1 時，依序產生四條譜線的能量比為 25：16：9：4",
+   "(E) 若氣態氫原子的電子由 n = 1 躍遷至 n = ∞ 時，此能量為氫原子的游離能"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_chem_q10",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "下列關於實驗室中常用的氣體收集法的敘述，哪些正確？",
+  "given": "出處：115 學年度分科測驗化學考科第 10 題",
+  "options": [
+   "(A) 雙氧水分解所產生的氣體，適合用向下排氣法收集",
+   "(B) 碳酸鈣與鹽酸反應所得的氣體，適合用向上排氣法收集",
+   "(C) 氯化銨與氫氧化鈣加熱反應所得的氣體，適合用排水集氣法收集",
+   "(D) 使用排水集氣法收集氣體時，可藉以估計所收集氣體的莫耳數",
+   "(E) 使用排水集氣法收集氣體時，當集氣瓶內、外水位等高時，收集所得的氣體其壓力恰為當時的大氣壓力"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_chem_q11",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "在錐形瓶中放置 10.0 mL 的未知濃度 Fe²⁺ 與 2 M 硫酸的水溶液，若使用標定後，濃度為 0.016 M 的 MnO₄⁻ 水溶液來滴定，當加入 10.5 mL 滴定液時，達到滴定終點。其相關的化學反應如式 2（未平衡）：<br>MnO₄⁻(aq) + Fe²⁺(aq) + H⁺(aq) → Mn²⁺(aq) + Fe³⁺(aq) + H₂O(l)　（式 2）<br>下列有關這個實驗的敘述，哪些正確？",
+  "given": "出處：115 學年度分科測驗化學考科第 11 題",
+  "options": [
+   "(A) 式 2 的平衡反應中，MnO₄⁻ 與 Fe²⁺ 的係數比為 1：5",
+   "(B) 此 Fe²⁺ 的水溶液濃度為 0.084 M",
+   "(C) 到達滴定終點時，溶液會呈 MnO₄⁻ 的紫色而不褪色",
+   "(D) 若將硫酸濃度改為 1 M，則會影響此滴定實驗的結果",
+   "(E) 若使用濃度高一倍的 MnO₄⁻ 水溶液，可增加滴定的精確度"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_chem_q12",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "在 25°C 時，小華依據圖 2 裝置進行化學平衡移動的實驗。將 5.0 mL 的濃硝酸溶液倒入試管中，再放入銅片；待 2～3 秒後，再以注射筒收集紅棕色氣體，至注射筒刻度的一半，封口備用。有關上述的實驗，下列敘述哪些正確？",
+  "given": "出處：115 學年度分科測驗化學考科第 12 題",
+  "options": [
+   "(A) 反應產生的紅棕色氣體為 NO₂",
+   "(B) 反應進行後，溶液會呈現藍色",
+   "(C) 待 2～3 秒後，才開始收集氣體，是因為反應不易進行",
+   "(D) 若將注射筒的活塞向內推，使其體積變為原來的一半，則 2NO₂(g) → N₂O₄(g) 反應之平衡，會向四氧化二氮的方向移動",
+   "(E) 固定體積下，將收集紅棕色氣體升溫至 50°C，可見到氣體顏色變深，故 2NO₂(g) → N₂O₄(g) 為吸熱反應"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_chem_q12.png"
+ },
+ {
+  "id": "ast115_chem_q13",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "聚乙烯是保鮮膜與塑膠袋的主要材質，其結構如圖 3 所示：$\\left[\\ \\text{CH}_2\\text{—CH}_2\\ \\right]_n$<br>下列關於聚乙烯的敘述，哪些正確？",
+  "given": "出處：115 學年度分科測驗化學考科第 13 題",
+  "options": [
+   "(A) 聚乙烯的單體為 CH₃CH₃",
+   "(B) 聚乙烯是多元共聚物",
+   "(C) 聚乙烯是一種加成聚合物",
+   "(D) 聚乙烯加熱後會熔融，遇冷則固化，是一種熱塑性塑膠",
+   "(E) 高密度聚乙烯的平均分子量較大，低密度聚乙烯的平均分子量較小"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_chem_q14",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "陳老師講解離子化合物時，在黑板上寫了下列的熱化學反應式 3：<br>MO(s) + CO₂(g) → MCO₃(s)　ΔH(298 K) = −305 kJ　（式 3）<br>並要同學們參考表 1 所列的莫耳生成熱，計算並推論金屬 M 的化學性質。<br><table><tr><th>化合物</th><th>莫耳生成熱（kJ/mol）</th><th>化合物</th><th>莫耳生成熱（kJ/mol）</th></tr><tr><td>MgO(s)</td><td>−601</td><td>MgCO₃(s)</td><td>−1112</td></tr><tr><td>CaO(s)</td><td>−635</td><td>CaCO₃(s)</td><td>−1207</td></tr><tr><td>SrO(s)</td><td>−592</td><td>SrCO₃(s)</td><td>−1218</td></tr><tr><td>BaO(s)</td><td>−548</td><td>BaCO₃(s)</td><td>−1219</td></tr><tr><td>PbO(s)</td><td>−219</td><td>PbCO₃(s)</td><td>−918</td></tr><tr><td>CO₂(g)</td><td>−394</td><td></td><td></td></tr></table>表 1<br>下列關於 M 的敘述，哪些正確？",
+  "given": "出處：115 學年度分科測驗化學考科第 14 題",
+  "options": [
+   "(A) 元素 M 屬於鹼土族",
+   "(B) M 的最高氧化態為 +2 價",
+   "(C) M 的氯化物可溶於熱水中",
+   "(D) 在標準狀態下，M(s) 的莫耳生成熱為 0",
+   "(E) 每莫耳 M 與充分氧氣反應的反應熱為 −635 kJ"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_chem_q15",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "金屬有機骨架（簡稱 MOF）化合物，內部孔洞的表面積與質量比極高；因此具有吸附大量各類分子的潛力，獲得 2025 年諾貝爾化學獎的肯定。在適當的條件下，鋅離子與對苯二甲酸在含水的有機溶劑中可以合成出孔洞材料如圖 4(B) 的示意圖。四個鋅離子包覆著一個 O²⁻ 離子，形成核心 [Zn₄O]，外圍有六個羧酸根，分別與鋅離子配位鍵結形成連結點，如圖 4(A) 所示（注意：因視角關係，圖 4(A) 中有部分羧酸根沒有完全呈現）；而對苯二甲酸根的苯環則是作為有機骨架如圖 4(C)，這樣的組合就形成立體網狀 MOF 化合物。鋅離子也可以與其他芳香族的二甲酸（圖 5 的甲～丁）合成出類似結構的四種 MOF。測試這些 MOF 對水分子的吸附力，發現以丁合成的 MOF 效果最好。下列相關敘述，哪些正確？",
+  "given": "出處：115 學年度分科測驗化學考科第 15 題",
+  "options": [
+   "(A) 圖 4(A) 中，每一連結點中含有 8 個鋅離子",
+   "(B) 圖 4 中鋅離子鍵結所使用的是 sp² 混成軌域",
+   "(C) 合成圖 4 中的 MOF 材料的反應條件中，酸性條件比鹼性條件佳",
+   "(D) 圖 5 所示的四個有機分子所合成的 MOF 材料，其內部孔洞大小，依序為乙 ＞ 丙 ＞ 甲 ＞ 丁",
+   "(E) 由丁所合成的 MOF，對水的吸附力最好，是因其有機骨架上的基團會與水產生較多的氫鍵作用"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_chem_q15.png"
+ },
+ {
+  "id": "ast115_chem_q16",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "下列有關化合物沸點大小的比較與解釋，哪些正確？",
+  "given": "出處：115 學年度分科測驗化學考科第 16 題",
+  "options": [
+   "(A) 水高於硫化氫，是因為氫鍵作用力的差異",
+   "(B) 碘高於溴，因為碘的分子量大，其分散力較大",
+   "(C) 丙酮高於正丁烷，因為丙酮分子間具有氫鍵，正丁烷則無",
+   "(D) 正丁醇高於二乙基醚，因為正丁醇的分子量大，其分散力較大",
+   "(E) 四氯化碳高於甲烷，因為四氯化碳分子間具有偶極－偶極作用力，甲烷則無"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_chem_q17",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "在空氣中，pH 值介於 7 到 8 的二價鐵離子水溶液，會逐漸氧化為三價鐵化合物，其反應如式 4：<br>Fe²⁺ + O₂ + 反應物甲 + 反應物乙 → 產物　（式 4）<br>式 4 生成單一固體產物。此物質不溶於水，不利於生物體吸收，導致鐵失去生物可利用性。小明欲了解 pH 值對 Fe²⁺ 氧化反應的影響，使用不同 pH 值的緩衝溶液，製備 40 μM（即 $4 \\times 10^{-5}$ M）的 Fe²⁺ 水溶液，置於空氣中，再利用分光光度計測量 Fe²⁺ 濃度隨時間的變化，結果如圖 6 所示。<br>關於小明的實驗，以下敘述哪些正確？",
+  "given": "出處：115 學年度分科測驗化學考科第 17 題",
+  "options": [
+   "(A) 此反應在 pH 值為 7.45 時反應速率不隨時間而改變",
+   "(B) 鹼性環境有助於鐵離子氧化反應的進行",
+   "(C) 反應物甲可能是 H⁺",
+   "(D) 過濾收集此反應的產物，然後加熱，會生成三氧化二鐵",
+   "(E) 式 4 的最簡整數係數平衡完整反應式中，產物的係數為 4"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_chem_q17.png"
+ },
+ {
+  "id": "ast115_chem_q18",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "在空氣中，pH 值介於 7 到 8 的二價鐵離子水溶液，會逐漸氧化為三價鐵化合物，其反應如式 4：<br>Fe²⁺ + O₂ + 反應物甲 + 反應物乙 → 產物　（式 4）<br>式 4 生成單一固體產物。此物質不溶於水，不利於生物體吸收，導致鐵失去生物可利用性。小明欲了解 pH 值對 Fe²⁺ 氧化反應的影響，使用不同 pH 值的緩衝溶液，製備 40 μM（即 $4 \\times 10^{-5}$ M）的 Fe²⁺ 水溶液，置於空氣中，再利用分光光度計測量 Fe²⁺ 濃度隨時間的變化，結果如圖 6 所示。<br>人體若缺乏鐵質，可服用鐵劑。市售的鐵劑中常添加維生素 C，以利人體吸收，維生素 C 的結構如圖 7 所示。下列有關維生素 C 結構與性質的敘述，哪些正確？",
+  "given": "出處：115 學年度分科測驗化學考科第 18 題",
+  "options": [
+   "(A) 維生素 C 的分子式為 C₆H₄O₆",
+   "(B) 維生素 C 具有一級醇與二級醇的結構",
+   "(C) 維生素 C 具有 –OH 基，溶於水呈鹼性",
+   "(D) 維生素 C 含有多個羥基，是一種水溶性維生素",
+   "(E) 維生素 C 可將三價鐵轉化為二價鐵，增加鐵的溶解度"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_chem_q18.png"
+ },
+ {
+  "id": "ast115_chem_q19",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "華妍探究秒錶反應（又稱碘鐘反應），配製甲和乙兩種溶液。<br>甲溶液：以 0.428 克碘酸鉀（式量為 214）加蒸餾水配成 100 毫升。<br>乙溶液：0.004 M 亞硫酸氫鈉（NaHSO₃）的酸性溶液（含澱粉指示劑與稀硫酸）10 毫升。<br>在 20℃ 下，華妍根據表 2 的成份混合，並記錄溶液由無色轉變為深藍色所需的時間，如表 2 所示：<br><table><tr><th>實驗</th><th>甲溶液（mL）</th><th>乙溶液（mL）</th><th>蒸餾水（mL）</th><th>反應時間（秒）</th></tr><tr><td>一</td><td>4.0</td><td>10.0</td><td>6.0</td><td>50</td></tr><tr><td>二</td><td>8.0</td><td>10.0</td><td>2.0</td><td>12.5</td></tr><tr><td>三</td><td>10.0</td><td>10.0</td><td>0.0</td><td>8</td></tr></table>表 2<br>已知混合溶液變成深藍色前，至少有下列三個反應進行，且式 5 的反應速率最慢。<br>IO₃⁻(aq) + 3 HSO₃⁻(aq) → I⁻(aq) + 3 SO₄²⁻(aq) + 3 H⁺(aq)　（式 5）<br>5 I⁻(aq) + IO₃⁻(aq) + 6 H⁺(aq) → 3 I₂(s) + 3 H₂O(l)　（式 6）<br>I₂(s) + HSO₃⁻(aq) + H₂O(l) → 2 I⁻(aq) + SO₄²⁻(aq) + 3 H⁺(aq)　（式 7）<br>下列關於上述實驗的敘述，哪些正確？",
+  "given": "出處：115 學年度分科測驗化學考科第 19 題",
+  "options": [
+   "(A) 此反應對 IO₃⁻(aq) 是屬於二級反應",
+   "(B) 此實驗中的還原劑是 HSO₃⁻(aq)，限量試劑是 IO₃⁻(aq)",
+   "(C) 式 7 的反應快於式 6 的反應",
+   "(D) 改變實驗中溶液的 pH，不會影響其反應速率",
+   "(E) 混合甲溶液 1 mL 和乙溶液 15 mL 後，再加蒸餾水 4 mL，則此溶液會在 800 秒後變成深藍色"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_chem_q20",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "free_response",
+  "stem_html": "乳糖酶可將乳糖水解為半乳糖與葡萄糖，反應如圖 8 所示，其可以作用的 pH 範圍在 2.0～7.0 之間。一般常以化合物 ONPG 取代乳糖，作為乳糖酶活性的測定，如圖 9 所示。將 ONPG 加入乳糖酶以進行水解，水解產物甲呈現黃色，吸收約 420 nm 波長的光。<br>林同學想對市售的乳糖酶錠，進行活性的測定。取溶於 pH 7.0 緩衝溶液中的乳糖酶 0.4 mL，加入 0.1 mL 的 5 mM ONPG 後，開始計時，一分鐘後加入 0.5 mL 的 1.0 M 碳酸鈉水溶液，並利用分光光度計測定水解產物甲的吸收度。在不同溫度下，重複兩次的實驗，所得結果平均值如表 3 所示。<br><table><tr><th>溫度（℃）</th><th>4</th><th>25</th><th>37</th></tr><tr><td>吸收度</td><td>0.40</td><td>1.0</td><td>1.7</td></tr></table>表 3<br>畫出產物甲的結構式。（2 分）",
+  "given": "出處：115 學年度分科測驗化學考科第 20 題",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": "images/ast115_chem_q20.png"
+ },
+ {
+  "id": "ast115_chem_q21",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "free_response",
+  "stem_html": "乳糖酶可將乳糖水解為半乳糖與葡萄糖，反應如圖 8 所示，其可以作用的 pH 範圍在 2.0～7.0 之間。一般常以化合物 ONPG 取代乳糖，作為乳糖酶活性的測定，如圖 9 所示。將 ONPG 加入乳糖酶以進行水解，水解產物甲呈現黃色，吸收約 420 nm 波長的光。<br>林同學想對市售的乳糖酶錠，進行活性的測定。取溶於 pH 7.0 緩衝溶液中的乳糖酶 0.4 mL，加入 0.1 mL 的 5 mM ONPG 後，開始計時，一分鐘後加入 0.5 mL 的 1.0 M 碳酸鈉水溶液，並利用分光光度計測定水解產物甲的吸收度。在不同溫度下，重複兩次的實驗，所得結果平均值如表 3 所示。<br><table><tr><th>溫度（℃）</th><th>4</th><th>25</th><th>37</th></tr><tr><td>吸收度</td><td>0.40</td><td>1.0</td><td>1.7</td></tr></table>表 3<br>本實驗中，加入碳酸鈉水溶液後，可以使溶液的酸鹼性變化為何？其加入的目的為何？（2 分）",
+  "given": "出處：115 學年度分科測驗化學考科第 21 題",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": "images/ast115_chem_q21.png"
+ },
+ {
+  "id": "ast115_chem_q22",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "乳糖酶可將乳糖水解為半乳糖與葡萄糖，反應如圖 8 所示，其可以作用的 pH 範圍在 2.0～7.0 之間。一般常以化合物 ONPG 取代乳糖，作為乳糖酶活性的測定，如圖 9 所示。將 ONPG 加入乳糖酶以進行水解，水解產物甲呈現黃色，吸收約 420 nm 波長的光。<br>林同學想對市售的乳糖酶錠，進行活性的測定。取溶於 pH 7.0 緩衝溶液中的乳糖酶 0.4 mL，加入 0.1 mL 的 5 mM ONPG 後，開始計時，一分鐘後加入 0.5 mL 的 1.0 M 碳酸鈉水溶液，並利用分光光度計測定水解產物甲的吸收度。在不同溫度下，重複兩次的實驗，所得結果平均值如表 3 所示。<br><table><tr><th>溫度（℃）</th><th>4</th><th>25</th><th>37</th></tr><tr><td>吸收度</td><td>0.40</td><td>1.0</td><td>1.7</td></tr></table>表 3<br>下列乳糖水解與乳糖酶的敘述，哪些正確？",
+  "given": "出處：115 學年度分科測驗化學考科第 22 題",
+  "options": [
+   "(A) 由表 3 的數據可得知，乳糖水解為吸熱反應",
+   "(B) 加入乳糖酶可降低活化能，使反應容易進行",
+   "(C) 其他條件不變下，若加入乳糖酶的濃度加倍，則可增加半乳糖的產率",
+   "(D) 根據表 3 的數據，可以推估在溫度 90℃ 測得的相對吸收度為 17.0",
+   "(E) 本實驗中，在所測定的範圍內，乳糖酶的活性與溫度呈正相關"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_chem_q22.png"
+ },
+ {
+  "id": "ast115_chem_q23",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "single_choice",
+  "stem_html": "乳糖酶可將乳糖水解為半乳糖與葡萄糖，反應如圖 8 所示，其可以作用的 pH 範圍在 2.0～7.0 之間。一般常以化合物 ONPG 取代乳糖，作為乳糖酶活性的測定，如圖 9 所示。將 ONPG 加入乳糖酶以進行水解，水解產物甲呈現黃色，吸收約 420 nm 波長的光。<br>林同學想對市售的乳糖酶錠，進行活性的測定。取溶於 pH 7.0 緩衝溶液中的乳糖酶 0.4 mL，加入 0.1 mL 的 5 mM ONPG 後，開始計時，一分鐘後加入 0.5 mL 的 1.0 M 碳酸鈉水溶液，並利用分光光度計測定水解產物甲的吸收度。在不同溫度下，重複兩次的實驗，所得結果平均值如表 3 所示。<br><table><tr><th>溫度（℃）</th><th>4</th><th>25</th><th>37</th></tr><tr><td>吸收度</td><td>0.40</td><td>1.0</td><td>1.7</td></tr></table>表 3<br>林同學欲利用初始速率法，測定在 37℃ 時，產物甲的生成速率常數。根據表 4 的六種（甲～己）實驗條件中，選出 2 個組別進行實驗。下列哪種組合的實驗結果比較，可以達成林同學的探究目的？<br><table><tr><th>組別</th><th>5 mM ONPG 溶液體積（mL）</th><th>乳糖酶溶液體積（mL）</th><th>緩衝溶液體積（mL）</th><th>加入 0.5 mL 的 1.0 M 碳酸鈉水溶液並進行測定的時間（分）</th></tr><tr><td>甲</td><td>0.1</td><td>0.1</td><td>0.3</td><td>1</td></tr><tr><td>乙</td><td>0.1</td><td>0.1</td><td>0.3</td><td>10</td></tr><tr><td>丙</td><td>0.2</td><td>0.1</td><td>0.3</td><td>1</td></tr><tr><td>丁</td><td>0.2</td><td>0.1</td><td>0.3</td><td>10</td></tr><tr><td>戊</td><td>0.2</td><td>0.1</td><td>0.2</td><td>1</td></tr><tr><td>己</td><td>0.2</td><td>0.1</td><td>0.2</td><td>10</td></tr></table>表 4",
+  "given": "出處：115 學年度分科測驗化學考科第 23 題",
+  "options": [
+   "(A) 甲丙",
+   "(B) 乙丁",
+   "(C) 甲戊",
+   "(D) 乙己",
+   "(E) 丙戊"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_chem_q23.png"
+ },
+ {
+  "id": "ast115_chem_q24",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "free_response",
+  "stem_html": "直鏈炔烴可以與有機疊氮化合物，進行疊氮－炔烴環化加成反應，形成含氮五員環的有機化合物，反應如式 8 所示；此反應需要在高溫下進行，且產率低。2022 年諾貝爾化學獎的研究發現：若改以環辛炔與有機疊氮化合物反應，在室溫下獲得高產率的生成物，如式 9 所示。進一步研究發現，造成式 8 與式 9 差異的主要原因，是兩者反應活化能的不同。（式 8 活化能 23.6 kcal/mol；式 9 活化能 11.5 kcal/mol）<br>畫出 4-辛炔的結構式。（2 分）",
+  "given": "出處：115 學年度分科測驗化學考科第 24 題",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": "images/ast115_chem_q24.png"
+ },
+ {
+  "id": "ast115_chem_q25",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "free_response",
+  "stem_html": "直鏈炔烴可以與有機疊氮化合物，進行疊氮－炔烴環化加成反應，形成含氮五員環的有機化合物，反應如式 8 所示；此反應需要在高溫下進行，且產率低。2022 年諾貝爾化學獎的研究發現：若改以環辛炔與有機疊氮化合物反應，在室溫下獲得高產率的生成物，如式 9 所示。進一步研究發現，造成式 8 與式 9 差異的主要原因，是兩者反應活化能的不同。（式 8 活化能 23.6 kcal/mol；式 9 活化能 11.5 kcal/mol）<br>假設式 8 反應的能量變化圖如圖 10 左方所示，試於圖 10 右方繪出式 9 反應的能量變化圖。（兩個圖形上能量間隔大小是相等的。）（2 分）",
+  "given": "出處：115 學年度分科測驗化學考科第 25 題",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": "images/ast115_chem_q25.png"
+ },
+ {
+  "id": "ast115_chem_q26",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "free_response",
+  "stem_html": "圖 11 為某純物質的相圖。圖 12 則為一個用來研究此物質的相變所使用的裝置示意圖，其中具有可上下移動的活塞，另有固定的卡榫可限制阻擋活塞再向上移動。活塞上方承受的外界壓力為 $P_{\\text{ext}}$。<br>若圖 12 裝置的物質為圖 11 中的 x 點狀態，其氣體的壓力為 $P_x$，則 $P_x$ 與外壓 $P_{\\text{ext}}$ 的大小關係為何？（2 分）",
+  "given": "出處：115 學年度分科測驗化學考科第 26 題",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": "images/ast115_chem_q26.png"
+ },
+ {
+  "id": "ast115_chem_q27",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "free_response",
+  "stem_html": "圖 11 為某純物質的相圖。圖 12 則為一個用來研究此物質的相變所使用的裝置示意圖，其中具有可上下移動的活塞，另有固定的卡榫可限制阻擋活塞再向上移動。活塞上方承受的外界壓力為 $P_{\\text{ext}}$。<br>承上題。若某物質在液－氣共存的兩點 x 與 y，在 x 點時的氣體莫耳數為 $n_x$，溫度升高至 y 點時，其氣體莫耳數為 $n_y$，則 $n_x$ 與 $n_y$ 的大小關係為何？（2 分）",
+  "given": "出處：115 學年度分科測驗化學考科第 27 題",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": "images/ast115_chem_q27.png"
+ },
+ {
+  "id": "ast115_chem_q28",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "single_choice",
+  "stem_html": "圖 11 為某純物質的相圖。圖 12 則為一個用來研究此物質的相變所使用的裝置示意圖，其中具有可上下移動的活塞，另有固定的卡榫可限制阻擋活塞再向上移動。活塞上方承受的外界壓力為 $P_{\\text{ext}}$。<br>若使用圖 13 中移除卡榫的裝置，保持外壓固定，自圖 11 的 z 點升溫至 t 點。假設此物質在氣相遵守理想氣體行為，則此活塞內物質的總體積與溫度變化曲線圖，為下列何者？（選項 (A)～(E) 的圖如下）",
+  "given": "出處：115 學年度分科測驗化學考科第 28 題",
+  "options": [
+   "(A) 斜升一小段後陡升（斜線），再直線斜升",
+   "(B) 先水平，陡升（略斜），再直線斜升",
+   "(C) 斜升後陡升，再呈上凸曲線",
+   "(D) 先水平，垂直陡升，再呈下凹（向上彎）曲線",
+   "(E) 先水平，垂直陡升，再直線斜升"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_chem_q28.png"
+ },
+ {
+  "id": "ast115_chem_q29",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "free_response",
+  "stem_html": "稀土元素釔（Y）在高科技產品中是非常重要的成分，但是取得不易，科學家希望能從廢棄的螢光粉中回收釔元素。表 5 是測得某一批螢光粉中含量最多的兩種元素之重量百分比。科學家分別取 4.4 g 螢光粉，使用不同濃度的 HCl 水溶液，進行螢光粉的固液萃取實驗。在三種實驗條件下，萃取出鈣和釔的產率隨時間的變化如圖 14。<br><table><tr><th>元素</th><th>釔</th><th>鈣</th><th>其他物質</th></tr><tr><td>重量百分比（%）</td><td>15.0</td><td>13.9</td><td>71.1</td></tr></table>表 5<br>在實驗一、反應 1 小時的條件下，萃取出的釔元素的總重量為何？（2 分）",
+  "given": "出處：115 學年度分科測驗化學考科第 29 題",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": "images/ast115_chem_q29.png"
+ },
+ {
+  "id": "ast115_chem_q30",
+  "chapter": "115 學年度分科測驗 化學（大考原題）",
+  "type": "free_response",
+  "stem_html": "稀土元素釔（Y）在高科技產品中是非常重要的成分，但是取得不易，科學家希望能從廢棄的螢光粉中回收釔元素。表 5 是測得某一批螢光粉中含量最多的兩種元素之重量百分比。科學家分別取 4.4 g 螢光粉，使用不同濃度的 HCl 水溶液，進行螢光粉的固液萃取實驗。在三種實驗條件下，萃取出鈣和釔的產率隨時間的變化如圖 14。<br><table><tr><th>元素</th><th>釔</th><th>鈣</th><th>其他物質</th></tr><tr><td>重量百分比（%）</td><td>15.0</td><td>13.9</td><td>71.1</td></tr></table>表 5<br>若要分離出鈣與釔，可以採取兩步驟萃取的方式：在第一個步驟選擇性的萃取出鈣，讓大部分釔留在固相，接著在第二步驟萃取出留在固相中的釔。依據圖 14 的資訊，第一步驟應選取哪一組實驗的萃取條件？最佳反應時間以及選取的原因為何？<br>選取實驗：□實驗一　□實驗二　□實驗三<br>最佳反應時間：□1.0 小時　□3.0 小時　□6.0 小時<br>選取的原因：＿＿＿＿（4 分）",
+  "given": "出處：115 學年度分科測驗化學考科第 30 題",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": "images/ast115_chem_q30.png"
+ },
+ {
+  "id": "ast115_phys_q01",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "single_choice",
+  "stem_html": "一汽車以 108 km/h（30 m/s）等速行駛在速限為 90 km/h（25 m/s）的水平筆直高速公路，車上駕駛發現前方 50 m 處的路旁有一測速照相器，立即煞車以等加速度 $-a$ 行進。若此車在通過該測速照相器所在處瞬間，車速恰降為 90 km/h，則 $a$ 約為多少？",
+  "given": "出處：115 學年度分科測驗物理考科第 1 題",
+  "options": [
+   "(A) $1.0\\text{ m/s}^2$",
+   "(B) $2.8\\text{ m/s}^2$",
+   "(C) $4.0\\text{ m/s}^2$",
+   "(D) $5.6\\text{ m/s}^2$",
+   "(E) $8.0\\text{ m/s}^2$"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_phys_q02",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "single_choice",
+  "stem_html": "若將地球與火星視為質地均勻的圓球體，其密度與半徑的資料如表一所示。<br><table><tr><th>行星</th><th>半徑（km）</th><th>密度（g/cm³）</th></tr><tr><td>地球</td><td>6400</td><td>5.5</td></tr><tr><td>火星</td><td>3400</td><td>3.9</td></tr></table>表一<br>在地表週期為 $T$ 的單擺，移至火星表面時的週期為多少？",
+  "given": "出處：115 學年度分科測驗物理考科第 2 題",
+  "options": [
+   "(A) $\\dfrac{6400 \\times 5.5}{3400 \\times 3.9}T$",
+   "(B) $\\dfrac{3400 \\times 3.9}{6400 \\times 5.5}T$",
+   "(C) $\\sqrt{\\dfrac{6400 \\times 5.5}{3400 \\times 3.9}}\\ T$",
+   "(D) $\\sqrt{\\dfrac{3400 \\times 3.9}{6400 \\times 5.5}}\\ T$",
+   "(E) $\\sqrt{\\dfrac{6400 \\times 3.9}{3400 \\times 5.5}}\\ T$"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_phys_q03",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "single_choice",
+  "stem_html": "若將地球與火星視為質地均勻的圓球體，其密度與半徑的資料如表一所示。<br><table><tr><th>行星</th><th>半徑（km）</th><th>密度（g/cm³）</th></tr><tr><td>地球</td><td>6400</td><td>5.5</td></tr><tr><td>火星</td><td>3400</td><td>3.9</td></tr></table>表一<br>若忽略一切阻力與行星自轉現象，已知地球表面的物體要脫離地球引力並到達無窮遠處所需最小速率為 $v$。若要使火星表面的物體脫離火星引力並到達無窮遠處，則物體在火星表面所需的最小速率為多少？",
+  "given": "出處：115 學年度分科測驗物理考科第 3 題",
+  "options": [
+   "(A) $\\dfrac{\\sqrt{3.9} \\times 3400}{\\sqrt{5.5} \\times 6400}v$",
+   "(B) $\\dfrac{\\sqrt{5.5} \\times 6400}{\\sqrt{3.9} \\times 3400}v$",
+   "(C) $\\dfrac{\\sqrt{3.9 \\times 3400}}{\\sqrt{5.5 \\times 6400}}v$",
+   "(D) $\\dfrac{\\sqrt{5.5 \\times 6400}}{\\sqrt{3.9 \\times 3400}}v$",
+   "(E) $\\dfrac{3.9 \\times 3400}{5.5 \\times 6400}v$"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_phys_q04",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "single_choice",
+  "stem_html": "若行星甲與恆星乙的距離為 $R$，在行星甲表面正對恆星乙所測得每單位面積接收到恆星乙發出光能的功率為 $P$。假設行星甲的半徑遠小於 $R$，且恆星乙發出的光能全部由質能互換產生，則恆星乙單位時間損失的質量為下列何者？（光速以 $c$ 表示，半徑為 $R$ 的球之表面積為 $4\\pi R^2$）",
+  "given": "出處：115 學年度分科測驗物理考科第 4 題",
+  "options": [
+   "(A) $2\\pi PR^2c^2$",
+   "(B) $4\\pi PR^2c^2$",
+   "(C) $\\dfrac{Pc^2}{2\\pi R^2}$",
+   "(D) $\\dfrac{Pc^2}{4\\pi R^2}$",
+   "(E) $\\dfrac{4\\pi R^2 P}{c^2}$"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_phys_q05",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "single_choice",
+  "stem_html": "為了發射或接收電磁波，手機需要配置天線。已知天線的長度為電磁波波長的 $\\dfrac{1}{4}$ 時，可以達到較佳的發射和接收效率。若天線長度約為 4 cm，則該手機最適合接收的電磁波頻率範圍為下列何者？（光速 $c = 3.0 \\times 10^8\\text{ m/s}$）",
+  "given": "出處：115 學年度分科測驗物理考科第 5 題",
+  "options": [
+   "(A) 50 MHz～500 MHz",
+   "(B) 500 MHz～5 GHz",
+   "(C) 5 GHz～50 GHz",
+   "(D) 50 GHz～500 GHz",
+   "(E) 500 GHz～5 THz"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_phys_q06",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "single_choice",
+  "stem_html": "今有兩顆電池 P、Q，電池 P 的電動勢為 $\\varepsilon_P$、內電阻為 $r_P$；電池 Q 的電動勢為 $\\varepsilon_Q$、內電阻為 $r_Q$。當 P、Q 電池分別串聯可變電阻器形成迴路，調整可變電阻器的電阻值，可得到 P、Q 電池端電壓 $V$ 和迴路電流 $I$ 的關係，如圖 1 所示。下列關於兩電池的比較，何者正確？",
+  "given": "出處：115 學年度分科測驗物理考科第 6 題",
+  "options": [
+   "(A) $\\varepsilon_Q > \\varepsilon_P$，$r_Q > r_P$",
+   "(B) $\\varepsilon_Q > \\varepsilon_P$，$r_Q < r_P$",
+   "(C) $\\varepsilon_Q < \\varepsilon_P$，$r_Q > r_P$",
+   "(D) $\\varepsilon_Q < \\varepsilon_P$，$r_Q < r_P$",
+   "(E) $\\varepsilon_Q = \\varepsilon_P$，$r_Q = r_P$"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_phys_q06.png"
+ },
+ {
+  "id": "ast115_phys_q07",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "single_choice",
+  "stem_html": "在電力網配電到各用戶的電箱前，需經變壓器將電壓由 6.6 kV 降為 220 V 或 110 V，其等效電路如圖 2 所示，其中主線圈的匝數為 $N$，副線圈兩部分的匝數分別為 $N_1$ 與 $N_2$。下列有關主線圈與副線圈匝數的敘述，何者正確？",
+  "given": "出處：115 學年度分科測驗物理考科第 7 題",
+  "options": [
+   "(A) $\\dfrac{N}{N_1} = \\dfrac{1}{60}$",
+   "(B) $\\dfrac{N}{N_1} = 60$",
+   "(C) $\\dfrac{N}{N_2} = \\dfrac{1}{60}$",
+   "(D) $\\dfrac{N}{N_1 + N_2} = 60$",
+   "(E) $\\dfrac{N}{N_1 + N_2} = \\dfrac{1}{60}$"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_phys_q07.png"
+ },
+ {
+  "id": "ast115_phys_q08",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "single_choice",
+  "stem_html": "感應式旋轉磁感測器利用導電線圈進入磁場時產生的感應電動勢，作為非接觸式機械動作檢測，可應用於工業搬運機器人或醫療手術機械手臂等領域。圖 3 為感應式旋轉磁感測器的示意圖，有一矩形分布的磁場，其磁力線垂直射入紙面，其旁水平放置半徑為 $r$ 的半圓形封閉導電線圈。圖 3 下半部為磁場量值 $B$ 與水平方向位置 $x$ 的關係圖。當線圈繞圓心 O 為軸以等角速度 $\\omega\\left(= \\dfrac{2\\pi}{T}\\right.$，$T$ 為週期$\\left.\\right)$ 順時針旋轉進出 $B \\ne 0$ 區域，在時間 $t = 0$ 時，線圈的位置如圖 3 所示，下列選項的線圈感應電動勢 $\\varepsilon$ 對時間 $t$ 關係圖，何者最為可能？（選項圖如下）",
+  "given": "出處：115 學年度分科測驗物理考科第 8 題",
+  "options": [
+   "(A) 正負交替的方波",
+   "(B) 圓角的正負方波",
+   "(C) 鋸齒波",
+   "(D) 0～T/2 一個尖峰，T/2～T 一個方向相反的尖峰",
+   "(E) 兩個同方向的尖峰"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_phys_q08.png"
+ },
+ {
+  "id": "ast115_phys_q09",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "single_choice",
+  "stem_html": "某生進行油滴實驗時，將油滴室放置在均勻的重力場 $\\vec{g}$、電場 $\\vec{E}$ 與磁場 $\\vec{B}$ 中，其中電場 $\\vec{E}$ 與重力場 $\\vec{g}$ 方向鉛直向下，磁場 $\\vec{B}$ 垂直射入紙面。今發現三個帶有等量的同種電荷、標示為 1、2、3 的油滴，質量分別為 $m_1$、$m_2$、$m_3$，其中油滴 1 保持靜止、油滴 2 以速度 $\\vec{v}_2$ 水平向右運動、油滴 3 以速度 $\\vec{v}_3$ 水平向左運動，如圖 4 所示。不計一切阻力，三個油滴質量的大小關係為下列何者？",
+  "given": "出處：115 學年度分科測驗物理考科第 9 題",
+  "options": [
+   "(A) $m_1 > m_2 > m_3$",
+   "(B) $m_1 > m_3 > m_2$",
+   "(C) $m_2 > m_3 > m_1$",
+   "(D) $m_2 > m_1 > m_3$",
+   "(E) $m_3 > m_1 > m_2$"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_phys_q09.png"
+ },
+ {
+  "id": "ast115_phys_q10",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "single_choice",
+  "stem_html": "釷（Th）有很長的衰變期，是地球上儲量最豐富的放射性元素，當它從 $^{232}_{90}\\text{Th}$ 衰變到 $^{228}_{90}\\text{Th}$ 的過程中，發生 α 衰變與 β 衰變的總次數，下列何者正確？",
+  "given": "出處：115 學年度分科測驗物理考科第 10 題",
+  "options": [
+   "(A) 一次 β 衰變",
+   "(B) 兩次 β 衰變",
+   "(C) 一次 α 衰變",
+   "(D) 一次 α 衰變，兩次 β 衰變",
+   "(E) 兩次 α 衰變，兩次 β 衰變"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_phys_q11",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "single_choice",
+  "stem_html": "某生進行光電效應實驗，用光強度為 $I_1$、$I_2$，其對應波長為 $\\lambda_1$、$\\lambda_2$ 的單色光分別照射同一陰極板，測得的光電流 $I$ 隨著外加電壓 $V$ 變化關係的示意圖，如圖 5 所示。已知本實驗中 $\\lambda_1$、$\\lambda_2$ 相差不大，而 $I_1$、$I_2$ 卻相差甚多。若不同波長的每一顆光子激發光電子的機率相同，則下列選項何者正確？",
+  "given": "出處：115 學年度分科測驗物理考科第 11 題",
+  "options": [
+   "(A) $I_1 > I_2$，$\\lambda_1 > \\lambda_2$",
+   "(B) $I_1 < I_2$，$\\lambda_1 < \\lambda_2$",
+   "(C) $I_1 > I_2$，$\\lambda_1 < \\lambda_2$",
+   "(D) $I_1 < I_2$，$\\lambda_1 > \\lambda_2$",
+   "(E) $I_1 > I_2$，$\\lambda_1 = \\lambda_2$"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_phys_q11.png"
+ },
+ {
+  "id": "ast115_phys_q12",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "將球場上加油的汽笛喇叭，與高壓氣體罐的噴嘴銜接，如圖 6 所示。當按壓氣閥開關時，瓶內高壓氣體向噴嘴噴出，可使喇叭發出鳴笛響聲，同時亦使氣體罐內氣體對外界作功而產生能量轉移。假設氣體罐絕熱良好，當持續按壓使鳴笛響聲較長時間，則下列關於氣體噴出過程中的敘述哪些正確？",
+  "given": "出處：115 學年度分科測驗物理考科第 12 題",
+  "options": [
+   "(A) 罐內壓力變大",
+   "(B) 罐內溫度下降",
+   "(C) 罐內氣體內能增加",
+   "(D) 罐內氣體分子個數保持不變",
+   "(E) 罐內氣體對外界作正功"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_phys_q12.png"
+ },
+ {
+  "id": "ast115_phys_q13",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "四旋翼無人機的俯視圖如圖 7 所示，甲、丙一對旋翼轉向相同，乙、丁另一對旋翼轉向相同，兩對旋翼轉向相反；旋翼轉動時將空氣往下推，使機身獲得推升力。下列敘述哪些正確？",
+  "given": "出處：115 學年度分科測驗物理考科第 13 題",
+  "options": [
+   "(A) 懸停時增加所有推升力，可使機身向上行進",
+   "(B) 相鄰一對旋翼轉向相反，是為了上下推升力抵銷，讓機身懸停",
+   "(C) 相鄰一對旋翼轉向相反，是為了抵銷角動量，避免機身在圖 7 平面旋轉",
+   "(D) 左側推升力大於右側，造成左高右低，則會使機身向右行進",
+   "(E) 前列推升力大於後列，造成前高後低，則會使機身向前行進"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_phys_q13.png"
+ },
+ {
+  "id": "ast115_phys_q14",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "在光滑水平面上有兩個相同的理想彈簧，一端固定，另一端分別被甲、乙兩質點壓縮 $d$ 後由靜止釋放；當彈簧恢復自然長度時，質點離開彈簧。若甲、乙的質量比為 1：4，下列敘述哪些正確？",
+  "given": "出處：115 學年度分科測驗物理考科第 14 題",
+  "options": [
+   "(A) 兩彈簧分別對甲、乙作的功相等",
+   "(B) 兩質點自釋放到離開彈簧所需時間相同",
+   "(C) 釋放瞬間，甲對乙的加速度量值比為 2：1",
+   "(D) 恢復自然長度時，甲對乙的動量量值比為 1：2",
+   "(E) 恢復自然長度時，甲對乙的動能比為 1：2"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_phys_q15",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "圖 8 中，電阻器 a、c 串聯成上方支路，電阻器 b 單獨為下方支路，兩支路並聯後接到電池。已知三個電阻器的電阻 $R_a > R_b > R_c$，消耗的電功率分別為 $P_a$、$P_b$、$P_c$，下列敘述哪些正確？",
+  "given": "出處：115 學年度分科測驗物理考科第 15 題",
+  "options": [
+   "(A) $P_a > P_b$",
+   "(B) $P_a > P_c$",
+   "(C) $P_c > P_b$",
+   "(D) $P_b > P_c$",
+   "(E) $P_b > P_a$"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_phys_q15.png"
+ },
+ {
+  "id": "ast115_phys_q16",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "圖 9 為電子雙狹縫干涉實驗的示意圖：電子束在真空中經電壓 $V$ 加速後射向縫距為 $d$ 的雙狹縫，在距離 $L$ 的遠處屏幕上，電子落點呈現疏密相間的分布。屏幕中央對應 $y = 0$，在 $y_1$、$y_2$ 等位置電子落點最為稀疏（$y_1$ 為第一暗紋、$y_2$ 為第二暗紋）。以 $e$ 表示基本電量、$h$ 為普朗克常數、$\\lambda$ 為電子物質波波長、$m$ 為電子質量，電子通過狹縫後，下列關係式哪些正確？",
+  "given": "出處：115 學年度分科測驗物理考科第 16 題",
+  "options": [
+   "(A) 電子動能為 $meV$",
+   "(B) 電子動量為 $\\sqrt{2meV}$",
+   "(C) $\\lambda = h\\sqrt{\\dfrac{2eV}{m}}$",
+   "(D) $y_1 = \\dfrac{\\lambda L}{d}$",
+   "(E) $y_2 = \\dfrac{3\\lambda L}{2d}$"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_phys_q16.png"
+ },
+ {
+  "id": "ast115_phys_q17",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "緲子的負電量與電子相同，質量約為電子的 200 倍。若將氫原子的核外電子以緲子取代，依照波耳模型，此類氫原子的基態相較於一般氫原子的基態，下列敘述哪些正確？",
+  "given": "出處：115 學年度分科測驗物理考科第 17 題",
+  "options": [
+   "(A) 緲子的軌道半徑較小",
+   "(B) 緲子的基態能量較大",
+   "(C) 緲子繞氫原子核的週期較短",
+   "(D) 緲子受氫原子核的庫侖力量值較小",
+   "(E) 緲子繞氫原子核的角動量量值較小"
+  ],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_phys_q18",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "free_response",
+  "stem_html": "使用打點計時器進行「自由落體實驗」，紙帶一端固定於金屬塊，金屬塊拉著紙帶一起落下，打點計時器每秒鐘敲擊 50 次。以不同質量的金屬塊進行甲、乙兩次實驗。甲實驗的紙帶如圖 10，從紙帶拉動瞬間的第 1 個打點算起，標示 5.5 cm 處為第 6 個打點，9.8 cm 處為第 8 個打點，19.0 cm 處為第 11 個打點。<br>甲實驗中金屬塊加速度 $a_{\\text{甲}}$ 量值為多少 cm/s²？（須有說明或計算過程）（4 分）",
+  "given": "出處：115 學年度分科測驗物理考科第 18 題",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": "images/ast115_phys_q18.png"
+ },
+ {
+  "id": "ast115_phys_q19",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "single_choice",
+  "stem_html": "使用打點計時器進行「自由落體實驗」，紙帶一端固定於金屬塊，金屬塊拉著紙帶一起落下，打點計時器每秒鐘敲擊 50 次。以不同質量的金屬塊進行甲、乙兩次實驗。甲實驗的紙帶如圖 10，從紙帶拉動瞬間的第 1 個打點算起，標示 5.5 cm 處為第 6 個打點，9.8 cm 處為第 8 個打點，19.0 cm 處為第 11 個打點。<br>甲實驗中，第一個打點最接近直尺的哪個刻度？",
+  "given": "出處：115 學年度分科測驗物理考科第 19 題",
+  "options": [
+   "(A) 0",
+   "(B) 0.5",
+   "(C) 1.0",
+   "(D) 1.5",
+   "(E) 2.0"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_phys_q19.png"
+ },
+ {
+  "id": "ast115_phys_q20",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "free_response",
+  "stem_html": "使用打點計時器進行「自由落體實驗」，紙帶一端固定於金屬塊，金屬塊拉著紙帶一起落下，打點計時器每秒鐘敲擊 50 次。以不同質量的金屬塊進行甲、乙兩次實驗。甲實驗的紙帶如圖 10，從紙帶拉動瞬間的第 1 個打點算起，標示 5.5 cm 處為第 6 個打點，9.8 cm 處為第 8 個打點，19.0 cm 處為第 11 個打點。<br>甲、乙金屬塊的質量分別為 $M$（170 g）與 $m$（50 g）。乙實驗測得 $a_{\\text{乙}} = 700\\text{ cm/s}^2$。<br>(a) 假設重力加速度為 $g$，以固定量值的力 $f$ 描述金屬塊所受阻力，寫出對應本實驗的牛頓第二定律關係式。（2 分）<br>(b) 依甲、乙實驗數據計算當地重力加速度 $g$ 之量值。（須有說明或計算過程）（4 分）",
+  "given": "出處：115 學年度分科測驗物理考科第 20 題",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": "images/ast115_phys_q20.png"
+ },
+ {
+  "id": "ast115_phys_q21",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "single_choice",
+  "stem_html": "某生使用三個 1.50 V 電池組成的電池組、一個可變電阻、一個 100 Ω 電阻、兩具三用電表，來測量一塊材料 M 兩端的電位差和流過電流之關係，其中 100 Ω 電阻必須和材料 M 串聯，以避免電源開啟瞬間有過大電流而損毀待測材料。可變電阻用來調變待測材料兩端的電位差。<br>該生將一具三用電表作伏特計 V，另一具作安培計 A，下列何者是正確的實驗設置？（選項圖如下）",
+  "given": "出處：115 學年度分科測驗物理考科第 21 題",
+  "options": [
+   "(A) 圖 (A) 的接法",
+   "(B) 圖 (B) 的接法",
+   "(C) 圖 (C) 的接法",
+   "(D) 圖 (D) 的接法",
+   "(E) 圖 (E) 的接法"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_phys_q21.png"
+ },
+ {
+  "id": "ast115_phys_q22",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "multi_choice",
+  "stem_html": "某生使用三個 1.50 V 電池組成的電池組、一個可變電阻、一個 100 Ω 電阻、兩具三用電表，來測量一塊材料 M 兩端的電位差和流過電流之關係，其中 100 Ω 電阻必須和材料 M 串聯，以避免電源開啟瞬間有過大電流而損毀待測材料。可變電阻用來調變待測材料兩端的電位差。<br>另一位同學把兩具三用電表都作伏特計，用來測可變電阻（最大值 1000 Ω）與 100 Ω 的電壓值，如圖 11，電池組電動勢為 $\\varepsilon$。調整並記錄可變電阻值 $R_V$、兩伏特計電壓 $V_1$、$V_2$ 後，欲繪製流過 M 的電流 $I$（縱軸）和 M 兩端電位差 $V$（橫軸）的關係圖，以計算 M 的電阻 $R_M$。下列依序對應縱軸和橫軸的物理量哪些正確？",
+  "given": "出處：115 學年度分科測驗物理考科第 22 題",
+  "options": [
+   "(A) $\\dfrac{V_1}{R_V}$、$V_1 - V_2$",
+   "(B) $\\dfrac{V_1}{100\\ \\Omega}$、$V_1 - V_2$",
+   "(C) $\\dfrac{V_1 - V_2}{R_V}$、$\\varepsilon - V_2$",
+   "(D) $\\dfrac{V_2}{100\\ \\Omega}$、$V_1 - V_2$",
+   "(E) $\\dfrac{\\varepsilon - V_1}{1000\\ \\Omega - R_V} - \\dfrac{V_1}{R_V}$、$V_1 - V_2$"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_phys_q22.png"
+ },
+ {
+  "id": "ast115_phys_q23",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "free_response",
+  "stem_html": "某生使用三個 1.50 V 電池組成的電池組、一個可變電阻、一個 100 Ω 電阻、兩具三用電表，來測量一塊材料 M 兩端的電位差和流過電流之關係，其中 100 Ω 電阻必須和材料 M 串聯，以避免電源開啟瞬間有過大電流而損毀待測材料。可變電阻用來調變待測材料兩端的電位差。<br>測得的數據如表二：<br><table><tr><th>電流 I</th><td>2.0 mA</td><td>6.0 mA</td><td>10.0 mA</td></tr><tr><th>電位差 V</th><td>0.62 V</td><td>1.80 V</td><td>2.90 V</td></tr></table>表二<br>計算 (a) 平均電阻值（2 分）(b) 所對應的 A 類不確定度（2 分）。（須有說明或計算過程）",
+  "given": "出處：115 學年度分科測驗物理考科第 23 題",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": null
+ },
+ {
+  "id": "ast115_phys_q24",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "free_response",
+  "stem_html": "有一種蝴蝶叫做摩爾福蝶，翅膀呈現耀眼的藍色，而且換個角度觀察，顏色就會改變。但用顯微鏡檢視，其翅膀並沒有藍色的色素，之所以呈現藍色是因為結構的關係。在電子顯微鏡下，翅膀的結構就好像一排排的聖誕樹，其水平的枝幹像一片片長度不相等的木板，且各木板的表面並不平坦。<br>今簡化其結構，單就一株聖誕樹結構探討其呈現藍色的原因。如圖 12，聖誕樹的兩條水平枝幹間距離加上枝幹厚度等於 230 nm，以不同波長但強度皆相同的可見光從上垂直向下入射，假設枝幹可完全將光反射。圖 13 為光在相鄰兩條水平枝幹上被反射的局部放大示意圖，甲、乙為緊鄰的入射光。已知可見光波長為 400 nm～700 nm，為了簡化計算，試以甲、乙入射相鄰兩條枝幹反射後的光進行討論。<br>(a) 計算當反射光和垂直線夾角為 0° 時，反射後強度最大的可見光波長。（2 分）<br>(b) 當反射光和垂直線夾角為 37° 時，反射後強度最大的可見光波長相較於 (a) 小題的結果是變大、變小或不變？須說明理由。（cos 37° ≈ 0.8）（3 分）",
+  "given": "出處：115 學年度分科測驗物理考科第 24 題",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": "images/ast115_phys_q24.png"
+ },
+ {
+  "id": "ast115_phys_q25",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "free_response",
+  "stem_html": "有一種蝴蝶叫做摩爾福蝶，翅膀呈現耀眼的藍色，而且換個角度觀察，顏色就會改變。但用顯微鏡檢視，其翅膀並沒有藍色的色素，之所以呈現藍色是因為結構的關係。在電子顯微鏡下，翅膀的結構就好像一排排的聖誕樹，其水平的枝幹像一片片長度不相等的木板，且各木板的表面並不平坦。<br>承上題，如果滴一滴酒精（折射率約 1.36）到此結構上，使酒精充滿於所有水平的枝幹間，計算當垂直反射後，空氣中觀察到光強度最大的可見光波長。（須有說明或計算過程，空氣折射率約為 1）（4 分）",
+  "given": "出處：115 學年度分科測驗物理考科第 25 題",
+  "options": [],
+  "figure_svg": null,
+  "figure_png": "images/ast115_phys_q25.png"
+ },
+ {
+  "id": "ast115_phys_q26",
+  "chapter": "115 學年度分科測驗 物理（大考原題）",
+  "type": "single_choice",
+  "stem_html": "今滴一滴酒精在雙狹縫的其中一狹縫上，酒精在該狹縫處可視為形成一半徑為 $r$ 的半圓球體，此半圓球體之球心恰位於狹縫上，如圖 14。使用波長為 500 nm 的單頻雷射光垂直入射雙狹縫，光屏中央處 O 點位於雙狹縫中垂線上。酒精折射率約 1.36，若要使 O 點處形成暗紋，$r$ 值應約為下列何者？",
+  "given": "出處：115 學年度分科測驗物理考科第 26 題",
+  "options": [
+   "(A) $0.70\\ \\mu\\text{m}$",
+   "(B) $1.05\\ \\mu\\text{m}$",
+   "(C) $1.40\\ \\mu\\text{m}$",
+   "(D) $1.75\\ \\mu\\text{m}$",
+   "(E) $2.80\\ \\mu\\text{m}$"
+  ],
+  "figure_svg": null,
+  "figure_png": "images/ast115_phys_q26.png"
+ }
+]
