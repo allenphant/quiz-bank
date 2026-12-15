@@ -1460,14 +1460,26 @@
           this.store?.putPendingAttempt(uid, qId, payload).then(() => this.refreshPendingCount());
           return;
         }
-        const list = window.__QUIZ_MOCK__.attempts || [];
+        const mock = window.__QUIZ_MOCK__;
+        const list = mock.attempts || [];
+        const savedAt = new Date().toISOString();
         const idx = list.findIndex((a) => a.user_id === uid && a.question_id === qId);
-        if (idx >= 0) list[idx] = { ...list[idx], ...payload, updated_at: new Date().toISOString() };
-        else list.push({ ...payload, updated_at: new Date().toISOString() });
+        if (idx >= 0) list[idx] = { ...list[idx], ...payload, updated_at: savedAt };
+        else list.push({ ...payload, updated_at: savedAt });
+        // Test pages that give a ledger get the database's 寫新題 rule acted out here.
+        if (Array.isArray(mock.ledger) && payload.is_revealed && typeof payload.is_correct === "boolean"
+            && !mock.ledger.some((r) => r.rule_code === "answer_question" && r.question_id === qId)) {
+          mock.ledger.push({
+            id: mock.ledger.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0) + 1,
+            user_id: uid, amount: payload.is_correct ? 2 : 1, rule_code: "answer_question",
+            ref_key: `q:${qId}`, subject_id: payload.subject_id, question_id: qId,
+            detail: { source: "practice", correct: payload.is_correct }, created_on: savedAt.slice(0, 10), created_at: savedAt
+          });
+        }
         this.pendingPayloads.delete(qId);
         this.store?.delPendingAttempt(uid, qId).then(() => this.refreshPendingCount());
         this.onStatusChange("synced", "已自動儲存");
-        return;
+        return immediate ? Promise.resolve(savedAt) : undefined;
       }
 
       if (!onlineNow) {
@@ -1478,7 +1490,9 @@
       if (this.saveTimers.has(qId)) clearTimeout(this.saveTimers.get(qId));
 
       if (immediate) {
-        this.commitAttemptPayload(qId);
+        // Resolves to the saved row's updated_at (server time) or null, so the caller
+        // can tell whether this very save made the database award tokens.
+        return this.commitAttemptPayload(qId);
       } else {
         const timer = setTimeout(() => {
           this.saveTimers.delete(qId);
@@ -1557,7 +1571,8 @@
 
     async commitAttemptPayload(qId) {
       const entry = this.pendingPayloads.get(qId);
-      if (!entry || !this.user) return;
+      if (!entry || !this.user) return null;
+      let savedAt = null;
       const { payload, seq } = entry;
       this.pendingPayloads.delete(qId);
       const uid = this.user.id;
@@ -1572,15 +1587,17 @@
           await this.store?.putPendingAttempt(uid, qId, payload);
         }
         await this.refreshPendingCount();
-        return;
+        return null;
       }
 
       try {
         const clean = this.cleanAttemptForUpsert(payload);
-        const { error } = await this.serialUpload(walKey, () => this.client
+        const { data: savedRows, error } = await this.serialUpload(walKey, () => this.client
           .from("question_attempts")
-          .upsert(clean, { onConflict: "user_id,question_id" }));
+          .upsert(clean, { onConflict: "user_id,question_id" })
+          .select("updated_at"));
         if (error) throw error;
+        savedAt = (Array.isArray(savedRows) ? savedRows[0]?.updated_at : savedRows?.updated_at) || null;
         if (isLatest()) {
           await this.store?.delPendingAttempt(uid, qId);
           this.writeAheadKeys.delete(walKey);
@@ -1604,6 +1621,7 @@
         }
         await this.refreshPendingCount();
       }
+      return savedAt;
     }
 
     async flushAllPending() {
@@ -2525,6 +2543,9 @@
     // ------------------------------------------------------------------------
     async loadTokenData(userId = null) {
       const empty = { available: false, rules: [], ledger: [] };
+      if (this.mockMode && Array.isArray(window.__QUIZ_MOCK__?.ledger)) {
+        return { available: true, rules: window.__QUIZ_MOCK__.tokenRules || [], ledger: window.__QUIZ_MOCK__.ledger.slice() };
+      }
       if (this.mockMode || !this.client || !this.user) return empty;
       if (!this.checkOnline()) return empty;
       const uid = userId || this.user.id;
@@ -2542,6 +2563,40 @@
         throw err;
       }
       return { available: true, rules: rulesRes.data || [], ledger: sortTokenLedger(ledgerRes.data) };
+    }
+
+    // 寫新題的代幣（answer_question）是不是「這次存檔」發的：資料庫在同一筆交易裡
+    // 寫作答和發代幣，兩邊的 now() 一樣，所以代幣的 created_at 會等於作答的 updated_at。
+    // 早就拿過的題目（重練、改自評）那筆代幣的時間對不上，就回傳 null，不播動畫。
+    async findFreshAnswerToken(questionId, savedAt) {
+      if (this.mockMode && Array.isArray(window.__QUIZ_MOCK__?.ledger)) {
+        return window.__QUIZ_MOCK__.ledger.find((r) => r.rule_code === "answer_question"
+          && r.question_id === questionId && r.created_at === savedAt) || null;
+      }
+      if (this.mockMode || !this.client || !this.user || !questionId || !savedAt) return null;
+      // Postgres sends microseconds; keep milliseconds so every browser can parse it.
+      const toMs = (t) => Date.parse(String(t || "").replace(/(\.\d{3})\d+/, "$1"));
+      const savedMs = toMs(savedAt);
+      if (!Number.isFinite(savedMs)) return null;
+      const { data, error } = await this.client
+        .from("token_ledger")
+        .select("id, user_id, amount, rule_code, ref_key, subject_id, question_id, detail, created_on, created_at")
+        .eq("user_id", this.user.id)
+        .eq("rule_code", "answer_question")
+        .eq("question_id", questionId)
+        .order("id", { ascending: false })
+        .limit(1);
+      if (error) {
+        if (isMissingTableError(error)) return null;
+        throw error;
+      }
+      const row = Array.isArray(data) ? data[0] : null;
+      if (!row || !(Number(row.amount) > 0)) return null;
+      if (row.created_at !== savedAt) {
+        const createdMs = toMs(row.created_at);
+        if (!Number.isFinite(createdMs) || Math.abs(createdMs - savedMs) > 2) return null;
+      }
+      return row;
     }
 
     // 個人資料頁的統計：每次「看詳解／交卷」的作答事件和模考成績，都由

@@ -4617,3 +4617,84 @@ body.hand-left .admin-topbar .topbar-actions { order: 3; }
 }
 .sol-fig svg { display: block; margin: 0 auto; height: auto; max-width: 100%; }
 .sol-fig figcaption { font-size: 12.5px; line-height: 1.5; color: #52525b; margin-top: 6px; }
+
+
+/* 寫題拿到代幣：飛進頭貼旁代幣數字的硬幣（js/app.js playTokenCoin）。
+   硬幣是一個小元素，飛行路線不會高過頭貼，碰不到最上方的 .pwa-status-shield。 */
+.token-fly-coin {
+  position: fixed;
+  z-index: 86;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  color: #6b4a00;
+  background: radial-gradient(circle at 35% 30%, #fff3b8 0%, #f9cf45 45%, #e2a512 100%);
+  box-shadow: 0 0 0 1.5px #c98d06 inset, 0 3px 10px rgba(201, 141, 6, 0.38);
+  will-change: transform, opacity;
+}
+.token-fly-coin.is-grey {
+  font-size: 10.5px;
+  color: #4b5563;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #d8dce3 50%, #aab1bc 100%);
+  box-shadow: 0 0 0 1.5px #959dab inset, 0 2px 6px rgba(75, 85, 99, 0.28);
+}
+.avatar-menu-btn { position: relative; }
+.token-chip {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px 0 5px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-50%) translateY(-4px);
+  transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.token-chip.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.token-chip.no-total { padding-right: 5px; }
+.token-chip-coin {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3b8 0%, #f9cf45 45%, #e2a512 100%);
+  box-shadow: 0 0 0 1px #c98d06 inset;
+}
+.token-chip-coin.is-grey {
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #d8dce3 50%, #aab1bc 100%);
+  box-shadow: 0 0 0 1px #959dab inset;
+}
+.token-chip.bump .token-chip-num { display: inline-block; animation: tokenNumBump 0.42s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes tokenNumBump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.35); color: var(--ok); }
+  100% { transform: scale(1); }
+}
+.avatar-menu-btn.token-hit .profile-entry-avatar { animation: tokenAvatarHit 0.5s ease-out; }
+@keyframes tokenAvatarHit {
+  0% { box-shadow: 0 0 0 0 rgba(226, 165, 18, 0.55); }
+  100% { box-shadow: 0 0 0 9px rgba(226, 165, 18, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .token-chip { transition: opacity 0.2s ease; }
+  .token-chip.bump .token-chip-num,
+  .avatar-menu-btn.token-hit .profile-entry-avatar { animation: none; }
+}

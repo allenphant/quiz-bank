@@ -1858,6 +1858,176 @@
       </div>`;
   }
 
+  // Tokens the coin animation already showed, so the "獲得 N 代幣" pop-up doesn't
+  // announce the same ones again.
+  function shownTokenIds(uid) {
+    try {
+      const arr = JSON.parse(localStorage.getItem(`quiz_tokens_shown::${uid}`) || "[]");
+      return new Set((Array.isArray(arr) ? arr : []).map(Number));
+    } catch (_) {
+      return new Set();
+    }
+  }
+
+  function markTokenShown(uid, id) {
+    const n = Number(id);
+    if (!uid || !Number.isFinite(n)) return;
+    const ids = [...shownTokenIds(uid), n].slice(-200);
+    try { localStorage.setItem(`quiz_tokens_shown::${uid}`, JSON.stringify(ids)); } catch (_) {}
+  }
+
+  // 寫題拿到代幣：答對時綠點炸開後，一枚「+2」金幣從選項飛進頭貼旁的代幣數字，
+  // 數字跳成新總數；答錯 +1 是小一號的灰色硬幣。只看資料庫有沒有真的為這次存檔
+  // 發 answer_question 代幣（同一題一輩子只給一次），不自己猜。
+  function sleep(ms) {
+    return new Promise((r) => setTimeout(r, ms));
+  }
+
+  function visibleAvatarButton() {
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    return [...document.querySelectorAll(".view-screen .avatar-menu-btn")].find((b) => {
+      if (!b.offsetParent) return false;
+      const r = b.getBoundingClientRect();
+      return r.width > 0 && r.bottom > 0 && r.top < vh;
+    }) || null;
+  }
+
+  async function celebrateAnswerToken(q, slideEl, savePromise, originBtn = null) {
+    const uid = sync.user?.id;
+    if (!uid || sync.isViewingStudent() || !savePromise || typeof savePromise.then !== "function") return;
+    const startedAt = performance.now();
+    let row = null;
+    try {
+      const savedAt = await savePromise;
+      if (!savedAt) return;
+      row = await sync.findFreshAnswerToken(q.id, savedAt);
+    } catch (err) {
+      try { console.warn("[tokens] answer check failed", err); } catch (_) {}
+      return;
+    }
+    const amount = Number(row?.amount) || 0;
+    if (!row || amount <= 0) return;
+    markTokenShown(uid, row.id);
+    // Re-read the balance now (it includes this award); give up on it after a moment.
+    await Promise.race([refreshTokens({ quiet: true }).catch(() => {}), sleep(1500)]);
+
+    let after = null;
+    if (tokenState.userId === uid && tokenState.data?.available) {
+      const ledger = tokenState.data.ledger || (tokenState.data.ledger = []);
+      if (!ledger.some((r) => Number(r.id) === Number(row.id))) ledger.push(row);
+      after = tokenBalance(tokenState.data);
+    }
+    const correct = row.detail?.correct !== false;
+    // Correct: let the green dots burst first. Wrong: a short beat is enough.
+    const wait = (correct ? 620 : 260) - (performance.now() - startedAt);
+    if (wait > 0) await sleep(wait);
+
+    let origin = originBtn && originBtn.isConnected ? originBtn : null;
+    if (!origin && slideEl?.isConnected) {
+      origin = slideEl.querySelector(correct ? ".opt-btn.correct" : ".opt-btn.wrong")
+        || slideEl.querySelector(".opt-btn.selected, .opt-btn.correct, .opt-btn.wrong");
+    }
+    playTokenCoin({ origin, amount, correct, before: after === null ? null : after - amount, after });
+    paintShopCoin();
+  }
+
+  function playTokenCoin({ origin, amount, correct, before, after }) {
+    const target = visibleAvatarButton();
+    if (!target) {
+      showToast(`獲得 ${amount} 代幣：寫新題`);
+      return;
+    }
+    // 頭貼下方的小代幣數字（跟著頭貼按鈕，不另外蓋一層全螢幕的東西）
+    target.querySelector(".token-chip")?.remove();
+    const chip = document.createElement("span");
+    chip.className = "token-chip";
+    chip.setAttribute("aria-hidden", "true");
+    chip.innerHTML = `<span class="token-chip-coin${correct ? "" : " is-grey"}"></span><span class="token-chip-num"></span>`;
+    const num = chip.querySelector(".token-chip-num");
+    num.textContent = before === null ? "" : String(before);
+    if (before === null) chip.classList.add("no-total");
+    target.appendChild(chip);
+    requestAnimationFrame(() => chip.classList.add("show"));
+
+    const land = () => {
+      num.textContent = after === null ? `+${amount}` : String(after);
+      chip.classList.remove("no-total");
+      chip.classList.remove("bump");
+      void chip.offsetWidth;
+      chip.classList.add("bump");
+      target.classList.remove("token-hit");
+      void target.offsetWidth;
+      target.classList.add("token-hit");
+      setTimeout(() => {
+        chip.classList.remove("show");
+        target.classList.remove("token-hit");
+        setTimeout(() => chip.remove(), 300);
+      }, 1700);
+    };
+
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (reduceMotion || !origin || typeof document.body.animate !== "function") {
+      setTimeout(land, 120);
+      return;
+    }
+
+    let from = origin.getBoundingClientRect();
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    if (from.bottom < 0 || from.top > vh || from.width === 0) {
+      // The option scrolled out of view: start from the 答對了 pill instead.
+      const pill = document.querySelector("#answerFeedbackPop.show .fb-pill");
+      if (!pill) {
+        setTimeout(land, 120);
+        return;
+      }
+      from = pill.getBoundingClientRect();
+    }
+    const to = chip.querySelector(".token-chip-coin").getBoundingClientRect();
+    const size = correct ? 30 : 22;
+    const x0 = from.left + Math.min(from.width / 2, 40);
+    const y0 = from.top + from.height / 2;
+    const x1 = to.left + to.width / 2;
+    const y1 = to.top + to.height / 2;
+    // Curve rises straight up first, then sweeps sideways into the number. It never goes
+    // higher than the number itself, so it stays clear of the status-bar band.
+    const cx = x0;
+    const cy = Math.min(y0, y1);
+    const coin = document.createElement("div");
+    coin.className = `token-fly-coin${correct ? "" : " is-grey"}`;
+    coin.setAttribute("aria-hidden", "true");
+    coin.textContent = `+${amount}`;
+    coin.style.width = `${size}px`;
+    coin.style.height = `${size}px`;
+    coin.style.left = `${x0 - size / 2}px`;
+    coin.style.top = `${y0 - size / 2}px`;
+    document.body.appendChild(coin);
+
+    const frames = [];
+    const steps = 12;
+    for (let i = 0; i <= steps; i += 1) {
+      const t = i / steps;
+      const x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * cx + t * t * x1 - x0;
+      const y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * cy + t * t * y1 - y0;
+      const scale = t < 0.12 ? 0.4 + (t / 0.12) * 0.75 : 1.15 - (t - 0.12) * (0.65 / 0.88);
+      frames.push({ offset: t, transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${scale.toFixed(3)})`, opacity: t > 0.92 ? 0.6 : 1 });
+    }
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      coin.remove();
+      land();
+    };
+    try {
+      const anim = coin.animate(frames, { duration: correct ? 760 : 620, easing: "cubic-bezier(0.45, 0, 0.55, 1)", fill: "forwards" });
+      anim.onfinish = finish;
+      anim.oncancel = finish;
+    } catch (_) {
+      finish();
+    }
+    setTimeout(finish, 1400);
+  }
+
   // Tell the student about tokens earned since they last looked (own account only).
   function announceNewTokens(uid, data) {
     if (sync.isViewingStudent() || !data?.available) return;
@@ -1869,7 +2039,9 @@
     if (seen === null) return;
     // 設定頁「拿到代幣時跳出提醒」關掉了：照樣記下看過到哪一筆，只是不跳。
     if (window.AppSettings && window.AppSettings.get("notifyTokens") === false) return;
-    const fresh = (data.ledger || []).filter((r) => (Number(r.id) || 0) > Number(seen) && Number(r.amount) > 0);
+    const shown = shownTokenIds(uid);
+    const fresh = (data.ledger || []).filter((r) => (Number(r.id) || 0) > Number(seen) && Number(r.amount) > 0
+      && !shown.has(Number(r.id)));
     if (!fresh.length) return;
     const total = fresh.reduce((s, r) => s + (Number(r.amount) || 0), 0);
     const rulesByCode = new Map((data.rules || []).map((r) => [r.code, r]));
@@ -3440,7 +3612,8 @@
         const autoOk = canAutoMark(q) ? applyAutoMark() : null;
         timeTracker.setPhase("review");
         updateCardStatusUI(slideEl, att);
-        sync.scheduleSaveAttempt(q, att, { immediate: true });
+        const saved = sync.scheduleSaveAttempt(q, att, { immediate: true });
+        if (typeof autoOk === "boolean") celebrateAnswerToken(q, slideEl, saved);
         panel.classList.remove("hidden", "anim-reveal");
         void panel.offsetWidth;
         panel.classList.add("anim-reveal");
@@ -3478,7 +3651,8 @@
           att.bookmarked = true;
           att.review_status = "needs_review";
         }
-        sync.scheduleSaveAttempt(q, att, { immediate: true });
+        const saved = sync.scheduleSaveAttempt(q, att, { immediate: true });
+        celebrateAnswerToken(q, slideEl, saved, gradeBtn);
         const panel = slideEl.querySelector("[data-sol-panel]");
         panel?.querySelectorAll('[data-action="self-grade"]').forEach((b) => {
           b.classList.toggle("active", b === gradeBtn);
