@@ -4621,27 +4621,42 @@ body.hand-left .admin-topbar .topbar-actions { order: 3; }
 
 /* 寫題拿到代幣：飛進頭貼旁代幣數字的硬幣（js/app.js playTokenCoin）。
    硬幣是一個小元素，飛行路線不會高過頭貼，碰不到最上方的 .pwa-status-shield。 */
+/* 代幣硬幣圖示：有厚度的金幣（外框、內圈、浮雕星星、反光）。灰色是答錯的 +1。 */
+:root {
+  --coin-gold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='gf' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23fff1a6'/%3E%3Cstop offset='.55' stop-color='%23f7c531'/%3E%3Cstop offset='1' stop-color='%23de960c'/%3E%3C/linearGradient%3E%3ClinearGradient id='gs' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff6c4'/%3E%3Cstop offset='1' stop-color='%23eab12a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cellipse cx='16' cy='17.6' rx='14' ry='13' fill='%23a96b05'/%3E%3Cellipse cx='16' cy='14.8' rx='14' ry='13' fill='url%28%23gf%29' stroke='%23b57707' stroke-width='1.4'/%3E%3Cellipse cx='16' cy='14.8' rx='10.4' ry='9.6' fill='none' stroke='%23c98a0b' stroke-width='1.2'/%3E%3Cellipse cx='16' cy='15.3' rx='10.4' ry='9.6' fill='none' stroke='%23fff0a0' stroke-width='.7' opacity='.8'/%3E%3Cpath d='M16 8.4L17.59 12.42 21.9 12.68 18.57 15.43 19.64 19.62 16 17.3 12.36 19.62 13.43 15.43 10.1 12.68 14.41 12.42Z' transform='translate%280 .9%29' fill='%23b57707'/%3E%3Cpath d='M16 8.4L17.59 12.42 21.9 12.68 18.57 15.43 19.64 19.62 16 17.3 12.36 19.62 13.43 15.43 10.1 12.68 14.41 12.42Z' fill='url%28%23gs%29'/%3E%3Cpath d='M6.2 10.6C7.6 6.6 11.4 3.9 16 3.6' fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round' opacity='.75'/%3E%3C/svg%3E");
+  --coin-grey: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='sf' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='.55' stop-color='%23d7dce3'/%3E%3Cstop offset='1' stop-color='%23aeb6c1'/%3E%3C/linearGradient%3E%3ClinearGradient id='ss' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='1' stop-color='%23c3cad4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cellipse cx='16' cy='17.6' rx='14' ry='13' fill='%23788190'/%3E%3Cellipse cx='16' cy='14.8' rx='14' ry='13' fill='url%28%23sf%29' stroke='%238a929e' stroke-width='1.4'/%3E%3Cellipse cx='16' cy='14.8' rx='10.4' ry='9.6' fill='none' stroke='%2399a1ad' stroke-width='1.2'/%3E%3Cellipse cx='16' cy='15.3' rx='10.4' ry='9.6' fill='none' stroke='%23ffffff' stroke-width='.7' opacity='.8'/%3E%3Cpath d='M16 8.4L17.59 12.42 21.9 12.68 18.57 15.43 19.64 19.62 16 17.3 12.36 19.62 13.43 15.43 10.1 12.68 14.41 12.42Z' transform='translate%280 .9%29' fill='%238a929e'/%3E%3Cpath d='M16 8.4L17.59 12.42 21.9 12.68 18.57 15.43 19.64 19.62 16 17.3 12.36 19.62 13.43 15.43 10.1 12.68 14.41 12.42Z' fill='url%28%23ss%29'/%3E%3Cpath d='M6.2 10.6C7.6 6.6 11.4 3.9 16 3.6' fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round' opacity='.75'/%3E%3C/svg%3E");
+}
 .token-fly-coin {
   position: fixed;
   z-index: 86;
   pointer-events: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: -0.2px;
-  color: #6b4a00;
-  background: radial-gradient(circle at 35% 30%, #fff3b8 0%, #f9cf45 45%, #e2a512 100%);
-  box-shadow: 0 0 0 1.5px #c98d06 inset, 0 3px 10px rgba(201, 141, 6, 0.38);
+  background: var(--coin-gold) center / contain no-repeat;
+  filter: drop-shadow(0 3px 5px rgba(150, 100, 0, 0.35));
   will-change: transform, opacity;
 }
 .token-fly-coin.is-grey {
+  background-image: var(--coin-grey);
+  filter: drop-shadow(0 2px 4px rgba(75, 85, 99, 0.3));
+}
+.token-fly-label {
+  position: absolute;
+  top: -8px;
+  left: 70%;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #fff7d6;
+  color: #7a5200;
+  box-shadow: 0 0 0 1px rgba(201, 141, 6, 0.55) inset, 0 1px 3px rgba(0, 0, 0, 0.15);
   font-size: 13px;
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.token-fly-coin.is-grey .token-fly-label {
+  font-size: 12px;
+  background: #f3f4f6;
   color: #4b5563;
-  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #d8dce3 50%, #aab1bc 100%);
-  box-shadow: 0 0 0 1.5px #959dab inset, 0 2px 6px rgba(75, 85, 99, 0.28);
+  box-shadow: 0 0 0 1px rgba(107, 114, 128, 0.45) inset, 0 1px 3px rgba(0, 0, 0, 0.12);
 }
 .avatar-menu-btn { position: relative; }
 /* 頭貼右上角常駐的代幣數字（js/app.js paintAvatarCoins）。小小一顆，貼在頭貼上，
@@ -4656,7 +4671,7 @@ body.hand-left .avatar-menu-btn.has-coin { margin-right: 0; margin-left: 26px; }
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 19px;
+  height: 20px;
   padding: 0 6px 0 2px;
   border-radius: 999px;
   background: var(--surface);
@@ -4673,18 +4688,17 @@ body.hand-left .avatar-menu-btn.has-coin { margin-right: 0; margin-left: 26px; }
 body.hand-left .avatar-coin { left: auto; right: 21px; flex-direction: row-reverse; padding: 0 2px 0 6px; }
 .avatar-coin.hidden { display: none; }
 .avatar-coin-icon {
-  width: 14px;
-  height: 14px;
-  flex: 0 0 14px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #fff3b8 0%, #f9cf45 45%, #e2a512 100%);
-  box-shadow: 0 0 0 1px #c98d06 inset;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  background: var(--coin-gold) center / contain no-repeat;
 }
 .avatar-coin.bump .avatar-coin-num { display: inline-block; animation: tokenNumBump 0.42s cubic-bezier(0.34, 1.56, 0.64, 1); }
 .avatar-coin.bump .avatar-coin-icon { animation: avatarCoinHit 0.5s ease-out; }
 @keyframes avatarCoinHit {
-  0% { box-shadow: 0 0 0 1px #c98d06 inset, 0 0 0 0 rgba(226, 165, 18, 0.6); }
-  100% { box-shadow: 0 0 0 1px #c98d06 inset, 0 0 0 8px rgba(226, 165, 18, 0); }
+  0% { transform: scale(1); }
+  35% { transform: scale(1.4) rotate(-12deg); }
+  100% { transform: scale(1); }
 }
 @keyframes tokenNumBump {
   0% { transform: scale(1); }
@@ -4721,12 +4735,10 @@ body.hand-left .avatar-coin { left: auto; right: 21px; flex-direction: row-rever
 }
 .reveal-coin-badge.hidden { display: none; }
 .reveal-coin-dot {
-  width: 15px;
-  height: 15px;
-  flex: 0 0 15px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #fff3b8 0%, #f9cf45 45%, #e2a512 100%);
-  box-shadow: 0 0 0 1px #c98d06 inset;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  background: var(--coin-gold) center / contain no-repeat;
   animation: revealCoinShine 2.4s ease-in-out infinite;
 }
 @keyframes revealCoinShine {
