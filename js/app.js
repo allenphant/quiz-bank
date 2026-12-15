@@ -2004,7 +2004,7 @@
     const coin = document.createElement("div");
     coin.className = `token-fly-coin${correct ? "" : " is-grey"}`;
     coin.setAttribute("aria-hidden", "true");
-    coin.textContent = `+${amount}`;
+    coin.innerHTML = `<span class="token-fly-label">+${amount}</span>`;
     coin.style.width = `${size}px`;
     coin.style.height = `${size}px`;
     coin.style.left = `${x0 - size / 2}px`;
