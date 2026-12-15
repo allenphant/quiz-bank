@@ -1,0 +1,100 @@
+ch2_gas_q39	prerequisite_concepts	沒改好	基礎觀念仍以「質量＝莫耳數×分子量」混淆分子量與莫耳質量	將 M 改稱莫耳質量（g/mol），分子量為其無因次數值
+ch2_gas_q40	prerequisite_concepts	沒改好	仍寫「直接拿 mL 當莫耳數記帳」，上一輪指出的量綱混淆仍在	改為以同溫同壓的體積比代表莫耳數比
+ch2_gas_q40	option_analysis	重複	(C) 再列 x＝3、y＝6，重述 Step 2、3 的結論	改為參見步驟，不再列數值結論
+ch2_gas_q41	option_analysis	沒改好	(B) 又列氧原子數比 2：3，與 Step 1 相同	只留把分子數誤當原子數的錯因，刪除比例
+ch2_gas_q42	prerequisite_concepts	觀念錯誤	「直接拿體積當莫耳數」未區分體積與物質量	改成在同溫同壓下以體積比代表莫耳數比，takeaway 同步修正
+ch2_gas_q42	option_analysis	重複	(B) 再寫 50／35＝10／7，Step 2 已完整算過	改為參見 Step 2
+ch2_gas_q42	ch2_gas_q42/sol1	重複	情境附圖先列反應後35 mL及CO₂ 30、O₂ 5 mL，與 Step 1 結果重複	情境圖只畫分子重組與活塞下降，反應後數值移到步驟
+ch2_gas_q43	prerequisite_concepts	沒改好	仍把總質量除以總莫耳數稱為平均分子量，與已修正核心公式不一致	改稱平均莫耳質量，另說其數值等於平均分子量
+ch3_solution_q51	core_formulas	不能單獨看懂	步驟使用 n＝mW、M＝w/n，但詳解未定義 n、M、w 及單位	補兩個定義式、符號與單位；M 稱莫耳質量
+ch3_solution_q52	option_analysis	重複	(B) 再列剩 2/3、蒸發 1/3，與 Step 2 重複	刪除數值結論，改指向 Step 2
+ch3_solution_q52	ch3_solution_q52/sol1	重複	情境圖先給計算出的 0.75 m，Step 1 才推算此結果	刪除後濃度數值，只示意水減少、溶質量不變
+ch3_solution_q53	core_formulas	不能單獨看懂	沸點上升公式未說明成立理由及稀溶液近似條件	補蒸氣壓下降使沸點上升，且稀溶液下近似正比於粒子濃度
+ch3_solution_q53	option_analysis	沒改好	(D)(E) 仍重述 Step 3 的濃度及沸點結論	僅保留純物質與溶液、質量與莫耳數的額外錯因
+ch3_solution_q54	core_formulas	不能單獨看懂	未交代沸點上升公式成立理由，步驟求式量也缺質量與莫耳數定義	補稀溶液的蒸氣壓理由、n＝mW 與莫耳質量＝質量/n 及單位
+ch3_solution_q54	option_analysis	重複	(B) 又算 40＋71＝111，Step 2 已用同一關係得到答案	刪除此算式，改為參見 Step 2
+ch3_solution_q55	common_traps	計算錯誤	上一輪建議 a≈0.107、b≈0.0131 本身算錯；現版 a≈0.099、b≈0.021 才符合聯立式	保留現版；用 58.5a＋180b＝9.54、a＋b＝0.12 核對
+ch3_solution_q55	ch3_solution_q55/sol1	重複	附圖再列0.04 mol→2.34 g與補到0.20 mol，重述 Step 2、3 的換算與結論	只留 NaCl 解離及混合粒子示意，數值換算集中 steps
+ch3_solution_q56	common_traps	重複	兩次溶劑質量各自代入的提醒，已在 (D) 診斷說明	刪除此條或改為尚未診斷的錯法
+ch3_solution_q56	core_formulas	不能單獨看懂	步驟使用 n、M 換算質量，核心公式未定義其意義與單位	補 n＝mW、M＝w/n，定義 n、W、w、M 及單位
+ch3_solution_q57	option_analysis	沒改好	(D)(E) 仍列 −0.93°C 與 0.50 mol/kg，重述 Step 2、3	刪除已列的數值結論，只留過冷最低點與少算一半的錯因
+ch3_solution_q57	core_formulas	不能單獨看懂	凝固點下降公式缺稀溶液條件與成立理由，m 也未定義分母	補 m＝溶質 mol／溶劑 kg，並以溶液與純冰平衡說明
+ch3_solution_q58	stem	沒改好	只在看答案後的 steps 補估算說明，題幹仍未授權對濃溶液套稀溶液式	題幹明示忽略非理想性、以稀溶液公式估算，或降低濃度
+ch3_solution_q58	common_traps	重複	整箱用量要乘水量的提醒，與 (A) 診斷相同	刪除此條
+ch3_solution_q58	option_analysis	重複	(B) 再列 1.55 kg、102.6°C，與 steps 答案重複	改為參見步驟
+ch3_solution_q59	steps	觀念錯誤	Step 1 將粒子濃度記為 m，但核心式 m 為締合前溶質濃度且另乘 i	Step 1 改記 m粒子＝im，區分粒子濃度與乙酸分析濃度
+ch3_solution_q59	option_analysis	重複	(B) 再算 120＝2×60 並判斷雙聚體，與 Step 2 重複	刪除重算，改參見 Step 2
+ch3_solution_q59	ch3_solution_q59/sol1	沒改好	雖刪數值，附圖仍列粒子一半、表觀分子量兩倍，重述 Step 2 結論	只畫兩個乙酸形成一個雙聚體，倍數結論留步驟
+ch3_solution_q60	option_analysis	重複	(A)～(E) 全部重述 steps 的現象、常數或濃度結論	刪除重述，只留步驟尚未說明的錯因
+ch3_solution_q61	option_analysis	沒改好	「漏數一個 Na⁺」會把 i＝3 誤作 2，不能得到文中 i＝1.5	上一輪此建議亦有誤；刪除漏數說法，或改成錯算 i＝1.5 的明確情境
+ph3_plane_q02	core_formulas	不能單獨看懂	「為什麼用這條」只說何時適用，未說明合向量公式為何成立	補由點積展開或三角形餘弦定理導出正負交叉項
+ph3_plane_q06	core_formulas	不能單獨看懂	未定義 i、j，亦未交代量值平方和及方向正切式的幾何理由	補座標軸單位向量，說明畢氏定理與正切的對邊／鄰邊
+ph3_plane_q12	phenomenon_story	觀念錯誤	端點速度不能推出「一路慢慢轉彎」及各分速逐漸消長	改為只敘述初末狀態與淨速度變化，中間過程無法由題目確定
+ph3_plane_q15	core_formulas	不能單獨看懂	詳解以只受重力判斷 a＝g，未列牛頓第二定律；射程公式也未列定義	補 ΣF＝ma、重力 mg、x＝v₀t 及符號單位與成立理由
+ph3_plane_q17	phenomenon_story	越界	情境區直接給第二段時間為第一段 1.5 倍，重述 Step 2 結論	保留反彈需經上升與下降的原因，時間比只留 steps
+ph3_plane_q18	core_formulas	不能單獨看懂	速度合成與方向公式只說用途，未交代成立的幾何理由	補垂直分速由畢氏定理合成，正切為鉛直與水平分速量值比
+ph3_plane_q20	common_traps	重複	第一條大小相等不代表方向相同，已在 (C) 診斷說明	刪除第一條
+ph3_plane_q21	option_analysis	重複	(C) 又列高度比 9：16，與 Step 3 結論重複	保留高度與時間不成相同比例的錯因，刪具體比例
+ph3_plane_q22	option_analysis	重複	(E) 再寫 21×5＝105 m，Step 3 已完整計算	只留把水平距離當成高度的錯因
+ph4_newton_q01	core_formulas	不能單獨看懂	量值平方和與方向正切只列公式，未解釋幾何成立理由	補正交分量構成直角三角形，由畢氏定理與正切定義求量值及角度
+ph4_newton_q02	option_analysis	沒改好	(E) 仍說「最小可到 W/2」，與改寫後 Step 3 的不可達極限矛盾	改為有限繩長下 T＞W/2，只有極限才趨近 W/2
+ph4_newton_q06	core_formulas	不能單獨看懂	虎克定律只說用途，未說明 F＝kx 成立的彈性限度條件及正比關係	補理想彈簧在彈性限度內彈力與伸長量成正比
+ph4_newton_q07	core_formulas	沒改好	仍稱上半身「沒有受到向後的水平力」，與已補身體內力的 Step 2 矛盾	改成腳先減速、上半身傾向維持原運動；其他區塊同步刪除速度完全不變的說法
+ph4_newton_q11	core_formulas	沒改好	只補水面堆高的結論，仍未交代穩定水面垂直有效重力的理由或關係式	補有效重力與等壓自由液面，列 tanθ＝|a|/g 並定義符號及單位
+ph4_newton_q11	thinking_strategy	觀念錯誤	宣稱鋼珠相對運動方向都與當下加速度相反，忽略相對速度的歷史	限定原先同速後的單向持續加速；一般以相對速度與相對加速度分別判斷
+ph4_newton_q11	steps	觀念錯誤	Step 3 說原先靜止的鋼珠在無摩擦地板「向前滾」，但沒有力矩使它起轉	改稱相對車廂向前滑動；相關思路與選項診斷用語同步修正
+ph4_newton_q14	phenomenon_story	越界	情境區逐段列 2 s、8 m/s、4 s 與 10 s 的運動結果，重述 steps	改述斜率對應加速、等速、減速的原因，具體讀值留 steps
+ast115_chem_q01	core_formulas	不能單獨看懂	新增動能式 ½mv²，未定義 m、v 的意義及單位；平均動能與均方速率也未區分	補分子質量 kg、速率 m/s，平均動能寫 ½m⟨v²⟩
+ast115_chem_q03	phenomenon_story	沒改好	仍給「粒子的濃度變成兩倍」，上一輪要求移除的倍數結論尚在	只說解離增加粒子濃度，倍數結論留 steps
+ast115_chem_q03	option_analysis	重複	(B)(E) 再列 a＝2、b≈0.99，與 steps 重複	只留誤認等莫耳數等粒子數等錯因，刪數值結論
+ast115_chem_q03	common_traps	重複	第一條漏算 NaCl 解離的提醒，已由 (E) 的 a≠1 診斷涵蓋	將解離錯因集中在選項診斷，陷阱只留壓力與下降量混淆
+ast115_chem_q04	takeaway	沒改好	仍將緩衝公式限為「滴定到一半前」，基礎觀念修正未同步	改為加入適量強鹼、尚未達當量且 HA/A⁻ 比例適當時
+ast115_chem_q04	steps	沒改好	Step 4 仍以變色範圍未含當量點 pH 直接判不適用，未補滴定曲線與誤差	比較變色區和滴定陡變區及允許誤差，再說明原題判斷
+ast115_chem_q04	core_formulas	沒改好	OH⁻ 濃度未標單位、Kw 未定義，Kb＝Kw/Ka 也缺成立理由	補 OH⁻ 為 M、Kw＝[H⁺][OH⁻]，由酸鹼平衡相乘推出關係
+ast115_chem_q11	common_traps	重複	「滴定液越濃越準」已由 (E) 與 Step 4 診斷	刪除第二條
+ast115_chem_q12	core_formulas	不能單獨看懂	詳解使用勒沙特列原理，卻只在作答前區塊命名，面板未說明壓縮或升溫移動理由	補勒沙特列原理及以反應商或抵抗擾動說明移動方向
+ast115_chem_q13	phenomenon_story	重複	先給單體、聚合方式、熱塑性及支鏈影響密度的全套結論，steps 再講一次	情境聚焦鏈間作用與堆積的原因，作答結論集中 steps
+ast115_chem_q14	core_formulas	單位或有效數字	右側全為 kJ/mol 的莫耳生成熱，左側卻標反應熱 kJ，式子量綱不一致	以反應進度 1 mol 對應焓變，或先定義莫耳反應焓為 kJ/mol
+ast115_chem_q14	common_traps	重複	直接把 M 判為鹼土族的錯法，已由 (A) 與 Step 2 說明	刪除第一條
+ast115_chem_q17	core_formulas	沒改好	仍未明列圖中濃度單位，只寫「和圖6縱軸相同」，詳解不能單獨看懂	明列 Fe²⁺ 濃度為 μM，對數寫 log([Fe²⁺]/μM)
+ast115_chem_q17	common_traps	重複	兩條分別重述 (A) 的速率變化與 (C) 的 H⁺ 判斷	刪除兩條或補選項診斷未提的錯法
+ast115_chem_q18	takeaway	沒改好	仍泛稱「接在雙鍵…上的 –OH 偏酸性」，未同步限定維生素 C 的共振條件	改為檢查失去 H⁺ 後的共軛鹼能否共振穩定，勿泛推所有烯醇
+ast115_chem_q18	common_traps	重複	把 –OH 當成 OH⁻ 的提醒，與 (C) 診斷相同	刪第二條，保留數 H 的錯法
+ast115_chem_q19	core_formulas	沒改好	k 仍只寫「單位隨級數而定」，未給本題 m＝2 時的單位	補 k 的一般單位 M^(1−m)·s⁻¹，本題為 M⁻¹·s⁻¹
+ast115_chem_q19	takeaway	觀念錯誤	泛稱變藍時間＝耗完 HSO₃⁻ 的時間，與 Step 4 等量反應不變藍的結論矛盾	限定氧化劑有剩、固定酸度及 HSO₃⁻ 量等條件時才用倒數時間比較
+ast115_chem_q19	common_traps	重複	把 IO₃⁻ 當限量試劑的錯法，已在 (B) 與 Step 2 診斷	刪除第二條
+ast115_chem_q23	phenomenon_story	沒改好	仍斷言十分鐘後「ONPG早就被用掉一大截」，步驟的修正未同步	改為十分鐘較難保證初始濃度，需確認短時間線性
+ast115_chem_q23	option_analysis	沒改好	(B)(D) 仍斷言「10分鐘不是初始速率」，未依數據不足的修正	改為十分鐘較難保證初始條件，避免把固定時間當成定義
+ast115_chem_q25	core_formulas	不能單獨看懂	活化能及依相同比例尺換算格數的公式只在作答前或步驟中出現	補 Ea＝E過渡態−E反應物與格數比＝活化能比，定義符號與單位
+ast115_chem_q26	takeaway	重複	帶走一句話直接重述 Px≥Pext 的答案，未提供受力公式	改為看到上方卡榫就列 PxA＝PextA＋F卡榫，並檢查單向支撐
+ast115_chem_q27	steps	沒改好	仍以水的數值例子推論未知物質 Py/Ty 較大，未由圖或該物質條件證明	由圖中絕對溫度原點連線斜率比較，或補適用的飽和蒸氣近似與條件
+ast115_chem_q27	phenomenon_story	重複	情境區先給氣體量變多的完整結論，steps 再判斷一次	只講液體與蒸氣重新平衡的原因，莫耳數大小結論留 steps
+ast115_chem_q29	phenomenon_story	越界	整段「先算…再從圖讀…兩者相乘」是解題路線，沒有情境原因	移至 thinking_strategy；情境說明酸將固相中的釔轉入液相
+ast115_chem_q30	steps	重複	Step 2 再列一小時鈣85%、釔5～7%，Step 1 已讀出	將讀圖表與比較集中一次，後段只說選擇理由
+ast115_phys_q01	takeaway	沒改好	核心已將 a 定義為正的減速度量值，帶走一句話仍用＋2aΔx	改用 ax 表帶符號加速度，或與核心一致寫 −2aΔx；thinking_strategy 同步修正
+ast115_phys_q02	core_formulas	不能單獨看懂	新增 GMm/R²＝mg 的 m 未說明意義與單位	補 m 為表面小物體質量（kg），並註明牛頓第二定律
+ast115_phys_q03	core_formulas	沒改好	ρ 只在作答前與 steps 出現，詳解仍未定義密度單位與 M＝ρV 的球體換算	補 ρ（kg/m³）與 M＝4πR³ρ/3，能量式標 J
+ast115_phys_q05	option_analysis	沒改好	四個錯項都只是重述「1.9 GHz 不在範圍」，仍無逐選項錯因	依四倍關係或單位倍率診斷；無新增內容則留空
+ast115_phys_q07	core_formulas	不能單獨看懂	引用法拉第定律推匝數比，未列公式及磁通量的符號單位	補 ε＝−N dΦ/dt，定義 ε（V）、Φ（Wb）、t（s）
+ast115_phys_q07	option_analysis	重複	(C)(D)(E) 直接再列 60、30，重述 Step 1、2 的結論	改診斷半副線圈與全副線圈混淆或比值倒置
+ast115_phys_q08	core_formulas	沒改好	雖補小塊加總，仍未給 B 單位及旋轉掃過各位置的磁通變化關係	補 B（T）與面積（m²）；用 dΦ/dt＝ω∫₀ʳB(s sinωt)s ds 說明先增後減
+ast115_phys_q09	option_analysis	越界	(A)(B)(C) 只有「見Step3」，沒有各排序錯在哪的診斷	指出哪顆油滴磁力方向或重量關係判反，無額外內容則留空
+ast115_phys_q11	core_formulas	沒改好	把每秒光子數乘光子能量直接稱光強度，結果是功率 W，少除照射面積	寫 I＝光子數率×hc/(λS)，定義 S（m²）；同面積時才可直接比值
+ast115_phys_q12	core_formulas	沒改好	改以固定物質量分析溫降，仍未補上一輪要求的 U＝nCvT 與符號單位	補理想氣體內能 U＝nCvT，定義 n（mol）、Cv（J/mol/K）、T（K）
+ast115_phys_q12	takeaway	觀念錯誤	仍泛稱絕熱作功便能由內能減少推出降溫，未限定固定物質量理想氣體	限定封閉的固定量理想氣體，放氣時另說明系統邊界
+ast115_phys_q12	steps	觀念錯誤	不確定：罐體絕熱不直接保證所選內部氣體子系統 Q＝0，新增論證少了氣體間不傳熱的近似	明示均勻理想氣體、子系統絕熱近似，或用開放系統能量平衡證明降溫
+ast115_phys_q13	core_formulas	觀念錯誤	將「兩對轉向相反」直接推成總角動量為零，忽略轉速及轉動慣量	說明兩對反向且角動量、空氣反作用力矩適當平衡時可避免偏航
+ast115_phys_q14	core_formulas	不能單獨看懂	p＝√(2mK) 只說用途，未列動量與動能定義；步驟用 a＝F/m 也未命名	補 p＝mv、K＝mv²/2 與牛頓第二定律及符號單位
+ast115_phys_q15	option_analysis	越界	(A)(C) 僅寫「見Step2」，沒有說錯項的受力或功率關係錯在哪	補混用等電壓與等電流比較的診斷，無額外內容則留空
+ast115_phys_q16	core_formulas	沒改好	λ 出現在兩組公式中仍未定義意義與單位	補 λ 為電子德布羅意波長（m），並註明非相對論近似
+ast115_phys_q17	core_formulas	不能單獨看懂	步驟使用週期與庫侖力，未定義 T、力的單位及週期公式	補 T＝2πr/v（s）、F＝ke²/r²（N），說明圓周長除速率
+ast115_phys_q18	core_formulas	不能單獨看懂	等加速位移式只說適合紙帶，未說明為何成立	由初速零時平均速度＝at/2，乘時間得 at²/2；補 x₁ 單位 cm
+ast115_phys_q19	core_formulas	沒改好	仍僅引用上一題 a＝900，未呈現由本題資料求 a 的關係，且 v₁ 未標單位	補第6、11點的時間平方差關係與 v₁（cm/s）；完整代入集中 steps
+ast115_phys_q19	option_analysis	沒改好	(B)(D)(E) 只改成「與1.0 cm不符」，仍未診斷各錯項	補計時或座標錯法，無額外內容則留空
+ast115_phys_q21	option_analysis	引入新錯誤	(A) 雖短路100 Ω，但理想電表下安培計仍量到 M 電流，新增「沒有量到」不正確	刪除未量到 M 電流的斷言，只說100 Ω遭短路、失去限流保護
+ast115_phys_q22	core_formulas	不能單獨看懂	用 V₁−V₂ 及 ε−V₁ 分配電壓，未列克希荷夫電壓定律與 ε 單位	補迴路電壓和為零源於能量守恆，定義 ε 為電池電動勢（V）
+ast115_phys_q23	phenomenon_story	沒改好	仍說不確定度估計平均值「大約會差多少」，易當成誤差值	改稱以量測分散程度評估平均值的標準不確定度，勿稱差多少
+ast115_phys_q24	core_formulas	沒改好	兩道反射相位相同仍只在作答前區塊，詳解未交代干涉條件的前提	在詳解補兩光同類反射，相位改變相同而抵消；再說整數波長差同相
+ast115_phys_q25	core_formulas	不能單獨看懂	n＝c/v 中 c、v 未定義意義與單位，d 也只列數值	補 c 為真空光速、v 為酒精中光速（m/s），d 為相鄰反射面高度差
+ast115_phys_q26	option_analysis	越界	(B)(D)(E) 僅寫「見Step2」，無錯項光程與暗紋條件的診斷	補各值造成的光程差是否為半整數波長，無新增內容則留空
+ast115_phys_q26	takeaway	觀念錯誤	只列最小厚度條件，未說 λ/2 只是眾多暗紋解之一，且 t 未定義	寫 (n−1)t＝(m−1/2)λ，說明 t 為介質厚度，最小解取 m＝1
