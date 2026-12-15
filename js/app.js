@@ -1892,10 +1892,11 @@
     }) || null;
   }
 
-  async function celebrateAnswerToken(q, slideEl, savePromise, originBtn = null) {
+  async function celebrateAnswerToken(q, slideEl, savePromise, { originEl = null, originRect = null } = {}) {
     const uid = sync.user?.id;
     if (!uid || sync.isViewingStudent() || !savePromise || typeof savePromise.then !== "function") return;
     const startedAt = performance.now();
+    paintRevealCoinBadge(slideEl, q, null);
     let row = null;
     try {
       const savedAt = await savePromise;
@@ -1919,25 +1920,39 @@
     }
     const correct = row.detail?.correct !== false;
     // Correct: let the green dots burst first. Wrong: a short beat is enough.
-    const wait = (correct ? 620 : 260) - (performance.now() - startedAt);
+    const wait = (correct ? 450 : 200) - (performance.now() - startedAt);
     if (wait > 0) await sleep(wait);
 
-    let origin = originBtn && originBtn.isConnected ? originBtn : null;
-    if (!origin && slideEl?.isConnected) {
-      origin = slideEl.querySelector(correct ? ".opt-btn.correct" : ".opt-btn.wrong")
-        || slideEl.querySelector(".opt-btn.selected, .opt-btn.correct, .opt-btn.wrong");
-    }
-    playTokenCoin({ origin, amount, correct, before: after === null ? null : after - amount, after });
+    playTokenCoin({ originEl, originRect, amount, correct, before: after === null ? null : after - amount, after });
     paintShopCoin();
   }
 
-  function playTokenCoin({ origin, amount, correct, before, after }) {
+  // Where the coin starts: the button that was pressed (核對詳解／確定核對／自評鈕).
+  // If that button has moved out of view since, start where the finger was, kept on screen.
+  function coinStartPoint(originEl, originRect) {
+    const vw = window.innerWidth || document.documentElement.clientWidth;
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    const inView = (r) => r && r.width > 0 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
+    let r = null;
+    if (originEl && originEl.isConnected && !originEl.classList.contains("hidden")) {
+      const cur = originEl.getBoundingClientRect();
+      if (inView(cur)) r = cur;
+    }
+    if (!r && inView(originRect)) r = originRect;
+    if (!r && originRect && originRect.width > 0) r = originRect;
+    if (!r) return { x: vw / 2, y: vh * 0.6 };
+    const x = Math.min(vw - 24, Math.max(24, r.left + r.width / 2));
+    const y = Math.min(vh - 24, Math.max(80, r.top + r.height / 2));
+    return { x, y };
+  }
+
+  function playTokenCoin({ originEl, originRect, amount, correct, before, after }) {
     const target = visibleAvatarButton();
     if (!target) {
       showToast(`獲得 ${amount} 代幣：寫新題`);
       return;
     }
-    // 頭貼下方的小代幣數字（跟著頭貼按鈕，不另外蓋一層全螢幕的東西）
+    // 頭貼下方的代幣數字（跟著頭貼按鈕，不另外蓋一層全螢幕的東西）
     target.querySelector(".token-chip")?.remove();
     const chip = document.createElement("span");
     chip.className = "token-chip";
@@ -1962,30 +1977,18 @@
         chip.classList.remove("show");
         target.classList.remove("token-hit");
         setTimeout(() => chip.remove(), 300);
-      }, 1700);
+      }, 2600);
     };
 
     const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    if (reduceMotion || !origin || typeof document.body.animate !== "function") {
+    if (reduceMotion || typeof document.body.animate !== "function") {
       setTimeout(land, 120);
       return;
     }
 
-    let from = origin.getBoundingClientRect();
-    const vh = window.innerHeight || document.documentElement.clientHeight;
-    if (from.bottom < 0 || from.top > vh || from.width === 0) {
-      // The option scrolled out of view: start from the 答對了 pill instead.
-      const pill = document.querySelector("#answerFeedbackPop.show .fb-pill");
-      if (!pill) {
-        setTimeout(land, 120);
-        return;
-      }
-      from = pill.getBoundingClientRect();
-    }
+    const { x: x0, y: y0 } = coinStartPoint(originEl, originRect);
     const to = chip.querySelector(".token-chip-coin").getBoundingClientRect();
-    const size = correct ? 30 : 22;
-    const x0 = from.left + Math.min(from.width / 2, 40);
-    const y0 = from.top + from.height / 2;
+    const size = correct ? 44 : 34;
     const x1 = to.left + to.width / 2;
     const y1 = to.top + to.height / 2;
     // Curve rises straight up first, then sweeps sideways into the number. It never goes
@@ -2003,13 +2006,14 @@
     document.body.appendChild(coin);
 
     const frames = [];
-    const steps = 12;
+    const steps = 16;
     for (let i = 0; i <= steps; i += 1) {
       const t = i / steps;
       const x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * cx + t * t * x1 - x0;
       const y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * cy + t * t * y1 - y0;
-      const scale = t < 0.12 ? 0.4 + (t / 0.12) * 0.75 : 1.15 - (t - 0.12) * (0.65 / 0.88);
-      frames.push({ offset: t, transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${scale.toFixed(3)})`, opacity: t > 0.92 ? 0.6 : 1 });
+      // Pops out big on the button, holds a beat, then shrinks into the number.
+      const scale = t < 0.1 ? 0.5 + (t / 0.1) * 0.8 : t < 0.25 ? 1.3 - ((t - 0.1) / 0.15) * 0.3 : 1 - (t - 0.25) * (0.55 / 0.75);
+      frames.push({ offset: t, transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${scale.toFixed(3)})`, opacity: t > 0.94 ? 0.7 : 1 });
     }
     let done = false;
     const finish = () => {
@@ -2019,13 +2023,64 @@
       land();
     };
     try {
-      const anim = coin.animate(frames, { duration: correct ? 760 : 620, easing: "cubic-bezier(0.45, 0, 0.55, 1)", fill: "forwards" });
+      const anim = coin.animate(frames, { duration: correct ? 1100 : 950, easing: "cubic-bezier(0.4, 0, 0.6, 1)", fill: "forwards" });
       anim.onfinish = finish;
       anim.oncancel = finish;
     } catch (_) {
       finish();
     }
-    setTimeout(finish, 1400);
+    setTimeout(finish, 1800);
+  }
+
+  // 核對詳解 button: a small coin badge ("+1~2") while checking this question would still
+  // earn the 寫新題 tokens (published, never paid, no earlier real answer). Hidden otherwise.
+  function answerWouldPayTokens(q, att) {
+    const uid = sync.user?.id;
+    if (!uid || !q || sync.isViewingStudent() || !sync.isQuestionPublished(q)) return false;
+    if (att?.is_revealed) return false;
+    if (tokenState.userId !== uid || !tokenState.data?.available) return false;
+    const rule = (tokenState.data.rules || []).find((r) => r.code === "answer_question");
+    if (!rule || rule.is_active === false) return false;
+    if ((tokenState.data.ledger || []).some((r) => r.rule_code === "answer_question" && r.question_id === q.id)) return false;
+    if ((Number(att?.attempt_count) || 1) > 1) {
+      // An earlier attempt only blocks it if it was really answered.
+      const revs = sync.detailCache?.get(`${uid}::${q.id}`)?.revisions;
+      if (!Array.isArray(revs)) return false;
+      const choice = canAutoMark(q);
+      const answered = revs.some((r) => normChoiceList(r.selected_options).length > 0
+        || (!choice && typeof r.is_correct === "boolean"));
+      if (answered) return false;
+    }
+    return true;
+  }
+
+  function revealCoinBadgeHtml(q, att) {
+    const pays = answerWouldPayTokens(q, att);
+    return `<span class="reveal-coin-badge${pays ? "" : " hidden"}" data-reveal-coin aria-label="可得 1 到 2 代幣"><span class="reveal-coin-dot" aria-hidden="true"></span>+1~2</span>`;
+  }
+
+  function paintRevealCoinBadge(slideEl, q, att) {
+    const badge = slideEl?.querySelector(".q-footer [data-reveal-coin]");
+    if (!badge) return;
+    badge.classList.toggle("hidden", !(att && answerWouldPayTokens(q, att)));
+  }
+
+  function paintRevealCoinBadges() {
+    const stack = document.getElementById("questionDocStack");
+    if (!stack) return;
+    const byId = new Map((getCurrentSlides() || []).map((q) => [q.id, q]));
+    stack.querySelectorAll(".q-doc-item[data-qid]").forEach((el) => {
+      const q = byId.get(el.dataset.qid);
+      if (q) paintRevealCoinBadge(el, q, state.attempts[q.id] || {});
+    });
+  }
+
+  function setRevealLabel(btn, text) {
+    if (!btn) return;
+    const label = btn.querySelector("[data-reveal-label]");
+    if (label) label.textContent = text;
+    else btn.textContent = text;
+    btn.querySelector("[data-reveal-coin]")?.classList.add("hidden");
   }
 
   // Tell the student about tokens earned since they last looked (own account only).
@@ -2063,6 +2118,7 @@
       if (seq !== tokenState.seq || tokenTargetUserId() !== uid) return;
       tokenState.data = data;
       if (!quiet) announceNewTokens(uid, data);
+      paintRevealCoinBadges();
     } catch (err) {
       try { console.warn("[tokens] load failed", err); } catch (_) {}
     }
@@ -2853,6 +2909,7 @@
       const itemEl = docStack.querySelector(`.q-doc-item[data-qid="${CSS.escape(q.id)}"]`);
       if (itemEl) bindQuestionCard(itemEl, q);
     }
+    paintRevealCoinBadges();
 
     const activeIdx = getActiveSlideIndex();
     const initialBatch = slides.length <= 10
@@ -3042,8 +3099,8 @@
               ? `<button type="button" class="btn sm ${showFooterRetryInitially ? "" : "hidden"}" data-action="new-retry" data-footer-retry>開新空白重練</button>` : ""}
             ${(!sync.isViewingStudent() && isInMistakeBook(att))
               ? `<button type="button" class="btn ok sm" data-action="mastered">標記已攻克</button>` : ""}
-            <button type="button" class="btn primary" data-action="reveal">
-              ${att.is_revealed ? "展開詳解" : "核對詳解"}
+            <button type="button" class="btn primary reveal-btn" data-action="reveal">
+              <span data-reveal-label>${att.is_revealed ? "展開詳解" : "核對詳解"}</span>${revealCoinBadgeHtml(q, att)}
             </button>
           </div>
         </div>
@@ -3579,12 +3636,14 @@
       sync.scheduleSaveAttempt(q, att);
     }
     confirmBar?.querySelector('[data-action="reveal-cancel"]')?.addEventListener("click", hideRevealConfirm);
-    confirmBar?.querySelector('[data-action="reveal-confirm"]')?.addEventListener("click", () => {
+    confirmBar?.querySelector('[data-action="reveal-confirm"]')?.addEventListener("click", (e) => {
+      // The coin starts where the 核對 press was, even if the page moves after it.
+      const originRect = e.currentTarget.getBoundingClientRect();
       hideRevealConfirm();
-      toggleSolutionPanel(false, { confirmed: true });
+      toggleSolutionPanel(false, { confirmed: true, originRect });
     });
 
-    const toggleSolutionPanel = (forceHide = false, { confirmed = false } = {}) => {
+    const toggleSolutionPanel = (forceHide = false, { confirmed = false, originRect = null } = {}) => {
       const panel = slideEl.querySelector("[data-sol-panel]");
       if (!panel) return;
       const cardIdx = Number(slideEl.dataset.qidx);
@@ -3596,7 +3655,7 @@
         const willHide = forceHide || !panel.classList.contains("hidden");
         panel.classList.toggle("hidden", willHide);
         const revBtn = slideEl.querySelector('[data-action="reveal"]');
-        if (revBtn) revBtn.textContent = willHide ? "展開詳解" : "收合詳解";
+        setRevealLabel(revBtn, willHide ? "展開詳解" : "收合詳解");
         if (!willHide) syncSolCanvasOnOpen();
         if (forceHide) scrollBackToCard();
         return;
@@ -3613,13 +3672,18 @@
         timeTracker.setPhase("review");
         updateCardStatusUI(slideEl, att);
         const saved = sync.scheduleSaveAttempt(q, att, { immediate: true });
-        if (typeof autoOk === "boolean") celebrateAnswerToken(q, slideEl, saved);
+        if (typeof autoOk === "boolean") {
+          celebrateAnswerToken(q, slideEl, saved, {
+            originEl: slideEl.querySelector('.q-footer [data-action="reveal"]'),
+            originRect: originRect || slideEl.querySelector('.q-footer [data-action="reveal"]')?.getBoundingClientRect() || null
+          });
+        }
         panel.classList.remove("hidden", "anim-reveal");
         void panel.offsetWidth;
         panel.classList.add("anim-reveal");
         syncSolCanvasOnOpen();
         const revBtn = slideEl.querySelector('[data-action="reveal"]');
-        if (revBtn) revBtn.textContent = "收合詳解";
+        setRevealLabel(revBtn, "收合詳解");
         if (typeof autoOk === "boolean") triggerAnswerFeedback(slideEl, autoOk, isInMistakeBook(att));
       } else {
         const willHide = forceHide || !panel.classList.contains("hidden");
@@ -3631,12 +3695,14 @@
           syncSolCanvasOnOpen();
         }
         const revBtn = slideEl.querySelector('[data-action="reveal"]');
-        if (revBtn) revBtn.textContent = willHide ? "展開詳解" : "收合詳解";
+        setRevealLabel(revBtn, willHide ? "展開詳解" : "收合詳解");
         if (forceHide) scrollBackToCard();
       }
     };
 
-    slideEl.querySelector('[data-action="reveal"]')?.addEventListener("click", () => toggleSolutionPanel(false));
+    slideEl.querySelector('[data-action="reveal"]')?.addEventListener("click", (e) => {
+      toggleSolutionPanel(false, { originRect: e.currentTarget.getBoundingClientRect() });
+    });
     slideEl.querySelector("[data-sol-panel]")?.addEventListener("click", (e) => {
       if (e.target.closest('[data-action="collapse-sol"]')) {
         toggleSolutionPanel(true);
@@ -3652,7 +3718,7 @@
           att.review_status = "needs_review";
         }
         const saved = sync.scheduleSaveAttempt(q, att, { immediate: true });
-        celebrateAnswerToken(q, slideEl, saved, gradeBtn);
+        celebrateAnswerToken(q, slideEl, saved, { originEl: gradeBtn, originRect: gradeBtn.getBoundingClientRect() });
         const panel = slideEl.querySelector("[data-sol-panel]");
         panel?.querySelectorAll('[data-action="self-grade"]').forEach((b) => {
           b.classList.toggle("active", b === gradeBtn);
