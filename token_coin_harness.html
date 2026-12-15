@@ -1010,14 +1010,14 @@
   <script>
   // 測試頁（只在測試分支）：不連資料庫，用假資料跑真的 app 程式碼。
   window.__QUIZ_MOCK__ = {
-    user: { id: "u-test2", email: "test@example.com" },
-    profile: { id: "u-test2", email: "test@example.com", display_name: "測試學生", role: "student", allowed_subjects: null },
+    user: { id: "u-test3", email: "test@example.com" },
+    profile: { id: "u-test3", email: "test@example.com", display_name: "測試學生", role: "student", allowed_subjects: null },
     remoteVersion: null,
     attempts: [],
     revisions: [],
     ledger: [
-      { id: 1, user_id: "u-test2", amount: 30, rule_code: "exam_score", ref_key: "x1", detail: {}, created_on: "2026-12-10", created_at: "2026-12-10T00:00:00Z" },
-      { id: 2, user_id: "u-test2", amount: 51, rule_code: null, ref_key: "x2", detail: { reason: "測試" }, created_on: "2026-12-11", created_at: "2026-12-11T00:00:00Z" }
+      { id: 1, user_id: "u-test3", amount: 30, rule_code: "exam_score", ref_key: "x1", detail: {}, created_on: "2026-12-10", created_at: "2026-12-10T00:00:00Z" },
+      { id: 2, user_id: "u-test3", amount: 51, rule_code: null, ref_key: "x2", detail: { reason: "測試" }, created_on: "2026-12-11", created_at: "2026-12-11T00:00:00Z" }
     ],
     tokenRules: [{ code: "answer_question", title: "寫新題", description: "", tokens: 2, params: { wrong_tokens: 1 }, is_active: true, sort_order: 1 }],
     bundle: {
