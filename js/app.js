@@ -1338,6 +1338,7 @@
   // 每個頁面的右上角只剩狀態圓點和頭貼；按頭貼打開這個小選單。考卷作答中不放
   // 會離開考卷的項目（個人資料、切換身份、登出），避免一按就離開正在寫的考卷。
   let avatarMenuAnchor = null;
+  let avatarCoinHold = null; // 硬幣飛行中頭貼右上角先留著舊的代幣數字
 
   function initAvatarMenu() {
     const menu = document.getElementById("avatarMenu");
@@ -1352,7 +1353,8 @@
       b.setAttribute("aria-label", "帳號選單");
       b.setAttribute("aria-haspopup", "menu");
       b.setAttribute("aria-expanded", "false");
-      b.innerHTML = '<span class="profile-entry-avatar" aria-hidden="true"></span>';
+      b.innerHTML = '<span class="profile-entry-avatar" aria-hidden="true"></span>'
+        + '<span class="avatar-coin hidden" aria-hidden="true"><span class="avatar-coin-icon"></span><span class="avatar-coin-num"></span></span>';
       b.addEventListener("click", (e) => {
         e.stopPropagation();
         toggleAvatarMenu(b);
@@ -1360,6 +1362,7 @@
       bar.appendChild(b);
     });
     paintProfileEntryAvatar();
+    paintAvatarCoins();
     menu.addEventListener("click", (e) => {
       const btn = e.target.closest("button");
       if (!btn || !menu.contains(btn)) return;
@@ -1909,6 +1912,9 @@
     const amount = Number(row?.amount) || 0;
     if (!row || amount <= 0) return;
     markTokenShown(uid, row.id);
+    // Keep showing the old balance on the avatar until the coin lands on it.
+    const shownBefore = currentTokenBalanceText();
+    avatarCoinHold = shownBefore === null ? "" : shownBefore;
     // Re-read the balance now (it includes this award); give up on it after a moment.
     await Promise.race([refreshTokens({ quiet: true }).catch(() => {}), sleep(1500)]);
 
@@ -1918,6 +1924,8 @@
       if (!ledger.some((r) => Number(r.id) === Number(row.id))) ledger.push(row);
       after = tokenBalance(tokenState.data);
     }
+    if (after !== null) avatarCoinHold = String(after - amount);
+    paintAvatarCoins();
     const correct = row.detail?.correct !== false;
     // Correct: let the green dots burst first. Wrong: a short beat is enough.
     const wait = (correct ? 450 : 200) - (performance.now() - startedAt);
@@ -1948,36 +1956,34 @@
 
   function playTokenCoin({ originEl, originRect, amount, correct, before, after }) {
     const target = visibleAvatarButton();
-    if (!target) {
+    const badge = target?.querySelector(".avatar-coin");
+    if (!target || !badge) {
+      avatarCoinHold = null;
+      paintAvatarCoins();
       showToast(`獲得 ${amount} 代幣：寫新題`);
       return;
     }
-    // 頭貼下方的代幣數字（跟著頭貼按鈕，不另外蓋一層全螢幕的東西）
-    target.querySelector(".token-chip")?.remove();
-    const chip = document.createElement("span");
-    chip.className = "token-chip";
-    chip.setAttribute("aria-hidden", "true");
-    chip.innerHTML = `<span class="token-chip-coin${correct ? "" : " is-grey"}"></span><span class="token-chip-num"></span>`;
-    const num = chip.querySelector(".token-chip-num");
-    num.textContent = before === null ? "" : String(before);
-    if (before === null) chip.classList.add("no-total");
-    target.appendChild(chip);
-    requestAnimationFrame(() => chip.classList.add("show"));
+    // 頭貼右上角常駐的代幣數字（跟著頭貼按鈕，不另外蓋一層全螢幕的東西）
+    const num = badge.querySelector(".avatar-coin-num");
+    if (badge.classList.contains("hidden")) {
+      num.textContent = before === null ? "" : String(before);
+      badge.classList.remove("hidden");
+    }
 
     const land = () => {
-      num.textContent = after === null ? `+${amount}` : String(after);
-      chip.classList.remove("no-total");
-      chip.classList.remove("bump");
-      void chip.offsetWidth;
-      chip.classList.add("bump");
+      avatarCoinHold = null;
+      paintAvatarCoins();
+      if (after === null) num.textContent = num.textContent ? num.textContent : `+${amount}`;
+      badge.classList.remove("bump");
+      void badge.offsetWidth;
+      badge.classList.add("bump");
       target.classList.remove("token-hit");
       void target.offsetWidth;
       target.classList.add("token-hit");
       setTimeout(() => {
-        chip.classList.remove("show");
+        badge.classList.remove("bump");
         target.classList.remove("token-hit");
-        setTimeout(() => chip.remove(), 300);
-      }, 2600);
+      }, 900);
     };
 
     const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
@@ -1987,7 +1993,7 @@
     }
 
     const { x: x0, y: y0 } = coinStartPoint(originEl, originRect);
-    const to = chip.querySelector(".token-chip-coin").getBoundingClientRect();
+    const to = badge.querySelector(".avatar-coin-icon").getBoundingClientRect();
     const size = correct ? 44 : 34;
     const x1 = to.left + to.width / 2;
     const y1 = to.top + to.height / 2;
@@ -2119,6 +2125,7 @@
       tokenState.data = data;
       if (!quiet) announceNewTokens(uid, data);
       paintRevealCoinBadges();
+      paintAvatarCoins();
     } catch (err) {
       try { console.warn("[tokens] load failed", err); } catch (_) {}
     }
@@ -2134,7 +2141,24 @@
     return String(tokenBalance(tokenState.data));
   }
 
+  // 頭貼右上角常駐的代幣數字（硬幣圖示 + 數字）。只顯示自己的餘額；看學員時不顯示。
+  // A coin in flight holds the old number (avatarCoinHold, declared by the avatar menu) until it lands.
+  function paintAvatarCoins() {
+    const n = sync.isViewingStudent() ? null : (avatarCoinHold !== null ? avatarCoinHold : currentTokenBalanceText());
+    document.querySelectorAll(".avatar-menu-btn").forEach((b) => {
+      const badge = b.querySelector(".avatar-coin");
+      if (!badge) return;
+      const show = n !== null && n !== "";
+      badge.classList.toggle("hidden", !show);
+      b.classList.toggle("has-coin", show);
+      const num = badge.querySelector(".avatar-coin-num");
+      if (show && num.textContent !== n) num.textContent = n;
+      if (show) badge.setAttribute("title", `${n} 代幣`);
+    });
+  }
+
   function paintShopCoin() {
+    paintAvatarCoins();
     const el = document.getElementById("avatarMenuShopCoin");
     if (!el) return;
     const n = currentTokenBalanceText();
