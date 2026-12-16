@@ -3489,6 +3489,12 @@ body.app-is-offline [data-action="save-note"] {
 .stu-time-total { font-weight: 600; }
 .stu-time-sub { font-size: 11.5px; color: var(--fg-muted); }
 .stu-sub-cell { min-width: 200px; }
+.stu-ver-cell { min-width: 130px; }
+.stu-ver-row + .stu-ver-row { margin-top: 6px; }
+.stu-ver-main { display: flex; align-items: center; gap: 6px; }
+.stu-ver-num { font-weight: 600; font-variant-numeric: tabular-nums; }
+.stu-ver-sub { font-size: 11.5px; color: var(--fg-muted); }
+.stu-ver-unknown .stu-ver-sub { margin-top: 3px; }
 .stu-sub-summary { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 6px; font-size: 12.5px; }
 .stu-sub-count { font-weight: 600; margin-right: 2px; }
 .stu-sub-name {
