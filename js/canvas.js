@@ -2391,13 +2391,20 @@
         };
         const ordered = [...entries].sort((a, b) =>
           (Number(a.isIntersecting) - Number(b.isIntersecting)) || (dist(a) - dist(b)));
+        let freed = 0;
         for (const entry of ordered) {
           const c = QuestionInkController._offscreenByEl.get(entry.target);
           if (!c) continue;
           QuestionInkController._pressureReleased.delete(c);
           if (entry.isIntersecting) c.restoreOffscreen();
-          else c.releaseOffscreen();
+          else {
+            const held = !c.offscreenReleased;
+            c.releaseOffscreen();
+            if (held && c.offscreenReleased) freed += 1;
+          }
         }
+        // Pixels just came free: areas near the screen that went blank earlier try again.
+        if (freed) QuestionInkController.retryBrokenNearScreen();
       }, { root: null, rootMargin: "150% 0px 150% 0px", threshold: 0 });
     }
     QuestionInkController._offscreenByEl.set(ctrl.stageEl, ctrl);
@@ -2461,6 +2468,25 @@
     if (QuestionInkController._pressureReleased.size) QuestionInkController.bindPressureScroll();
   };
   QuestionInkController._broken = new Set();
+  // Quietly retry blank areas near the screen, nearest the middle first.
+  QuestionInkController.retryBrokenNearScreen = function () {
+    if (!QuestionInkController._broken.size) return;
+    const vh = window.innerHeight || 800;
+    const mid = vh / 2;
+    const near = [];
+    for (const c of QuestionInkController._broken) {
+      if (!c.stageEl || !c.stageEl.isConnected || c.offscreenReleased) continue;
+      const r = c.stageEl.getBoundingClientRect();
+      if (r.height > 0 && r.bottom > -vh * 1.5 && r.top < vh * 2.5) {
+        near.push([Math.abs((r.top + r.bottom) / 2 - mid), c]);
+      }
+    }
+    near.sort((a, b) => a[0] - b[0]);
+    for (const [, c] of near) {
+      c.retryBrokenInk();
+      if (c.inkBroken) break; // still short of memory; the rest would fail too
+    }
+  };
   QuestionInkController.retryBrokenIn = function (scope) {
     const brokenHere = () => [...QuestionInkController._broken].filter((c) => c.stageEl && scope?.contains(c.stageEl));
     const tryAll = () => {
