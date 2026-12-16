@@ -1992,6 +1992,10 @@ html, body {
 
 #mobileMenuBtn { display: none; }
 
+/* 目錄：每一組前面的編號 */
+.toc-num { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 6px; margin-right: 10px; border-radius: 999px; background: var(--surface-muted); color: var(--fg); font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.btn.primary .toc-num { background: rgba(255,255,255,0.22); color: inherit; }
+
 /* 手機寬度：長路徑、帳號不要把頁面撐寬 */
 code { overflow-wrap: anywhere; }
 
