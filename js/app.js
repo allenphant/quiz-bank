@@ -3174,6 +3174,11 @@
     `;
   }
 
+  // A free-response question is graded once per attempt; a new grade only after 開新空白重練.
+  function selfGraded(att) {
+    return !!att?.is_revealed && typeof att.is_correct === "boolean";
+  }
+
   function autoGradeHtml(q, att) {
     if (!att.is_revealed || typeof att.is_correct !== "boolean") return "";
     const who = sync.isViewingStudent() ? "學生的答案" : "你的答案";
@@ -3193,9 +3198,10 @@
     const selfGradeHtml = canAutoMark(q)
       ? `<div data-grade-area>${autoGradeHtml(q, att)}</div>`
       : !sync.isViewingStudent()
-      ? `<div class="self-grade-bar" role="group" aria-label="作答自評">
-           <button type="button" class="self-grade-btn ok ${att.is_correct === true ? "active" : ""}" data-action="self-grade" data-result="ok"><span>我答對了</span>${gradeCoinBadgeHtml(q, att, 2)}</button>
-           <button type="button" class="self-grade-btn wrong ${att.is_correct === false ? "active" : ""}" data-action="self-grade" data-result="wrong"><span>這題答錯（收進錯題本）</span>${gradeCoinBadgeHtml(q, att, 1)}</button>
+      ? `<div class="self-grade-bar${selfGraded(att) ? " locked" : ""}" role="group" aria-label="作答自評">
+           <button type="button" class="self-grade-btn ok ${att.is_correct === true ? "active" : ""}" data-action="self-grade" data-result="ok" aria-pressed="${att.is_correct === true}"${selfGraded(att) ? " disabled" : ""}><span>我答對了</span>${gradeCoinBadgeHtml(q, att, 2)}</button>
+           <button type="button" class="self-grade-btn wrong ${att.is_correct === false ? "active" : ""}" data-action="self-grade" data-result="wrong" aria-pressed="${att.is_correct === false}"${selfGraded(att) ? " disabled" : ""}><span>這題答錯（收進錯題本）</span>${gradeCoinBadgeHtml(q, att, 1)}</button>
+           <span class="self-grade-lock-hint">已自評，要重新作答請按「開新空白重練」</span>
          </div>`
       : resultBadge;
 
@@ -3751,6 +3757,7 @@
       }
       const gradeBtn = e.target.closest('[data-action="self-grade"]');
       if (gradeBtn && !sync.isViewingStudent()) {
+        if (selfGraded(att) || gradeBtn.disabled) return;
         const isOk = gradeBtn.dataset.result === "ok";
         att.is_revealed = true;
         att.is_correct = isOk;
@@ -3763,7 +3770,10 @@
         const panel = slideEl.querySelector("[data-sol-panel]");
         panel?.querySelectorAll('[data-action="self-grade"]').forEach((b) => {
           b.classList.toggle("active", b === gradeBtn);
+          b.setAttribute("aria-pressed", String(b === gradeBtn));
+          b.disabled = true;
         });
+        panel?.querySelector(".self-grade-bar")?.classList.add("locked");
         const starBtn = slideEl.querySelector('[data-action="star"]');
         if (starBtn && isInMistakeBook(att)) {
           starBtn.classList.add("active");
