@@ -1009,10 +1009,12 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <script>
   // 測試頁（只在測試分支）：不連資料庫，用假資料跑真的 app 程式碼。
+  // ?role=teacher 用老師身分；?overflow=1 在畫面底部列出比螢幕寬的元素。
   window.__QUIZ_MOCK__ = {
     user: { id: "u-test3", email: "test@example.com" },
     profile: { id: "u-test3", email: "test@example.com", display_name: "測試學生", role: "student", allowed_subjects: null },
     remoteVersion: null,
+    _role: new URLSearchParams(location.search).get("role"),
     attempts: [],
     revisions: [],
     ledger: [
