@@ -1178,13 +1178,55 @@
     window.OfflineStore?.setKV(`last_progress::${sync.user.id}`, entry);
   }
 
+  // 考卷也算「上次進度」：開考卷、交卷、在考卷上寫字或訂正時都記下這份考卷，
+  // 首頁捷徑就回到整張考卷，不會跳到考卷裡某一題的單題練習。
+  function recordExamProgress(exam, session) {
+    if (!exam || !session || !sync?.user || sync.isViewingStudent()) return;
+    const entry = {
+      kind: "exam",
+      examId: exam.id,
+      clientSessionId: session.client_session_id || null,
+      subjectId: exam.subject_id,
+      status: session.status || "",
+      updatedAt: new Date().toISOString()
+    };
+    sync.writeLocalJson("last_progress", entry);
+    window.OfflineStore?.setKV(`last_progress::${sync.user.id}`, entry);
+  }
+
+  function isExamShown(ex, visibleSubIds) {
+    if (!ex || !visibleSubIds.has(ex.subject_id)) return false;
+    return sync.getVisibleMockExams(ex.subject_id).some((x) => x.id === ex.id);
+  }
+
+  // 只考卷才有的題目（is_exam_only）在章節裡找不到，捷徑改回到含這題的考卷。
+  function examContainingQuestion(qid, visibleSubIds) {
+    const exams = (sync.catalog.mockExams || []).filter((ex) => isExamShown(ex, visibleSubIds));
+    return exams.find((ex) => sync.mockExamQuestionIds(ex).includes(String(qid))) || null;
+  }
+
   function resolveLastProgress(visibleSubIds) {
     const candidates = [];
 
-    // 1. Local exact last-viewed question (only for self, not teacher inspecting student)
+    // 1. Local exact last-viewed question or exam (only for self, not teacher inspecting student)
+    let localExamQids = null;
     if (!sync.isViewingStudent()) {
       const local = sync.readLocalJson("last_progress", null);
-      if (local?.questionId) {
+      if (local?.kind === "exam" && local.examId) {
+        const ex = sync.catalog.byMockExamId?.get(local.examId);
+        if (isExamShown(ex, visibleSubIds)) {
+          // 交卷時錯題會自動收進錯題本，那些存檔比這筆紀錄晚一點點，不能拿來蓋掉考卷。
+          localExamQids = new Set(sync.mockExamQuestionIds(ex));
+          candidates.push({
+            kind: "exam",
+            exam: ex,
+            clientSessionId: local.clientSessionId || null,
+            status: local.status || "",
+            updatedAt: local.updatedAt || "",
+            ts: new Date(local.updatedAt || 0).getTime() || 0
+          });
+        }
+      } else if (local?.questionId) {
         const q = sync.catalog.byQuestionId.get(local.questionId);
         if (q && q.is_active !== false && sync.isQuestionShown(q) && visibleSubIds.has(q.subject_id)) {
           candidates.push({ q, updatedAt: local.updatedAt || "", ts: new Date(local.updatedAt || 0).getTime() || 0 });
@@ -1203,6 +1245,7 @@
       const q = sync.catalog.byQuestionId.get(att.question_id);
       if (!q || q.is_active === false || !sync.isQuestionShown(q) || !visibleSubIds.has(q.subject_id)) continue;
       if (q.is_exam_only && !isInMistakeBook(att)) continue;
+      if (localExamQids && localExamQids.has(String(q.id))) continue;
       const ts = new Date(at).getTime();
       if (!Number.isNaN(ts) && ts > latestTs) {
         latestTs = ts;
@@ -1214,7 +1257,12 @@
     if (!candidates.length) return null;
     candidates.sort((a, b) => b.ts - a.ts);
     const best = candidates[0];
+    if (best.kind === "exam") return best;
     const q = best.q;
+    if (q.is_exam_only) {
+      const ex = examContainingQuestion(q.id, visibleSubIds);
+      if (ex) return { kind: "exam", exam: ex, clientSessionId: null, status: "", updatedAt: best.updatedAt, ts: best.ts };
+    }
     const ch = sync.catalog.byChapterId.get(q.chapter_id);
     const row = sync.catalog.byRowId.get(q.row_id);
     const rowIdx = ch ? ch.rows.findIndex((r) => r.id === q.row_id) : -1;
@@ -1232,6 +1280,10 @@
   }
 
   async function jumpToLastProgress(target) {
+    if (target?.kind === "exam") {
+      await mockExam?.openFromShortcut(target.exam.id, target.clientSessionId);
+      return;
+    }
     if (!target?.q) return;
     const { q, ch, rowIdx, variantIdx } = target;
     state.currentSubjectId = q.subject_id;
@@ -1572,7 +1624,41 @@
     const resumeWrap = document.getElementById("resumeProgressWrap");
     if (resumeWrap) {
       const lastTarget = resolveLastProgress(visibleSubIds);
-      if (lastTarget) {
+      if (lastTarget?.kind === "exam") {
+        const { exam, status, updatedAt } = lastTarget;
+        const headingLabel = sync.isViewingStudent() ? "跳至學員上次進度" : "上次進度";
+        const kindText = sync.isPastPaperSubject(exam.subject_id) ? "歷屆試題" : "模擬考卷";
+        const statusBadge = status === "submitted"
+          ? `<span class="badge ok">已交卷</span>`
+          : status === "in_progress" ? `<span class="badge info">寫到一半</span>` : "";
+        const timeText = updatedAt ? `最後練習 ${F.formatShortDate(updatedAt)}` : "";
+        resumeWrap.classList.remove("hidden");
+        resumeWrap.innerHTML = `
+          <button type="button" class="resume-card" id="resumeProgressBtn">
+            <div class="resume-card-left">
+              <div class="resume-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+              </div>
+              <div style="min-width:0;">
+                <div class="resume-eyebrow">
+                  <span class="badge dark">${headingLabel}</span>
+                  <span>${kindText}</span>
+                  ${statusBadge}
+                </div>
+                <div class="resume-title">${F.escapeHtml(exam.title || "")}</div>
+                ${timeText ? `<div class="resume-sub">${F.escapeHtml(timeText)}</div>` : ""}
+              </div>
+            </div>
+            <span class="resume-cta">
+              <span>回到考卷</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
+            </span>
+          </button>`;
+        const resumeBtn = document.getElementById("resumeProgressBtn");
+        resumeBtn?.addEventListener("click", () => {
+          window.withButtonLoading(resumeBtn, () => jumpToLastProgress(lastTarget));
+        });
+      } else if (lastTarget) {
         const { q, ch, row, updatedAt } = lastTarget;
         const statusMeta = getQuestionStatusMeta(state.attempts[q.id]);
         const timeText = updatedAt ? `最後練習 ${F.formatShortDate(updatedAt)}` : "";
@@ -5120,6 +5206,7 @@
       getAttempt,
       isInMistakeBook,
       toggleQuestionBookmark,
+      onExamProgress: recordExamProgress,
       showView,
       showToast,
       updateTeacherBanners,

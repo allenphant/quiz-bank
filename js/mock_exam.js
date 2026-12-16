@@ -198,6 +198,7 @@
       this.getAttempt = opts.getAttempt;
       this.isInMistakeBook = opts.isInMistakeBook;
       this.toggleQuestionBookmark = opts.toggleQuestionBookmark;
+      this.onExamProgress = opts.onExamProgress;
       this.showView = opts.showView;
       this.showToast = opts.showToast;
       this.updateTeacherBanners = opts.updateTeacherBanners;
@@ -749,6 +750,35 @@
       return `<dl class="exam-facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
     }
 
+    // 首頁「上次進度」記下這份考卷（只記學生自己寫的，不記老師看學生）。
+    noteProgress() {
+      if (this.readOnlyMode || this.sync.isViewingStudent()) return;
+      if (!this.currentExam || !this.currentSession) return;
+      this.onExamProgress?.(this.currentExam, this.currentSession);
+    }
+
+    // 首頁捷徑：直接打開上次那份考卷（交過的看成績和訂正，寫到一半的繼續寫）。
+    async openFromShortcut(examId, clientSessionId = null) {
+      const exam = this.sync.catalog.byMockExamId.get(examId);
+      if (!exam) {
+        this.showToast("找不到此模擬考卷資料");
+        return;
+      }
+      const isPast = this.sync.isPastPaperSubject(exam.subject_id);
+      this.lobbyOriginView = isPast ? "past" : "subjects";
+      this.lobbySubjectId = isPast ? exam.subject_id : null;
+      this.returnToAdminOnExit = false;
+      this.sessions = await this.sync.loadMockExamSessions();
+      const timeOf = (x) => new Date(x?.updated_at || x?.submitted_at || x?.started_at || 0).getTime() || 0;
+      const mine = this.sessions.filter((x) => x.exam_id === examId).sort((a, b) => timeOf(b) - timeOf(a));
+      const session = (clientSessionId && mine.find((x) => x.client_session_id === clientSessionId)) || mine[0];
+      if (!session) {
+        await this.openLobby({ originView: this.lobbyOriginView, subjectId: this.lobbySubjectId });
+        return;
+      }
+      this.openExamSession(examId, session, { readOnly: this.sync.isViewingStudent() });
+    }
+
     async loadSessions() {
       this.sessions = await this.sync.loadMockExamSessions();
       return this.sessions;
@@ -823,6 +853,7 @@
       this.updateTeacherBanners();
       this.renderExamPaper();
       this.showView("examPaper");
+      this.noteProgress();
 
       if (this.currentSession.status === "in_progress" && !this.readOnlyMode) {
         this.startCountdownTimer();
@@ -1646,6 +1677,7 @@
           hExp.strokes.length + (hintInk?.overlayStrokes?.length || 0)
         );
         this.sync.saveMockExamSession(this.currentSession, { immediate: false });
+        this.noteProgress();
         emitExamInk(merged, qExp.pad_height);
         this.renderExamDots();
       };
@@ -1873,6 +1905,7 @@
         if (starBtn) {
           starBtn.addEventListener("click", () => {
             this.toggleQuestionBookmark(q, () => {
+              this.noteProgress();
               const nowStarred = this.isInMistakeBook(this.getAttempt(q));
               starBtn.classList.toggle("active", nowStarred);
               starBtn.innerHTML = `${nowStarred ? STAR_FILLED : STAR_OUTLINE}<span>${nowStarred ? "已在錯題本" : "加入錯題本"}</span>`;
@@ -1962,6 +1995,7 @@
       att.is_revealed = true;
       if (att.is_correct !== false) att.is_correct = false;
       this.sync.scheduleSaveAttempt(q, att, { immediate: true });
+      this.noteProgress();
     }
 
     confirmAndSubmit() {
@@ -2046,6 +2080,7 @@
       this.currentSession.status = "submitted";
       this.currentSession.submitted_at = new Date().toISOString();
       this.sync.saveMockExamSession(this.currentSession, { immediate: true });
+      this.noteProgress();
 
       // Update local sessions list
       const idx = this.sessions.findIndex((s) => s.client_session_id === this.currentSession.client_session_id);
