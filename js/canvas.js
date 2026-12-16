@@ -2382,10 +2382,19 @@
       QuestionInkController._offscreenObserver = new IntersectionObserver((entries) => {
         // Free the areas that left first, so a big jump never asks for new pixels
         // while the old ones are still held.
-        const ordered = [...entries].sort((a, b) => Number(a.isIntersecting) - Number(b.isIntersecting));
+        // Then hand pixels out nearest the middle of the screen first, so if memory runs
+        // short it is a card further away that goes blank, not the one being read.
+        const mid = (window.innerHeight || 800) / 2;
+        const dist = (e) => {
+          const r = e.boundingClientRect;
+          return r ? Math.abs((r.top + r.bottom) / 2 - mid) : 0;
+        };
+        const ordered = [...entries].sort((a, b) =>
+          (Number(a.isIntersecting) - Number(b.isIntersecting)) || (dist(a) - dist(b)));
         for (const entry of ordered) {
           const c = QuestionInkController._offscreenByEl.get(entry.target);
           if (!c) continue;
+          QuestionInkController._pressureReleased.delete(c);
           if (entry.isIntersecting) c.restoreOffscreen();
           else c.releaseOffscreen();
         }
@@ -2405,20 +2414,71 @@
       } catch (_) {}
     }
   };
+  // Stages a retry emptied although they were near the screen. They come back as soon
+  // as they scroll into view (the observer above only fires when they go far away).
+  QuestionInkController._pressureReleased = new Set();
+  QuestionInkController._pressureScrollBound = false;
+  QuestionInkController.restorePressureReleasedInView = function () {
+    const vh = window.innerHeight || 800;
+    for (const c of [...QuestionInkController._pressureReleased]) {
+      if (!c.stageEl || !c.stageEl.isConnected) {
+        QuestionInkController._pressureReleased.delete(c);
+        continue;
+      }
+      const r = c.stageEl.getBoundingClientRect();
+      if (r.bottom > -vh * 0.5 && r.top < vh * 1.5) {
+        QuestionInkController._pressureReleased.delete(c);
+        c.restoreOffscreen();
+      }
+    }
+  };
+  QuestionInkController.bindPressureScroll = function () {
+    if (QuestionInkController._pressureScrollBound) return;
+    QuestionInkController._pressureScrollBound = true;
+    let queued = false;
+    const onScroll = () => {
+      if (queued || !QuestionInkController._pressureReleased.size) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        QuestionInkController.restorePressureReleasedInView();
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+  };
+  // Still short of memory: empty every other stage that is not on the screen right now.
+  QuestionInkController.releaseOutsideViewNow = function (scope) {
+    const vh = window.innerHeight || 800;
+    for (const [el, c] of QuestionInkController._offscreenByEl) {
+      if (scope?.contains(el) || c.offscreenReleased) continue;
+      try {
+        const r = el.getBoundingClientRect();
+        if (r.bottom > 0 && r.top < vh) continue;
+        c.releaseOffscreen();
+        if (c.offscreenReleased) QuestionInkController._pressureReleased.add(c);
+      } catch (_) {}
+    }
+    if (QuestionInkController._pressureReleased.size) QuestionInkController.bindPressureScroll();
+  };
   QuestionInkController._broken = new Set();
   QuestionInkController.retryBrokenIn = function (scope) {
+    const brokenHere = () => [...QuestionInkController._broken].filter((c) => c.stageEl && scope?.contains(c.stageEl));
+    const tryAll = () => {
+      for (const c of brokenHere()) c.retryBrokenInk();
+      return brokenHere().length;
+    };
+    const before = brokenHere().length;
+    if (!before) return;
     QuestionInkController.releaseAllOffscreenNow();
-    let fixed = 0;
-    let still = 0;
-    for (const c of [...QuestionInkController._broken]) {
-      if (!c.stageEl || !scope?.contains(c.stageEl)) continue;
-      c.retryBrokenInk();
-      if (c.inkBroken) still += 1;
-      else fixed += 1;
+    let still = tryAll();
+    if (still) {
+      QuestionInkController.releaseOutsideViewNow(scope);
+      still = tryAll();
     }
-    if (fixed && !still && typeof window.__APP_TOAST__ === "function") window.__APP_TOAST__("筆跡已重新顯示");
+    if (!still && typeof window.__APP_TOAST__ === "function") window.__APP_TOAST__("筆跡已重新顯示");
   };
   QuestionInkController.unwatchOffscreen = function (ctrl) {
+    QuestionInkController._pressureReleased.delete(ctrl);
     if (!ctrl?.stageEl || QuestionInkController._offscreenByEl.get(ctrl.stageEl) !== ctrl) return;
     QuestionInkController._offscreenByEl.delete(ctrl.stageEl);
     try { QuestionInkController._offscreenObserver?.unobserve(ctrl.stageEl); } catch (_) {}
