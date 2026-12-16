@@ -1754,10 +1754,7 @@
       wrap.innerHTML = "";
       return;
     }
-    const names = list.slice(0, 3).map((q) => {
-      const ch = sync.catalog.byChapterId.get(q.chapter_id);
-      return [ch?.code, q.label].filter(Boolean).join(" ");
-    });
+    const names = list.slice(0, 3).map((q) => sync.questionPlace(q).full);
     const more = list.length > 3 ? ` 等 ${list.length} 題` : "";
     const newest = state.attempts[list[0].id]?.teacher_feedback_at;
     wrap.classList.remove("hidden");
@@ -1827,8 +1824,7 @@
     let sub = "";
     if (row.question_id) {
       const q = sync.catalog.byQuestionId?.get(row.question_id);
-      const ch = q ? sync.catalog.byChapterId.get(q.chapter_id) : null;
-      sub = q ? [ch?.code, q.label].filter(Boolean).join(" ") : "";
+      sub = q ? sync.questionPlace(q).full : "";
     } else if (row.rule_code === "exam_score") {
       const ex = sync.catalog.byMockExamId?.get(d.exam_id);
       sub = `${ex?.title || "模考"} 得分率 ${d.pct ?? "-"}%（達 ${d.tier_pct ?? "-"}% 級距）`;
@@ -2669,7 +2665,7 @@
           <div class="filter-item-main" data-open-idx="${idx}">
             <div class="filter-item-top">
               <span class="badge dark">${F.escapeHtml(ch?.code || "")}</span>
-              <strong style="font-size:14px;">${F.escapeHtml(q.label)}</strong>
+              <strong style="font-size:14px;"${q.label ? ` title="${F.escapeHtml(q.label)}"` : ""}>${F.escapeHtml(sync.questionPlace(q).text)}</strong>
               <span class="badge">${F.getTypeLabel(q.question_type)}</span>
               ${q.has_visual ? `<span class="badge info">附圖表</span>` : ""}
               ${(q.tags || []).slice(0, 3).map((t) => `<span class="badge">${F.escapeHtml(t)}</span>`).join("")}
@@ -2862,7 +2858,7 @@
       const q = state.playlistQuestions[idx];
       const ch = q ? sync.catalog.byChapterId.get(q.chapter_id) : null;
       document.getElementById("wsTitle").textContent = state.wsIsMistakeMode ? "錯題本" : "自訂練習清單";
-      document.getElementById("wsSub").textContent = `${ch?.code || ""}・${q?.label || ""}（${idx + 1} / ${state.playlistQuestions.length}）`;
+      document.getElementById("wsSub").textContent = `${q ? sync.questionPlace(q).full : (ch?.code || "")}（${idx + 1} / ${state.playlistQuestions.length}）`;
     }
   }
 
@@ -2956,7 +2952,7 @@
     const slides = getCurrentSlides();
     docStack.innerHTML = slides
       // 章節練習：每一組的題目從第 1 題重新編號（原本的出處標籤留在提示文字）
-      .map((q, idx) => `<div class="q-doc-item" data-qid="${F.escapeHtml(q.id)}" data-qidx="${idx}">${buildQuestionCardHtml(q, state.wsMode === "chapter" ? `第 ${idx + 1} 題` : null)}</div>`)
+      .map((q, idx) => `<div class="q-doc-item" data-qid="${F.escapeHtml(q.id)}" data-qidx="${idx}">${buildQuestionCardHtml(q, state.wsMode === "chapter" ? `第 ${idx + 1} 題` : (sync.questionPlace(q).place || null))}</div>`)
       .join("");
     renderNextSetCard();
 
@@ -4244,7 +4240,7 @@
         const ch = sync.catalog.byChapterId.get(q.chapter_id);
         return `
           <button type="button" class="btn ${active ? "primary" : ""}" data-jump-pl="${idx}" style="width:100%; justify-content:space-between; margin-bottom:8px; text-align:left; padding:10px 12px;">
-            <span>${idx + 1}. ${F.escapeHtml(ch?.code || "")} ${F.escapeHtml(q.label)}</span>
+            <span>${idx + 1}）${F.escapeHtml(sync.questionPlace(q).full)}</span>
             <span class="badge">${F.getTypeLabel(q.question_type)}</span>
           </button>`;
       }).join("");

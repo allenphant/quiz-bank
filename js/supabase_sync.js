@@ -980,6 +980,27 @@
       return this.isQuestionPublished(q) || this.canSeeTrialQuestions();
     }
 
+    // 題號跟目錄一樣：第幾組（章節裡的組序）・組名・組內第幾題。
+    // forStudent: 老師看學員作答時，用學員看得到的題目（只算已發行）來數，才會跟學員畫面一致。
+    // 不在一般練習組裡的題目（例如只出現在模考的題目）就沿用原本的題目名稱。
+    questionPlace(q, { forStudent = false } = {}) {
+      if (!q) return null;
+      const ch = this.catalog.byChapterId?.get(q.chapter_id) || null;
+      const row = this.catalog.byRowId?.get(q.row_id) || null;
+      const rowNum = row && ch && Array.isArray(ch.rows) ? ch.rows.indexOf(row) + 1 : 0;
+      let list = [];
+      if (row) {
+        list = forStudent
+          ? (row.allQuestions || []).filter((x) => x.id === q.id || this.isQuestionPublished(x))
+          : (row.questions || []);
+      }
+      const qNum = list.findIndex((x) => x.id === q.id) + 1;
+      const code = ch?.code || "";
+      const place = rowNum > 0 && qNum > 0 ? `${rowNum}. ${row.title || ""}・第 ${qNum} 題` : "";
+      const text = place || q.label || q.id || "";
+      return { code, place, text, full: [code, text].filter(Boolean).join("・"), label: q.label || "" };
+    }
+
     // Questions of a chapter that are still 試寫 (not 退回, not taken down), mock-exam-only
     // questions included, so releasing a chapter also releases its exam questions.
     chapterTrialQuestions(chapterId) {
