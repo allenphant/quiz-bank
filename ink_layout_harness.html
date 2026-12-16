@@ -24,7 +24,7 @@ const F = window.ChemFormat;
 const hp = new URLSearchParams(location.hash.slice(1));
 const qid = hp.get("q"); const W = +(hp.get("w")||1020); const padH = +(hp.get("pad")||260);
 const strokes = (hp.get("s")||"").split("|").filter(Boolean).map(s=>s.trim().split(/\s+/).map(p=>{const [x,y]=p.split(",").map(Number);return {nx:x/1000,y};}));
-const q = DATA[qid];
+let q = DATA[qid] || DATA[Object.keys(DATA)[0]];
 function cardHtml(){
   const opts=q.opts||[]; const maxLen=opts.reduce((m,o)=>Math.max(m,F.visibleTextLength(o)),0);
   const cls=maxLen<=16?"q-options compact":"q-options stacked";
@@ -52,4 +52,31 @@ function draw(p){
 }
 function go(){document.getElementById("meas").textContent=[draw(pOld),draw(pNow)].join("\n");}
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(()=>setTimeout(go,400));
+</script>
+<script>
+if (new URLSearchParams(location.search).get("mode")==="rects") {
+  document.getElementById("row").innerHTML="";
+  const out={};
+  const host=document.createElement("div"); document.body.appendChild(host);
+  function rectsOf(card){
+    const st=card.querySelector(".q-stage"); const r0=st.getBoundingClientRect(); const R=[];
+    const push=(r)=>{ if(r.width<2||r.height<2) return; R.push([Math.round(r.left-r0.left),Math.round(r.top-r0.top),Math.round(r.right-r0.left),Math.round(r.bottom-r0.top)]); };
+    // text lines of the stem: merge client rects per line
+    const tw=document.createTreeWalker(card.querySelector(".q-stem-text"),NodeFilter.SHOW_TEXT); let n; const lines={};
+    while((n=tw.nextNode())){ if(!n.textContent.trim()) continue; const rg=document.createRange(); rg.selectNodeContents(n);
+      for(const r of rg.getClientRects()){ const k=Math.round((r.top+r.bottom)/2/9); const L=lines[k]; if(!L) lines[k]={l:r.left,t:r.top,r:r.right,b:r.bottom}; else {L.l=Math.min(L.l,r.left);L.t=Math.min(L.t,r.top);L.r=Math.max(L.r,r.right);L.b=Math.max(L.b,r.bottom);} } }
+    for(const k in lines){const L=lines[k]; push({left:L.l,top:L.t,right:L.r,bottom:L.b,width:L.r-L.l,height:L.b-L.t});}
+    card.querySelectorAll(".q-svg-box,.opt-btn,.q-given,.mini-tbl").forEach(e=>push(e.getBoundingClientRect()));
+    const pad=card.querySelector(".q-pad").getBoundingClientRect();
+    return {w:st.offsetWidth, pad:Math.round(pad.top-r0.top), r:R};
+  }
+  (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(()=>setTimeout(()=>{
+    for(const id of Object.keys(DATA)){ q=DATA[id];
+      for(const [cls,w] of [["old",1020],["now",792]]){
+        const d=document.createElement("div"); d.className="panel "+cls; d.style.width=w+"px"; d.innerHTML=cardHtml(); host.appendChild(d);
+        (out[id]=out[id]||{})[cls]=rectsOf(d); d.remove();
+      } }
+    const pre=document.getElementById("meas"); pre.textContent=JSON.stringify(out);
+  },500));
+}
 </script></body></html>
