@@ -1992,11 +1992,14 @@ html, body {
 
 #mobileMenuBtn { display: none; }
 
+/* 手機寬度：長路徑、帳號不要把頁面撐寬 */
+code { overflow-wrap: anywhere; }
+
 /* Responsive (iPad Portrait & Narrow Screens) */
 @media (max-width: 920px) {
   #mobileMenuBtn { display: inline-flex; }
-  .admin-grid-2 { grid-template-columns: 1fr; }
-  .editor-grid { grid-template-columns: 1fr; }
+  .admin-grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .editor-grid { grid-template-columns: minmax(0, 1fr); }
   .q-stem-grid { flex-direction: column; }
   .admin-sidebar {
     position: fixed;
