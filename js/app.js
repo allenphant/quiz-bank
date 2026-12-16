@@ -1284,6 +1284,12 @@
     if (!sync?.user) return;
     const look = currentAccountLook(fallbackName);
     document.querySelectorAll(".avatar-menu-btn .profile-entry-avatar").forEach((el) => paintAvatarEl(el, look));
+    // 頭貼換人時，右上角的代幣也要換成同一個人的（看學員時是學員的，回來是自己的）。
+    // The token code is declared further down, so guard against running before it exists.
+    try {
+      paintAvatarCoins();
+      if (tokenState.userId !== tokenTargetUserId()) refreshTokens({ quiet: true });
+    } catch (_) {}
   }
   window.addEventListener("app-settings-changed", (e) => {
     if (e.detail?.key !== "profile" && e.detail?.key !== "*") return;
@@ -2164,10 +2170,12 @@
     return String(tokenBalance(tokenState.data));
   }
 
-  // 頭貼右上角常駐的代幣數字（硬幣圖示 + 數字）。只顯示自己的餘額；看學員時不顯示。
-  // A coin in flight holds the old number (avatarCoinHold, declared by the avatar menu) until it lands.
+  // 頭貼右上角常駐的代幣數字（硬幣圖示 + 數字），和頭貼是同一個人：平常是自己的餘額，
+  // 看學員作答時是那位學員的餘額（currentTokenBalanceText 只回傳目前這個人載好的數字）。
+  // A coin in flight holds the old number (avatarCoinHold, declared by the avatar menu) until it lands;
+  // coins only fly on one's own account.
   function paintAvatarCoins() {
-    const n = sync.isViewingStudent() ? null : (avatarCoinHold !== null ? avatarCoinHold : currentTokenBalanceText());
+    const n = (!sync.isViewingStudent() && avatarCoinHold !== null) ? avatarCoinHold : currentTokenBalanceText();
     document.querySelectorAll(".avatar-menu-btn").forEach((b) => {
       const badge = b.querySelector(".avatar-coin");
       if (!badge) return;
