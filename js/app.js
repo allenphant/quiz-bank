@@ -4842,6 +4842,7 @@
 
     const checkForUpdatesAndSync = async () => {
       if (!sync?.checkOnline()) return;
+      sync.reportAppClient?.();
       const now = Date.now();
       if (now - lastUpdateCheckAt < 20000) return;
       lastUpdateCheckAt = now;
@@ -4970,6 +4971,8 @@
     setTopLoading(true);
     try {
       updateTeacherBanners();
+      // Tell the server which version this device runs (shown in 學員管理).
+      if (!isOfflineBoot) sync?.reportAppClient?.({ force: true });
       // Admins land on the same answering view as students (Allen, Dec 12);
       // the back office is one tap away in the left menu or the 管理後台 button.
       await openSubjectHub();
