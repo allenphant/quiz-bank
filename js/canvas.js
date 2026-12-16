@@ -630,6 +630,10 @@
       this.minPadHeight = typeof opts.minPadHeight === "number" ? opts.minPadHeight : 160;
       this.ignoreButtonsForPen = Boolean(opts.ignoreButtonsForPen);
       this.ctx = this.canvas.getContext("2d");
+      // Set when this canvas cannot draw (iPad Safari ran out of canvas memory). The
+      // strokes are still in memory and in the cloud; writing is locked until a retry
+      // draws them again, so a blank canvas can never be saved over the real ink.
+      this.inkBroken = false;
       this.getToolState = opts.getToolState;
       this.getScale = opts.getScale || (() => 1);
       this.onActivate = opts.onActivate;
@@ -642,7 +646,8 @@
       // A pen stroke that leaves this stage and enters one of them carries on there.
       this.getHandoffTargets = opts.getHandoffTargets || null;
       this._lastClient = null;
-      this.isReadOnly = opts.isReadOnly || (() => false);
+      const baseReadOnly = opts.isReadOnly || (() => false);
+      this.isReadOnly = () => this.inkBroken || baseReadOnly();
 
       this.strokes = [];
       this.bgStrokes = [];
@@ -785,7 +790,8 @@
         return;
       }
       const cardScale = Math.max(1, this.getScale() || 1);
-      let renderDpr = Math.min((window.devicePixelRatio || 1) * cardScale, 2.5);
+      // 2x is sharp enough on iPad and a third lighter than 2.5x (v.95).
+      let renderDpr = Math.min((window.devicePixelRatio || 1) * cardScale, 2);
       // Cap total backing-store pixels per canvas (~18 MB max) for rock-solid iPadOS Safari stability
       const MAX_CANVAS_PIXELS = 4500000;
       const fullW = baseW + INK_BLEED_X * 2;
@@ -796,9 +802,18 @@
       }
       const w = Math.max(1, Math.round(fullW * renderDpr));
       const h = Math.max(1, Math.round(fullH * renderDpr));
+      let freshPixels = false;
       if (this.canvas.width !== w || this.canvas.height !== h) {
         this.canvas.width = w;
         this.canvas.height = h;
+        freshPixels = true;
+      }
+      if (freshPixels || this.inkBroken) {
+        if (!this.probeCanvas()) {
+          this.markInkBroken();
+          return;
+        }
+        if (this.inkBroken) this.clearInkBroken();
       }
       if (!this._bleedStyled) {
         this._bleedStyled = true;
@@ -2147,8 +2162,115 @@
       this.syncCanvasSize();
     }
 
+    // Can this canvas still draw? iPad Safari stops giving pixels once all canvases
+    // together pass its memory limit: getContext comes back null, or drawing silently
+    // does nothing. Paint one pixel in the corner margin and read it back.
+    probeCanvas() {
+      try {
+        if (!this.ctx) this.ctx = this.canvas.getContext("2d");
+        const ctx = this.ctx;
+        if (!ctx) return false;
+        if (typeof ctx.isContextLost === "function" && ctx.isContextLost()) return false;
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = "source-over";
+        ctx.fillStyle = "#000";
+        ctx.fillRect(0, 0, 1, 1);
+        const a = ctx.getImageData(0, 0, 1, 1).data[3];
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.restore();
+        return a > 0;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    // One notice per question card, on its writing area, however many areas broke.
+    brokenNoticeHost() {
+      const card = this.stageEl?.closest?.(".q-card") || null;
+      const host = (card && card.querySelector(".q-stage")) || this.stageEl;
+      return { card, host };
+    }
+
+    markInkBroken() {
+      const wasBroken = this.inkBroken;
+      this.inkBroken = true;
+      QuestionInkController._broken.add(this);
+      // A canvas that cannot draw should not hold memory either; the retry sizes it again.
+      try {
+        if (this.canvas && (this.canvas.width || this.canvas.height)) {
+          this.canvas.width = 0;
+          this.canvas.height = 0;
+        }
+      } catch (_) {}
+      this.stageEl?.classList.add("ink-broken");
+      const { card, host } = this.brokenNoticeHost();
+      if (host && !host.querySelector(".ink-broken-retry")) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ink-load-retry ink-broken-retry";
+        btn.textContent = "筆跡暫時顯示不出來（筆跡都還在）・點此重試";
+        btn.addEventListener("pointerdown", (e) => e.stopPropagation());
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          QuestionInkController.retryBrokenIn(card || host);
+        });
+        host.appendChild(btn);
+      }
+      if (!wasBroken) {
+        try {
+          window.dispatchEvent(new CustomEvent("ink-canvas-broken", { detail: { key: this.key } }));
+        } catch (_) {}
+      }
+    }
+
+    clearInkBroken() {
+      this.inkBroken = false;
+      QuestionInkController._broken.delete(this);
+      this.stageEl?.classList.remove("ink-broken");
+      const { card, host } = this.brokenNoticeHost();
+      const scope = card || host;
+      if (!scope) return;
+      for (const c of QuestionInkController._broken) {
+        if (c.stageEl && scope.contains(c.stageEl)) return; // another area here is still blank
+      }
+      scope.querySelectorAll(".ink-broken-retry").forEach((el) => el.remove());
+    }
+
+    // Free the canvases far from the screen first, then size and redraw this one.
+    retryBrokenInk() {
+      try {
+        this.canvas.width = 0;
+        this.canvas.height = 0;
+      } catch (_) {}
+      this.offscreenReleased = false;
+      this.syncCanvasSize();
+    }
+
     redrawAll() {
       if (this.offscreenReleased) return;
+      if (!this.ctx && !this.probeCanvas()) {
+        this.markInkBroken();
+        return;
+      }
+      // Drawing on a starved canvas fails silently, so only a fresh probe may lift the notice.
+      // A size pass that stopped early never set the scale, so redo it before drawing.
+      if (this.inkBroken) {
+        if (!this.probeCanvas()) return;
+        this.clearInkBroken();
+        this.syncCanvasSize();
+        return;
+      }
+      try {
+        this.redrawAllInner();
+      } catch (err) {
+        console.warn("ink redraw failed", this.key, err);
+        this.markInkBroken();
+      }
+    }
+
+    redrawAllInner() {
       const ctx = this.ctx;
       const dpr = this.dpr || 1;
       const w = this.logicalWidth || 1;
@@ -2232,6 +2354,7 @@
       if (this.resizeObserver) this.resizeObserver.disconnect();
       if (this.eraserCursorEl?.parentNode) this.eraserCursorEl.parentNode.removeChild(this.eraserCursorEl);
       if (this.lassoMenuEl?.parentNode) this.lassoMenuEl.parentNode.removeChild(this.lassoMenuEl);
+      if (this.inkBroken) this.clearInkBroken();
       // iPad Safari keeps a canvas's pixels until the element itself is collected, and
       // counts them against a small total; past it new canvases come up blank. Give the
       // memory back now (every caller re-renders with fresh canvases after destroy).
@@ -2257,18 +2380,131 @@
     if (!ctrl?.stageEl || typeof IntersectionObserver !== "function") return;
     if (!QuestionInkController._offscreenObserver) {
       QuestionInkController._offscreenObserver = new IntersectionObserver((entries) => {
-        for (const entry of entries) {
+        // Free the areas that left first, so a big jump never asks for new pixels
+        // while the old ones are still held.
+        // Then hand pixels out nearest the middle of the screen first, so if memory runs
+        // short it is a card further away that goes blank, not the one being read.
+        const mid = (window.innerHeight || 800) / 2;
+        const dist = (e) => {
+          const r = e.boundingClientRect;
+          return r ? Math.abs((r.top + r.bottom) / 2 - mid) : 0;
+        };
+        const ordered = [...entries].sort((a, b) =>
+          (Number(a.isIntersecting) - Number(b.isIntersecting)) || (dist(a) - dist(b)));
+        let freed = 0;
+        for (const entry of ordered) {
           const c = QuestionInkController._offscreenByEl.get(entry.target);
           if (!c) continue;
+          QuestionInkController._pressureReleased.delete(c);
           if (entry.isIntersecting) c.restoreOffscreen();
-          else c.releaseOffscreen();
+          else {
+            const held = !c.offscreenReleased;
+            c.releaseOffscreen();
+            if (held && c.offscreenReleased) freed += 1;
+          }
         }
+        // Pixels just came free: areas near the screen that went blank earlier try again.
+        if (freed) QuestionInkController.retryBrokenNearScreen();
       }, { root: null, rootMargin: "150% 0px 150% 0px", threshold: 0 });
     }
     QuestionInkController._offscreenByEl.set(ctrl.stageEl, ctrl);
     QuestionInkController._offscreenObserver.observe(ctrl.stageEl);
   };
+  // Before a retry: let every watched stage that is not near the screen give its pixels back.
+  QuestionInkController.releaseAllOffscreenNow = function () {
+    const vh = window.innerHeight || 800;
+    for (const [el, c] of QuestionInkController._offscreenByEl) {
+      try {
+        const r = el.getBoundingClientRect();
+        const near = r.height > 0 && r.bottom > -vh * 1.5 && r.top < vh * 2.5;
+        if (!near) c.releaseOffscreen();
+      } catch (_) {}
+    }
+  };
+  // Stages a retry emptied although they were near the screen. They come back as soon
+  // as they scroll into view (the observer above only fires when they go far away).
+  QuestionInkController._pressureReleased = new Set();
+  QuestionInkController._pressureScrollBound = false;
+  QuestionInkController.restorePressureReleasedInView = function () {
+    const vh = window.innerHeight || 800;
+    for (const c of [...QuestionInkController._pressureReleased]) {
+      if (!c.stageEl || !c.stageEl.isConnected) {
+        QuestionInkController._pressureReleased.delete(c);
+        continue;
+      }
+      const r = c.stageEl.getBoundingClientRect();
+      if (r.bottom > -vh * 0.5 && r.top < vh * 1.5) {
+        QuestionInkController._pressureReleased.delete(c);
+        c.restoreOffscreen();
+      }
+    }
+  };
+  QuestionInkController.bindPressureScroll = function () {
+    if (QuestionInkController._pressureScrollBound) return;
+    QuestionInkController._pressureScrollBound = true;
+    let queued = false;
+    const onScroll = () => {
+      if (queued || !QuestionInkController._pressureReleased.size) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        QuestionInkController.restorePressureReleasedInView();
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+  };
+  // Still short of memory: empty every other stage that is not on the screen right now.
+  QuestionInkController.releaseOutsideViewNow = function (scope) {
+    const vh = window.innerHeight || 800;
+    for (const [el, c] of QuestionInkController._offscreenByEl) {
+      if (scope?.contains(el) || c.offscreenReleased) continue;
+      try {
+        const r = el.getBoundingClientRect();
+        if (r.bottom > 0 && r.top < vh) continue;
+        c.releaseOffscreen();
+        if (c.offscreenReleased) QuestionInkController._pressureReleased.add(c);
+      } catch (_) {}
+    }
+    if (QuestionInkController._pressureReleased.size) QuestionInkController.bindPressureScroll();
+  };
+  QuestionInkController._broken = new Set();
+  // Quietly retry blank areas near the screen, nearest the middle first.
+  QuestionInkController.retryBrokenNearScreen = function () {
+    if (!QuestionInkController._broken.size) return;
+    const vh = window.innerHeight || 800;
+    const mid = vh / 2;
+    const near = [];
+    for (const c of QuestionInkController._broken) {
+      if (!c.stageEl || !c.stageEl.isConnected || c.offscreenReleased) continue;
+      const r = c.stageEl.getBoundingClientRect();
+      if (r.height > 0 && r.bottom > -vh * 1.5 && r.top < vh * 2.5) {
+        near.push([Math.abs((r.top + r.bottom) / 2 - mid), c]);
+      }
+    }
+    near.sort((a, b) => a[0] - b[0]);
+    for (const [, c] of near) {
+      c.retryBrokenInk();
+      if (c.inkBroken) break; // still short of memory; the rest would fail too
+    }
+  };
+  QuestionInkController.retryBrokenIn = function (scope) {
+    const brokenHere = () => [...QuestionInkController._broken].filter((c) => c.stageEl && scope?.contains(c.stageEl));
+    const tryAll = () => {
+      for (const c of brokenHere()) c.retryBrokenInk();
+      return brokenHere().length;
+    };
+    const before = brokenHere().length;
+    if (!before) return;
+    QuestionInkController.releaseAllOffscreenNow();
+    let still = tryAll();
+    if (still) {
+      QuestionInkController.releaseOutsideViewNow(scope);
+      still = tryAll();
+    }
+    if (!still && typeof window.__APP_TOAST__ === "function") window.__APP_TOAST__("筆跡已重新顯示");
+  };
   QuestionInkController.unwatchOffscreen = function (ctrl) {
+    QuestionInkController._pressureReleased.delete(ctrl);
     if (!ctrl?.stageEl || QuestionInkController._offscreenByEl.get(ctrl.stageEl) !== ctrl) return;
     QuestionInkController._offscreenByEl.delete(ctrl.stageEl);
     try { QuestionInkController._offscreenObserver?.unobserve(ctrl.stageEl); } catch (_) {}
