@@ -2941,7 +2941,8 @@
 
     const slides = getCurrentSlides();
     docStack.innerHTML = slides
-      .map((q, idx) => `<div class="q-doc-item" data-qid="${F.escapeHtml(q.id)}" data-qidx="${idx}">${buildQuestionCardHtml(q)}</div>`)
+      // 章節練習：每一組的題目從第 1 題重新編號（原本的出處標籤留在提示文字）
+      .map((q, idx) => `<div class="q-doc-item" data-qid="${F.escapeHtml(q.id)}" data-qidx="${idx}">${buildQuestionCardHtml(q, state.wsMode === "chapter" ? `第 ${idx + 1} 題` : null)}</div>`)
       .join("");
     renderNextSetCard();
 
@@ -2983,7 +2984,7 @@
     }
   }
 
-  function buildQuestionCardHtml(q) {
+  function buildQuestionCardHtml(q, numLabel = null) {
     const att = getAttempt(q);
     const ch = sync.catalog.byChapterId.get(q.chapter_id);
     // A chapter sets its own self-check list (chapters.checks); this is only the fallback.
@@ -3024,7 +3025,7 @@
         <div class="q-card-header">
           <div class="q-meta-left">
             <span class="badge dark">${F.escapeHtml(q.variant_label)}</span>
-            <strong>${F.escapeHtml(q.label)}</strong>
+            <strong${numLabel && q.label ? ` title="${F.escapeHtml(q.label)}"` : ""}>${F.escapeHtml(numLabel || q.label)}</strong>
             <span class="${statusMeta.cls ? `badge ${statusMeta.cls}` : "badge"}" data-q-status-badge>${statusMeta.text}</span>
             ${(!sync.isViewingStudent() && hasUnseenFeedback(att)) ? `<span class="badge err" data-new-feedback-badge>老師新批改</span>` : ""}
             ${(sync.isViewingStudent() && att.teacher_feedback_at)
@@ -4160,7 +4161,8 @@
         const done = r.questions.filter((q) => isAttemptDone(state.attempts[q.id])).length;
         return `
           <button type="button" class="btn ${active ? "primary" : ""}" data-jump-row="${idx}" style="width:100%; justify-content:space-between; margin-bottom:8px; text-align:left; white-space:normal; padding:10px 12px;">
-            <div>
+            <span class="toc-num">${idx + 1}</span>
+            <div style="flex:1; min-width:0;">
               <div style="font-size:11.5px; opacity:0.75;">${F.escapeHtml(r.cat_short)}</div>
               <div style="font-weight:600; font-size:13.5px;">${F.escapeHtml(r.title)}</div>
             </div>
