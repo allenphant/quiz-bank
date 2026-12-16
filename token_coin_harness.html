@@ -1039,6 +1039,15 @@
   (function () {
     const m = window.__QUIZ_MOCK__;
     if (m._role) m.profile.role = m._role;
+    if (m._role === "teacher") {
+      m.students = [
+        { id: "s1", email: "chen-yu@example.com", display_name: "陳同學", role: "student", allowed_subjects: null, created_at: "2026-12-01T00:00:00Z", is_archived: false },
+        { id: "s2", email: "viola@example.com", display_name: "Viola 很長很長的名字測試", role: "student", allowed_subjects: null, created_at: "2026-12-02T00:00:00Z", is_archived: false }
+      ];
+      m.attempts = (m.attempts || []).concat([
+        { id: 901, user_id: "s1", question_id: "t_q3", attempt_count: 1, is_revealed: true, is_correct: false, bookmarked: true, review_status: "needs_review", student_updated_at: new Date().toISOString(), updated_at: new Date().toISOString(), strokes: [], selected_options: [] }
+      ]);
+    }
     if (!/overflow=1/.test(location.search)) return;
     const out = document.createElement("pre");
     out.id = "__ovf";
