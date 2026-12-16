@@ -1014,9 +1014,7 @@
   document.addEventListener=function(t,f,o){ if(t==="DOMContentLoaded"&&document.readyState!=="loading"){ setTimeout(f,0); return; } return origAdd(t,f,o); };
   async function go(){
     var m=location.hash.match(/s=([^&]+)/); var qm=location.hash.match(/q=([^&]+)/);
-    var b64=m[1].replace(/-/g,"+").replace(/_/g,"/"); var bin=atob(b64); var u=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
-    var txt=await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("deflate"))).text();
-    var strokes=JSON.parse(txt);
+    var strokes=[];
     var q=await (await fetch("./mock_q.json")).json(); var N=+((location.hash.match(/n=(\d+)/)||[])[1]||7); var qs=[q]; for(var k=1;k<N;k++){ var c=JSON.parse(JSON.stringify(q)); c.id=q.id+"_c"+k; c.sort_order=(q.sort_order||0)+k; c.label="延伸類題 "+k+"-E"; if(k===2) c.review_status="draft"; qs.push(c);} if(/dpr=2/.test(location.hash)) Object.defineProperty(window,"devicePixelRatio",{get:function(){return 2;}});
     var uid="715f2809-c0f4-4966-8c8c-1624a52e08f0";
     var a={id:264,user_id:uid,subject_id:q.subject_id,chapter_id:q.chapter_id,question_id:q.id,strokes:strokes,teacher_strokes:[],pad_height:260,attempt_count:2,is_revealed:true,is_correct:true,self_checks:[false,false,false,false],selected_options:[],bookmarked:false,review_status:"none",has_strokes:true,stroke_count:strokes.length,student_updated_at:"2026-12-10T03:42:51Z",updated_at:"2026-12-16T15:11:36Z",solve_seconds:369,review_seconds:1603,opened_hint:false,opened_concept:false,teacher_note:""};
