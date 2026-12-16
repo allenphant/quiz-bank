@@ -23,7 +23,9 @@ const DATA = {"ch3_solution_q02": {"stem": "甲、乙、丙均為純物質，其
 const F = window.ChemFormat;
 const hp = new URLSearchParams(location.hash.slice(1));
 const qid = hp.get("q"); const W = +(hp.get("w")||1020); const padH = +(hp.get("pad")||260);
-const strokes = (hp.get("s")||"").split("|").filter(Boolean).map(s=>s.trim().split(/\s+/).map(p=>{const [x,y]=p.split(",").map(Number);return {nx:x/1000,y};}));
+const parseS = t => (t||"").split("|").filter(Boolean).map(s=>s.trim().split(/\s+/).map(p=>{const [x,y]=p.split(",").map(Number);return {nx:x/1000,y};}));
+const strokes = parseS(hp.get("s"));
+const strokes2 = hp.get("s2") ? parseS(hp.get("s2")) : null;
 let q = DATA[qid] || DATA[Object.keys(DATA)[0]];
 function cardHtml(){
   const opts=q.opts||[]; const maxLen=opts.reduce((m,o)=>Math.max(m,F.visibleTextLength(o)),0);
@@ -45,7 +47,8 @@ function draw(p){
   const st=p.querySelector(".q-stage"); const w=st.offsetWidth,h=st.offsetHeight;
   const c=document.createElement("canvas"); c.className="inkc"; c.width=w*2; c.height=h*2; c.style.width=w+"px"; c.style.height=h+"px";
   st.appendChild(c); const g=c.getContext("2d"); g.scale(2,2); g.strokeStyle="rgba(220,38,38,.9)"; g.lineWidth=2.2; g.lineCap="round"; g.lineJoin="round";
-  for(const s of strokes){g.beginPath(); s.forEach((pt,i)=>{const x=pt.nx*w; i?g.lineTo(x,pt.y):g.moveTo(x,pt.y);}); if(s.length==1)g.lineTo(s[0].nx*w+.5,s[0].y); g.stroke();}
+  const list = (p.classList.contains("now") && strokes2) ? strokes2 : strokes;
+  for(const s of list){g.beginPath(); s.forEach((pt,i)=>{const x=pt.nx*w; i?g.lineTo(x,pt.y):g.moveTo(x,pt.y);}); if(s.length==1)g.lineTo(s[0].nx*w+.5,s[0].y); g.stroke();}
   const r0=st.getBoundingClientRect().top; const y=e=>e?Math.round(e.getBoundingClientRect().top-r0):"-";
   const b=e=>e?Math.round(e.getBoundingClientRect().bottom-r0):"-";
   return `${p.className.split(" ")[1]} stageW=${w} stem=${y(p.querySelector(".q-stem-text"))}-${b(p.querySelector(".q-stem-text"))} svg=${y(p.querySelector(".q-svg-box"))}-${b(p.querySelector(".q-svg-box"))} opts=${y(p.querySelector(".q-options"))}-${b(p.querySelector(".q-options"))} pad=${y(p.querySelector(".q-pad"))}`;
@@ -77,6 +80,30 @@ if (new URLSearchParams(location.search).get("mode")==="rects") {
         (out[id]=out[id]||{})[cls]=rectsOf(d); d.remove();
       } }
     const pre=document.getElementById("meas"); pre.textContent=JSON.stringify(out);
+  },500));
+}
+</script>
+<script>
+if (new URLSearchParams(location.search).get("mode")==="chars") {
+  document.getElementById("row").innerHTML="";
+  const ids=(new URLSearchParams(location.search).get("ids")||"").split(",").filter(Boolean);
+  const out={}; const host=document.createElement("div"); document.body.appendChild(host);
+  function info(card){
+    const st=card.querySelector(".q-stage"); const r0=st.getBoundingClientRect();
+    const box=e=>{const r=e.getBoundingClientRect();return [Math.round(r.left-r0.left),Math.round(r.top-r0.top),Math.round(r.right-r0.left),Math.round(r.bottom-r0.top)];};
+    const C=[]; const tw=document.createTreeWalker(card.querySelector(".q-stem-text"),NodeFilter.SHOW_TEXT); let n;
+    while((n=tw.nextNode())){ const t=n.textContent; for(let i=0;i<t.length;i++){ if(/\s/.test(t[i])) continue; const rg=document.createRange(); rg.setStart(n,i); rg.setEnd(n,i+1); const r=rg.getBoundingClientRect(); if(r.width<1) {C.push(null);continue;} C.push([Math.round((r.left+r.right)/2-r0.left),Math.round((r.top+r.bottom)/2-r0.top)]); } }
+    const fig=card.querySelector(".q-svg-box");
+    return {w:st.offsetWidth, pad:Math.round(card.querySelector(".q-pad").getBoundingClientRect().top-r0.top), fig:fig?box(fig):null,
+      opts:[...card.querySelectorAll(".opt-btn")].map(box), stem:box(card.querySelector(".q-stem-text")), c:C};
+  }
+  (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(()=>setTimeout(()=>{
+    for(const id of ids){ q=DATA[id];
+      for(const [cls,w] of [["old",1020],["now",792]]){
+        const d=document.createElement("div"); d.className="panel "+cls; d.style.width=w+"px"; d.innerHTML=cardHtml(); host.appendChild(d);
+        (out[id]=out[id]||{})[cls]=info(d); d.remove();
+      } }
+    document.getElementById("meas").textContent=JSON.stringify(out);
   },500));
 }
 </script></body></html>
