@@ -1571,6 +1571,12 @@
         const statusMeta = getQuestionStatusMeta(state.attempts[q.id]);
         const timeText = updatedAt ? `最後練習 ${F.formatShortDate(updatedAt)}` : "";
         const headingLabel = sync.isViewingStudent() ? "跳至學員上次進度" : "上次進度";
+        // 跟目錄一樣的編號：第幾組・組名・組內第幾題
+        const rowNum = row && Array.isArray(ch?.rows) ? ch.rows.indexOf(row) + 1 : 0;
+        const qNum = row && Array.isArray(row.questions) ? row.questions.findIndex((x) => x.id === q.id) + 1 : 0;
+        const resumeTitle = rowNum > 0 && qNum > 0
+          ? `${rowNum}. ${row.title || ""}・第 ${qNum} 題`
+          : `${q.label || ""}${row?.title ? `・${row.title}` : ""}`;
         resumeWrap.classList.remove("hidden");
         resumeWrap.innerHTML = `
           <button type="button" class="resume-card" id="resumeProgressBtn">
@@ -1584,7 +1590,7 @@
                   <span>${F.escapeHtml(ch?.code && !String(ch?.title || "").startsWith(ch.code) ? `${ch.code} ${ch?.title || ""}` : (ch?.title || ""))}</span>
                   <span class="${statusMeta.cls ? `badge ${statusMeta.cls}` : "badge"}">${statusMeta.text}</span>
                 </div>
-                <div class="resume-title">${F.escapeHtml(q.label)}${row?.title ? `・${F.escapeHtml(row.title)}` : ""}</div>
+                <div class="resume-title">${F.escapeHtml(resumeTitle)}</div>
                 ${timeText ? `<div class="resume-sub">${F.escapeHtml(timeText)}</div>` : ""}
               </div>
             </div>
@@ -2941,7 +2947,8 @@
 
     const slides = getCurrentSlides();
     docStack.innerHTML = slides
-      .map((q, idx) => `<div class="q-doc-item" data-qid="${F.escapeHtml(q.id)}" data-qidx="${idx}">${buildQuestionCardHtml(q)}</div>`)
+      // 章節練習：每一組的題目從第 1 題重新編號（原本的出處標籤留在提示文字）
+      .map((q, idx) => `<div class="q-doc-item" data-qid="${F.escapeHtml(q.id)}" data-qidx="${idx}">${buildQuestionCardHtml(q, state.wsMode === "chapter" ? `第 ${idx + 1} 題` : null)}</div>`)
       .join("");
     renderNextSetCard();
 
@@ -2983,7 +2990,7 @@
     }
   }
 
-  function buildQuestionCardHtml(q) {
+  function buildQuestionCardHtml(q, numLabel = null) {
     const att = getAttempt(q);
     const ch = sync.catalog.byChapterId.get(q.chapter_id);
     // A chapter sets its own self-check list (chapters.checks); this is only the fallback.
@@ -3024,7 +3031,7 @@
         <div class="q-card-header">
           <div class="q-meta-left">
             <span class="badge dark">${F.escapeHtml(q.variant_label)}</span>
-            <strong>${F.escapeHtml(q.label)}</strong>
+            <strong${numLabel && q.label ? ` title="${F.escapeHtml(q.label)}"` : ""}>${F.escapeHtml(numLabel || q.label)}</strong>
             <span class="${statusMeta.cls ? `badge ${statusMeta.cls}` : "badge"}" data-q-status-badge>${statusMeta.text}</span>
             ${(!sync.isViewingStudent() && hasUnseenFeedback(att)) ? `<span class="badge err" data-new-feedback-badge>老師新批改</span>` : ""}
             ${(sync.isViewingStudent() && att.teacher_feedback_at)
@@ -4160,7 +4167,8 @@
         const done = r.questions.filter((q) => isAttemptDone(state.attempts[q.id])).length;
         return `
           <button type="button" class="btn ${active ? "primary" : ""}" data-jump-row="${idx}" style="width:100%; justify-content:space-between; margin-bottom:8px; text-align:left; white-space:normal; padding:10px 12px;">
-            <div>
+            <span class="toc-num">${idx + 1}</span>
+            <div style="flex:1; min-width:0;">
               <div style="font-size:11.5px; opacity:0.75;">${F.escapeHtml(r.cat_short)}</div>
               <div style="font-weight:600; font-size:13.5px;">${F.escapeHtml(r.title)}</div>
             </div>
