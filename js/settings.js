@@ -722,12 +722,45 @@
         </div>
       </section>
 
+      <section class="settings-card">
+        <h3>本站網址</h3>
+        <div class="settings-row">
+          <label for="settingsSiteUrl">網址<span class="settings-hint">傳給學生，或在別台裝置打開</span></label>
+          <div class="settings-inline">
+            <input type="text" class="input settings-site-url" id="settingsSiteUrl" value="${esc(siteUrl())}" readonly spellcheck="false" autocomplete="off">
+            <button type="button" class="btn sm primary" data-copy-site-url="1">複製</button>
+          </div>
+        </div>
+      </section>
+
       <p class="settings-foot">版本 ${esc(window.CHEM_CONFIG?.APP_VERSION || "")}${st.cloud === "ok" ? "・畫筆和通知設定已跟著帳號儲存" : ""}</p>`;
 
     bindPage(body);
   }
 
+  // 網站根目錄：去掉檔名和 ?、# 之後的東西
+  function siteUrl() {
+    return location.origin + location.pathname.replace(/[^/]*$/, "");
+  }
+  async function copySiteUrl(input) {
+    const url = siteUrl();
+    try {
+      await navigator.clipboard.writeText(url);
+      toast("已複製");
+      return;
+    } catch (_) { /* iPad 主畫面 App 有時不讓寫剪貼簿，改用選取 */ }
+    input.focus();
+    input.select();
+    input.setSelectionRange(0, url.length);
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
+    toast(ok ? "已複製" : "網址已選取，請長按選「拷貝」");
+  }
+
   function bindPage(body) {
+    const siteInput = body.querySelector(".settings-site-url");
+    body.querySelector("[data-copy-site-url]")?.addEventListener("click", () => copySiteUrl(siteInput));
+    siteInput?.addEventListener("focus", () => siteInput.select());
     body.querySelectorAll(".settings-seg").forEach((g) => {
       g.querySelectorAll("button").forEach((b) => {
         b.addEventListener("click", () => {
