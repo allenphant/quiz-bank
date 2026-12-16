@@ -316,8 +316,7 @@
       let sub = "";
       if (row.question_id) {
         const q = this.sync.catalog.byQuestionId.get(row.question_id);
-        const ch = q ? this.sync.catalog.byChapterId.get(q.chapter_id) : null;
-        sub = q ? [ch?.code, q.label].filter(Boolean).join(" ") : "";
+        sub = q ? this.sync.questionPlace(q, { forStudent: true }).full : "";
       } else if (row.rule_code === "exam_score") {
         const ex = this.sync.catalog.byMockExamId?.get(d.exam_id);
         sub = `${ex?.title || "模考"} ${d.pct ?? "-"}%（達 ${d.tier_pct ?? "-"}% 級距）`;
@@ -623,7 +622,7 @@
                       <div style="min-width:0;">
                         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                           <strong>${F.escapeHtml(stu?.display_name || "學員")}</strong>
-                          <span style="color:var(--fg-muted);">${F.escapeHtml(ch?.code || "")} ${F.escapeHtml(q?.label || a.question_id)}</span>
+                          <span style="color:var(--fg-muted);"${q?.label ? ` title="${F.escapeHtml(q.label)}"` : ""}>${F.escapeHtml(q ? this.sync.questionPlace(q, { forStudent: true }).full : a.question_id)}</span>
                           ${statusBadge}
                         </div>
                         <div style="font-size:12px; color:var(--fg-muted); margin-top:3px;">
@@ -858,7 +857,7 @@
 
     exportCsvReport() {
       const studentMap = new Map(this.overviewData.students.map((s) => [s.id, s]));
-      const headers = ["學員", "Email", "科目", "章節", "題目", "題型", "練習次數", "是否揭曉", "是否答對", "錯題狀態", "解題秒數", "訂正秒數", "展開觀念", "展開思路", "手寫筆數", "老師批註", "更新時間"];
+      const headers = ["學員", "Email", "科目", "章節", "題目", "原題目名稱", "題型", "練習次數", "是否揭曉", "是否答對", "錯題狀態", "解題秒數", "訂正秒數", "展開觀念", "展開思路", "手寫筆數", "老師批註", "更新時間"];
       const rows = this.getScopedAttempts().map((a) => {
         const stu = studentMap.get(a.user_id);
         const q = this.sync.catalog.byQuestionId.get(a.question_id);
@@ -869,7 +868,8 @@
           stu?.email || "",
           sub?.title || a.subject_id,
           ch?.title || a.chapter_id,
-          q?.label || a.question_id,
+          q ? this.sync.questionPlace(q, { forStudent: true }).text : a.question_id,
+          q?.label || "",
           F.getTypeLabel(q?.question_type),
           a.attempt_count || 1,
           a.is_revealed ? "是" : "否",
@@ -1523,7 +1523,7 @@
                         <tr>
                           <td><strong>${F.escapeHtml(stu?.display_name || "學員")}</strong></td>
                           <td>
-                            <div style="font-weight:600;">${F.escapeHtml(ch?.code || "")}・${F.escapeHtml(q?.label || a.question_id)}</div>
+                            <div style="font-weight:600;"${q?.label ? ` title="${F.escapeHtml(q.label)}"` : ""}>${F.escapeHtml(q ? this.sync.questionPlace(q, { forStudent: true }).full : a.question_id)}</div>
                             <div style="font-size:12px; color:var(--fg-muted);">${F.getTypeLabel(q?.question_type)} ${a.has_strokes ? `・手寫 ${a.stroke_count} 筆` : ""}</div>
                           </td>
                           <td>
@@ -1607,7 +1607,7 @@
         if (qf.tier !== "all" && tier !== qf.tier) return false;
         if (qf.review !== "all" && (q.review_status || "published") !== qf.review) return false;
         if (term) {
-          const blob = `${q.id} ${q.label} ${F.stripHtml(q.stem_html)} ${(q.tags || []).join(" ")}`.toLowerCase();
+          const blob = `${q.id} ${q.label} ${this.sync.questionPlace(q)?.full || ""} ${F.stripHtml(q.stem_html)} ${(q.tags || []).join(" ")}`.toLowerCase();
           if (!blob.includes(term)) return false;
         }
         return true;

@@ -447,7 +447,7 @@
         const inner = `
           <span class="pf-row-date">${F.escapeHtml(at ? F.formatShortDate(at).slice(0, 5) : "")}</span>
           <span class="pf-row-main">
-            <strong>${F.escapeHtml([ch?.code, q.label].filter(Boolean).join(" "))}</strong>
+            <strong>${F.escapeHtml(this.sync.questionPlace(q).full)}</strong>
             ${extra.length ? `<span>${F.escapeHtml(extra.join("・"))}</span>` : ""}
           </span>
           <span class="pf-row-end">${badge}</span>`;
