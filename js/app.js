@@ -3201,7 +3201,7 @@
       ? `<div class="self-grade-bar${selfGraded(att) ? " locked" : ""}" role="group" aria-label="作答自評">
            <button type="button" class="self-grade-btn ok ${att.is_correct === true ? "active" : ""}" data-action="self-grade" data-result="ok" aria-pressed="${att.is_correct === true}"${selfGraded(att) ? " disabled" : ""}><span>我答對了</span>${gradeCoinBadgeHtml(q, att, 2)}</button>
            <button type="button" class="self-grade-btn wrong ${att.is_correct === false ? "active" : ""}" data-action="self-grade" data-result="wrong" aria-pressed="${att.is_correct === false}"${selfGraded(att) ? " disabled" : ""}><span>這題答錯（收進錯題本）</span>${gradeCoinBadgeHtml(q, att, 1)}</button>
-           <span class="self-grade-lock-hint">已自評，要重新作答請按「開新空白重練」</span>
+           <span class="self-grade-lock-hint">已自評。要重新作答，請按上方的「開新空白重練」。</span>
          </div>`
       : resultBadge;
 
@@ -3280,7 +3280,7 @@
         <canvas class="q-canvas sol-canvas"></canvas>
         <div class="sol-ink-content">
           <div class="sol-answer-banner">
-            <div style="min-width:0; flex:1;">
+            <div class="sol-answer-main">
               <div class="sol-answer-label">標準答案</div>
               <div class="sol-answer-val">${F.formatRichText(finalAns)}</div>
             </div>
