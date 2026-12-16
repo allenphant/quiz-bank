@@ -1,0 +1,42 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>phone frame</title>
+<style>body{margin:0;font:12px monospace;display:flex;gap:12px;padding:8px}iframe{border:1px solid #888;flex:none}pre{white-space:pre-wrap;max-width:420px;margin:0}</style></head>
+<body>
+<iframe id="f"></iframe>
+<pre id="out">loading…</pre>
+<script>
+const q = new URLSearchParams(location.search);
+const w = +(q.get('w') || 390), h = +(q.get('h') || 760);
+const f = document.getElementById('f');
+f.width = w; f.height = h;
+f.src = 'token_coin_harness.html?role=teacher' + (q.get('extra') ? '&' + q.get('extra') : '');
+const out = document.getElementById('out');
+function report() {
+  try {
+    const d = f.contentDocument, win = f.contentWindow;
+    const vw = d.documentElement.clientWidth;
+    const rows = [];
+    for (const el of d.querySelectorAll('body *')) {
+      const rc = el.getBoundingClientRect();
+      if (!rc.width || rc.right <= vw + 0.5) continue;
+      let clipped = false;
+      for (let a = el.parentElement; a && a !== d.body; a = a.parentElement) {
+        const s = win.getComputedStyle(a);
+        if (/(auto|hidden|scroll|clip)/.test(s.overflowX)) { if (a.getBoundingClientRect().right <= vw + 0.5) { clipped = true; break; } }
+      }
+      const s = win.getComputedStyle(el);
+      if (s.visibility === 'hidden' || s.display === 'none') continue;
+      if (!clipped) rows.push(Math.round(rc.left) + '->' + Math.round(rc.right) + ' ' + s.position + ' ' + el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (el.classList.length ? '.' + [...el.classList].join('.') : ''));
+    }
+    out.textContent = 'vw=' + vw + ' scrollW=' + d.documentElement.scrollWidth + ' bodyW=' + d.body.scrollWidth + '\n' + rows.slice(0, 40).join('\n');
+  } catch (e) { out.textContent = 'err ' + e.message; }
+}
+setInterval(report, 1500);
+window.goAdmin = () => {
+  const d = f.contentDocument;
+  d.querySelector('[aria-label="開啟選單"]').click();
+  setTimeout(() => { [...d.querySelectorAll('button')].find(b => b.textContent.includes('切換到管理後台'))?.click(); }, 300);
+};
+if (q.get('admin')) f.addEventListener('load', () => setTimeout(goAdmin, 2500));
+</script>
+</body></html>
