@@ -1145,7 +1145,7 @@
     if (onAfter) onAfter();
   }
 
-  function markQuestionMastered(q, onAfter) {
+  function markQuestionMastered(q, onAfter, { toastText = "已標記為「已攻克」" } = {}) {
     if (sync.isViewingStudent()) return;
     const att = getAttempt(q);
     const prevBookmark = att.bookmarked;
@@ -1153,7 +1153,7 @@
     att.bookmarked = false;
     att.review_status = "mastered";
     sync.scheduleSaveAttempt(q, att, { immediate: true });
-    showToast("已標記為「已攻克」", () => {
+    showToast(toastText, () => {
       att.bookmarked = prevBookmark;
       att.review_status = prevStatus;
       sync.scheduleSaveAttempt(q, att, { immediate: true });
@@ -5206,6 +5206,7 @@
       getAttempt,
       isInMistakeBook,
       toggleQuestionBookmark,
+      markQuestionMastered,
       onExamProgress: recordExamProgress,
       showView,
       showToast,
