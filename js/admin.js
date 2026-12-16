@@ -9,6 +9,35 @@
  */
 (function () {
   // 學員的頭貼（設定頁上傳的 128px 小圖）；沒有頭貼就顯示名字第一個字。
+  function compareVer(a, b) {
+    const pa = String(a || "").split(".").map((x) => Number(x) || 0);
+    const pb = String(b || "").split(".").map((x) => Number(x) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const d = (pa[i] || 0) - (pb[i] || 0);
+      if (d) return d;
+    }
+    return 0;
+  }
+
+  // 2026.12.08.93 → v.93 (the number Allen uses); anything else is shown as is.
+  function shortVer(v) {
+    const m = String(v || "").match(/^\d{4}\.\d{2}\.\d{2}\.(\d+)$/);
+    return m ? `v.${m[1]}` : (v ? `v${v}` : "—");
+  }
+
+  function agoText(iso) {
+    const t = Date.parse(iso || "");
+    if (!Number.isFinite(t)) return "時間不明";
+    const min = Math.max(0, Math.round((Date.now() - t) / 60000));
+    if (min < 2) return "剛剛";
+    if (min < 60) return `${min} 分鐘前`;
+    const hr = Math.round(min / 60);
+    if (hr < 24) return `${hr} 小時前`;
+    const d = new Date(t);
+    const days = Math.round(hr / 24);
+    return `${d.getMonth() + 1}/${d.getDate()}（${days} 天前）`;
+  }
+
   function stuAvatarHtml(stu) {
     const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const data = typeof stu?.avatar_data === "string" && /^data:image\/(jpeg|png);base64,/.test(stu.avatar_data) ? stu.avatar_data : null;
@@ -958,6 +987,7 @@
         <input type="text" class="input stu-name-input" data-stu="${id(stu)}" data-saved="${F.escapeHtml(stu.display_name || "")}"
           value="${F.escapeHtml(stu.display_name || "")}" maxlength="40" enterkeyhint="done" aria-label="顯示名稱">`;
 
+      const latestVer = this.latestKnownVersion(all);
       const rows = students.map((stu) => {
         const p = this.studentProgress(stu, practiceQs, attsByUser);
         const notOpen = scopeSub !== "all" && !(stu.allowed_subjects || []).includes(scopeSub);
@@ -985,6 +1015,7 @@
               <div class="stu-time-total">${F.formatSeconds(p.solveSec + p.revSec)}</div>
               <div class="stu-time-sub">解 ${F.formatSeconds(p.solveSec)} / 訂 ${F.formatSeconds(p.revSec)}</div>
             </td>
+            <td data-label="App 版本" class="stu-ver-cell">${this.deviceVersionsHtml(stu, latestVer)}</td>
             <td data-label="開放科目" class="stu-sub-cell">
               <div class="stu-sub-summary">${this.subjectSummaryHtml(stu.allowed_subjects)}</div>
               ${stu.is_archived ? "" : `<button type="button" class="btn sm stu-sub-edit" data-stu="${id(stu)}">編輯科目</button>`}
@@ -1029,16 +1060,51 @@
                 <th>學員名稱 / 帳號</th>
                 <th>練習進度與錯題</th>
                 <th>有效時長</th>
+                <th>App 版本</th>
                 <th>開放科目</th>
                 <th style="text-align:right;">操作</th>
               </tr>
             </thead>
             <tbody>
-              ${rows || `<tr class="stu-empty-row"><td colspan="5">${term ? "找不到符合的學員" : "還沒有學員，按右上角「新增學員」建立帳號。"}</td></tr>`}
+              ${rows || `<tr class="stu-empty-row"><td colspan="6">${term ? "找不到符合的學員" : "還沒有學員，按右上角「新增學員」建立帳號。"}</td></tr>`}
             </tbody>
           </table>
         </div>
         ${staffHtml}`;
+    }
+
+    // Newest version anyone runs (this page included); older ones are marked 舊版.
+    latestKnownVersion(people) {
+      let best = window.CHEM_CONFIG?.APP_VERSION || "";
+      (people || []).forEach((s) => (s.devices || []).forEach((d) => {
+        if (compareVer(d.app_version, best) > 0) best = d.app_version;
+      }));
+      return best;
+    }
+
+    // 學員管理: one line per device the student used, newest first (20261216_app_clients.sql).
+    deviceVersionsHtml(stu, latestVer) {
+      if (stu.devices === null || stu.devices === undefined) {
+        return `<div class="stu-sub-none">資料庫還沒開版本紀錄</div>`;
+      }
+      if (!stu.devices.length) {
+        return `<div class="stu-ver-unknown"><span class="badge warn">未知</span><div class="stu-ver-sub">還沒回報，可能還在用舊版，或更新後還沒打開過</div></div>`;
+      }
+      const list = stu.devices.slice()
+        .sort((a, b) => this.timeOf(b.last_seen_at) - this.timeOf(a.last_seen_at))
+        .slice(0, 3);
+      return list.map((d) => {
+        const old = latestVer && compareVer(d.app_version, latestVer) < 0;
+        const ver = shortVer(d.app_version);
+        return `
+          <div class="stu-ver-row">
+            <div class="stu-ver-main">
+              <span class="stu-ver-num" title="${F.escapeHtml(d.app_version || "")}">${F.escapeHtml(ver)}</span>
+              <span class="badge ${old ? "warn" : "ok"}">${old ? "舊版" : "最新"}</span>
+            </div>
+            <div class="stu-ver-sub">${F.escapeHtml(d.device_label || "裝置")}・${F.escapeHtml(agoText(d.last_seen_at))}</div>
+          </div>`;
+      }).join("") + (stu.devices.length > 3 ? `<div class="stu-ver-sub">另有 ${stu.devices.length - 3} 台較早的裝置</div>` : "");
     }
 
     buildNewStudentHtml() {

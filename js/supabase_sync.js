@@ -365,6 +365,7 @@
         this.onlineSettleTimer = null;
         if (this.checkOnline() && this.user) {
           this.replayOfflineQueue({ manual: false });
+          this.reportAppClient();
           if (this.realtimeDesiredStudentId) {
             this.connectClassroomRealtime(this.realtimeDesiredStudentId);
           }
@@ -2467,9 +2468,93 @@
       return this.queueTeacherInkJob(`e::${sessionId}`, { type: "exam", sessionId, payload }, { immediate });
     }
 
+    // ---- App version report (20261216_app_clients.sql) ----
+    // Each device says which version it runs, so 學員管理 can show who is still on an old copy.
+    deviceId() {
+      const KEY = "quiz_bank_device_id";
+      try {
+        let id = localStorage.getItem(KEY);
+        if (!id || id.length < 8 || id.length > 64) {
+          id = (window.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
+          localStorage.setItem(KEY, id);
+        }
+        return id;
+      } catch (_) {
+        return "";
+      }
+    }
+
+    deviceLabel() {
+      const ua = String(navigator.userAgent || "");
+      const touch = (navigator.maxTouchPoints || 0) > 1;
+      let kind = "電腦";
+      if (/iPad/.test(ua) || (/Macintosh/.test(ua) && touch)) kind = "iPad";
+      else if (/iPhone|iPod/.test(ua)) kind = "iPhone";
+      else if (/Android/.test(ua)) kind = /Mobile/.test(ua) ? "Android 手機" : "Android 平板";
+      else if (/Macintosh/.test(ua)) kind = "Mac";
+      else if (/Windows/.test(ua)) kind = "Windows";
+      else if (/CrOS/.test(ua)) kind = "Chromebook";
+      const standalone = window.navigator.standalone === true
+        || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+      return `${kind}・${standalone ? "主畫面 App" : "瀏覽器"}`;
+    }
+
+    // Quiet: never shows an error. Sent at most every 10 minutes unless the version changed.
+    async reportAppClient({ force = false } = {}) {
+      if (this.mockMode || !this.client || !this.user || this._appClientsMissing) return;
+      if (!this.checkOnline()) return;
+      const version = window.CHEM_CONFIG?.APP_VERSION || "";
+      const now = Date.now();
+      if (!force && this._appReport && this._appReport.version === version && now - this._appReport.at < 10 * 60 * 1000) return;
+      const deviceId = this.deviceId();
+      if (!deviceId) return;
+      this._appReport = { version, at: now };
+      try {
+        const { error } = await this.client.rpc("report_app_client", {
+          p_device_id: deviceId,
+          p_app_version: version,
+          p_device_label: this.deviceLabel()
+        });
+        if (error) {
+          const msg = `${error.code || ""} ${error.message || ""}`;
+          // Not set up in the database yet: stop asking until the next reload.
+          if (/PGRST202|42883|report_app_client/.test(msg)) this._appClientsMissing = true;
+          else this._appReport = null;
+        }
+      } catch (_) {
+        this._appReport = null;
+      }
+    }
+
+    // Teacher only: every device's last report, grouped by user id.
+    async fetchAppClients() {
+      if (this.mockMode) {
+        return Array.isArray(window.__QUIZ_MOCK__?.appClients) ? window.__QUIZ_MOCK__.appClients : null;
+      }
+      if (!this.client || !this.isTeacher() || this._appClientsMissing) return null;
+      try {
+        const { data, error } = await this.client
+          .from("app_clients")
+          .select("user_id, device_id, device_label, app_version, last_seen_at")
+          .order("last_seen_at", { ascending: false });
+        if (error) {
+          const msg = `${error.code || ""} ${error.message || ""}`;
+          if (/42P01|PGRST205|app_clients/.test(msg)) this._appClientsMissing = true;
+          return null;
+        }
+        return data || [];
+      } catch (_) {
+        return null;
+      }
+    }
+
     async fetchStudents() {
       if (this.mockMode) {
-        this.students = window.__QUIZ_MOCK__.students || [];
+        const clients = await this.fetchAppClients();
+        this.students = (window.__QUIZ_MOCK__.students || []).map((s) => ({
+          ...s,
+          devices: clients ? clients.filter((c) => c.user_id === s.id) : null
+        }));
         return this.students;
       }
       if (!this.client || !this.isTeacher()) return [];
@@ -2499,10 +2584,18 @@
         ({ data, error } = await loadProfiles(colsNow()));
       }
       if (!error && Array.isArray(data)) {
+        const clients = await this.fetchAppClients();
+        const byUser = new Map();
+        (clients || []).forEach((c) => {
+          if (!byUser.has(c.user_id)) byUser.set(c.user_id, []);
+          byUser.get(c.user_id).push(c);
+        });
         this.students = data.map((s) => ({
           ...s,
           is_archived: s.is_archived === true,
-          allowed_subjects: Array.isArray(s.allowed_subjects) ? s.allowed_subjects : []
+          allowed_subjects: Array.isArray(s.allowed_subjects) ? s.allowed_subjects : [],
+          // null = this site can't read device reports yet (table not set up)
+          devices: clients ? (byUser.get(s.id) || []) : null
         }));
       }
       return this.students;
