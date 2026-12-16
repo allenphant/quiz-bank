@@ -809,9 +809,12 @@
         this.canvas.height = h;
         freshPixels = true;
       }
-      if ((freshPixels || this.inkBroken) && !this.probeCanvas()) {
-        this.markInkBroken();
-        return;
+      if (freshPixels || this.inkBroken) {
+        if (!this.probeCanvas()) {
+          this.markInkBroken();
+          return;
+        }
+        if (this.inkBroken) this.clearInkBroken();
       }
       if (!this._bleedStyled) {
         this._bleedStyled = true;
@@ -2235,9 +2238,16 @@
         this.markInkBroken();
         return;
       }
+      // Drawing on a starved canvas fails silently, so only a fresh probe may lift the notice.
+      // A size pass that stopped early never set the scale, so redo it before drawing.
+      if (this.inkBroken) {
+        if (!this.probeCanvas()) return;
+        this.clearInkBroken();
+        this.syncCanvasSize();
+        return;
+      }
       try {
         this.redrawAllInner();
-        if (this.inkBroken) this.clearInkBroken();
       } catch (err) {
         console.warn("ink redraw failed", this.key, err);
         this.markInkBroken();
