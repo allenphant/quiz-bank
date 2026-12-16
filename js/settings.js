@@ -725,9 +725,9 @@
       <section class="settings-card">
         <h3>本站網址</h3>
         <div class="settings-row">
-          <label for="settingsSiteUrl">網址<span class="settings-hint">傳給學生，或在別台裝置打開</span></label>
+          <label>網址<span class="settings-hint">傳給學生，或在別台裝置打開</span></label>
           <div class="settings-inline">
-            <input type="text" class="input settings-site-url" id="settingsSiteUrl" value="${esc(siteUrl())}" readonly spellcheck="false" autocomplete="off">
+            <span class="settings-site-url">${esc(siteUrl())}</span>
             <button type="button" class="btn sm primary" data-copy-site-url="1">複製</button>
           </div>
         </div>
@@ -742,25 +742,26 @@
   function siteUrl() {
     return location.origin + location.pathname.replace(/[^/]*$/, "");
   }
-  async function copySiteUrl(input) {
+  async function copySiteUrl(box) {
     const url = siteUrl();
     try {
       await navigator.clipboard.writeText(url);
       toast("已複製");
       return;
     } catch (_) { /* iPad 主畫面 App 有時不讓寫剪貼簿，改用選取 */ }
-    input.focus();
-    input.select();
-    input.setSelectionRange(0, url.length);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    const range = document.createRange();
+    range.selectNodeContents(box);
+    sel.addRange(range);
     let ok = false;
     try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
     toast(ok ? "已複製" : "網址已選取，請長按選「拷貝」");
   }
 
   function bindPage(body) {
-    const siteInput = body.querySelector(".settings-site-url");
-    body.querySelector("[data-copy-site-url]")?.addEventListener("click", () => copySiteUrl(siteInput));
-    siteInput?.addEventListener("focus", () => siteInput.select());
+    const siteBox = body.querySelector(".settings-site-url");
+    body.querySelector("[data-copy-site-url]")?.addEventListener("click", () => copySiteUrl(siteBox));
     body.querySelectorAll(".settings-seg").forEach((g) => {
       g.querySelectorAll("button").forEach((b) => {
         b.addEventListener("click", () => {
