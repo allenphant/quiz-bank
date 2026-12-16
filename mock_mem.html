@@ -1030,6 +1030,15 @@
 })();
 
 (function(){
+  // #full=MB: pretend the iPad canvas limit is MB; past it, newly drawn pixels read back empty.
+  var m=location.hash.match(/full=(\d+)/); if(!m) return; var lim=+m[1]*1048576;
+  var orig=CanvasRenderingContext2D.prototype.getImageData;
+  CanvasRenderingContext2D.prototype.getImageData=function(){
+    var tot=0; [].forEach.call(document.querySelectorAll("canvas"),function(c){tot+=c.width*c.height*4;});
+    var r=orig.apply(this,arguments); if(tot>lim){ for(var i=0;i<r.data.length;i++) r.data[i]=0; } return r;
+  };
+})();
+(function(){
   function meter(){
     var cs=[].slice.call(document.querySelectorAll("canvas")); var tot=0, live=0, rows=[];
     cs.forEach(function(c){ var px=c.width*c.height; tot+=px; if(px>0){ live++; var r=c.getBoundingClientRect(); rows.push(c.className.split(" ")[0]+" "+c.width+"x"+c.height+" css "+Math.round(r.width)+"x"+Math.round(r.height)+" "+(px*4/1048576).toFixed(1)+"MB"); } });

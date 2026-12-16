@@ -2963,7 +2963,16 @@
     // Bind interactive card controls + mount ink controllers for every question in the vertical document
     for (const q of slides) {
       const itemEl = docStack.querySelector(`.q-doc-item[data-qid="${CSS.escape(q.id)}"]`);
-      if (itemEl) bindQuestionCard(itemEl, q);
+      if (!itemEl) continue;
+      // One card that fails to set up must not stop the others (or the whole refresh).
+      try {
+        bindQuestionCard(itemEl, q);
+      } catch (err) {
+        console.warn("bindQuestionCard failed", q.id, err);
+        inkNotReadyQids.add(q.id);
+        hydratedQids.add(q.id); // nothing to hydrate into; keep the card locked
+        showCardInkProblem(itemEl, "這題的筆跡區沒有準備好（筆跡都還在）・點此重新載入這組", () => renderWorkspace());
+      }
     }
     paintRevealCoinBadges();
 
@@ -3455,6 +3464,9 @@
       getToolState: () => state.tool,
       getScale: () => (cardZoomPan ? cardZoomPan.getScale() : 1),
       isReadOnly: () => isQuestionRevisionPreview(q.id) || inkNotReadyQids.has(q.id),
+      // Only stages near the screen keep canvas pixels (iPad Safari blanks every canvas
+      // once all of them together pass its memory limit); the rest redraw on return.
+      releaseOffscreen: true,
       onActivate: (ctrl) => {
         state.activeInk = ctrl;
         const idx = Number(slideEl.dataset.qidx);
@@ -3860,7 +3872,22 @@
     }
   }
 
+  // Never throws: a card that fails half way stays locked (so a half-loaded card can't
+  // save over its ink) with a retry notice, and the rest of the group keeps loading.
   async function hydrateQuestionCard(q, itemEl) {
+    const seq = hydrateRenderSeq;
+    try {
+      await hydrateQuestionCardInner(q, itemEl);
+    } catch (err) {
+      console.warn("hydrateQuestionCard failed", q?.id, err);
+      if (!q || seq !== hydrateRenderSeq) return;
+      inkNotReadyQids.add(q.id);
+      hydratedQids.delete(q.id);
+      showCardInkProblem(itemEl, "筆跡暫時顯示不出來（筆跡都還在）・點此重試", () => hydrateQuestionCard(q, itemEl));
+    }
+  }
+
+  async function hydrateQuestionCardInner(q, itemEl) {
     if (!q || !itemEl || hydratedQids.has(q.id)) return;
     hydratedQids.add(q.id);
     const seq = hydrateRenderSeq;
@@ -4036,6 +4063,24 @@
     }
   }
 
+  // A notice on the card's writing area; the card stays locked until the action fixes it.
+  function showCardInkProblem(itemEl, text, onRetry) {
+    const stage = itemEl?.querySelector(".q-stage");
+    if (!stage || stage.querySelector("[data-ink-retry]")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "ink-load-retry";
+    btn.dataset.inkRetry = "1";
+    btn.textContent = text;
+    btn.addEventListener("pointerdown", (e) => e.stopPropagation());
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      btn.remove();
+      onRetry();
+    });
+    stage.appendChild(btn);
+  }
+
   async function hydrateQuestionsBatch(questions) {
     const seq = hydrateRenderSeq;
     const docStack = document.getElementById("questionDocStack");
@@ -4049,7 +4094,8 @@
       await Promise.all(
         questions.map((q) => {
           const el = docStack.querySelector(`.q-doc-item[data-qid="${CSS.escape(q.id)}"]`);
-          return el ? hydrateQuestionCard(q, el) : Promise.resolve();
+          if (!el) return Promise.resolve();
+          return hydrateQuestionCard(q, el);
         })
       );
     } finally {

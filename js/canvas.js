@@ -630,6 +630,11 @@
       this.minPadHeight = typeof opts.minPadHeight === "number" ? opts.minPadHeight : 160;
       this.ignoreButtonsForPen = Boolean(opts.ignoreButtonsForPen);
       this.ctx = this.canvas.getContext("2d");
+      // Set when this canvas cannot draw (iPad Safari ran out of canvas memory). The
+      // strokes are still in memory and in the cloud; writing is locked until a retry
+      // draws them again, so a blank canvas can never be saved over the real ink.
+      this.inkBroken = false;
+      this.brokenNoticeEl = null;
       this.getToolState = opts.getToolState;
       this.getScale = opts.getScale || (() => 1);
       this.onActivate = opts.onActivate;
@@ -642,7 +647,8 @@
       // A pen stroke that leaves this stage and enters one of them carries on there.
       this.getHandoffTargets = opts.getHandoffTargets || null;
       this._lastClient = null;
-      this.isReadOnly = opts.isReadOnly || (() => false);
+      const baseReadOnly = opts.isReadOnly || (() => false);
+      this.isReadOnly = () => this.inkBroken || baseReadOnly();
 
       this.strokes = [];
       this.bgStrokes = [];
@@ -785,7 +791,8 @@
         return;
       }
       const cardScale = Math.max(1, this.getScale() || 1);
-      let renderDpr = Math.min((window.devicePixelRatio || 1) * cardScale, 2.5);
+      // 2x is sharp enough on iPad and a third lighter than 2.5x (v.95).
+      let renderDpr = Math.min((window.devicePixelRatio || 1) * cardScale, 2);
       // Cap total backing-store pixels per canvas (~18 MB max) for rock-solid iPadOS Safari stability
       const MAX_CANVAS_PIXELS = 4500000;
       const fullW = baseW + INK_BLEED_X * 2;
@@ -796,9 +803,15 @@
       }
       const w = Math.max(1, Math.round(fullW * renderDpr));
       const h = Math.max(1, Math.round(fullH * renderDpr));
+      let freshPixels = false;
       if (this.canvas.width !== w || this.canvas.height !== h) {
         this.canvas.width = w;
         this.canvas.height = h;
+        freshPixels = true;
+      }
+      if ((freshPixels || this.inkBroken) && !this.probeCanvas()) {
+        this.markInkBroken();
+        return;
       }
       if (!this._bleedStyled) {
         this._bleedStyled = true;
@@ -2147,8 +2160,91 @@
       this.syncCanvasSize();
     }
 
+    // Can this canvas still draw? iPad Safari stops giving pixels once all canvases
+    // together pass its memory limit: getContext comes back null, or drawing silently
+    // does nothing. Paint one pixel in the corner margin and read it back.
+    probeCanvas() {
+      try {
+        if (!this.ctx) this.ctx = this.canvas.getContext("2d");
+        const ctx = this.ctx;
+        if (!ctx) return false;
+        if (typeof ctx.isContextLost === "function" && ctx.isContextLost()) return false;
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = "source-over";
+        ctx.fillStyle = "#000";
+        ctx.fillRect(0, 0, 1, 1);
+        const a = ctx.getImageData(0, 0, 1, 1).data[3];
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.restore();
+        return a > 0;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    markInkBroken() {
+      const wasBroken = this.inkBroken;
+      this.inkBroken = true;
+      this.stageEl?.classList.add("ink-broken");
+      if (!this.brokenNoticeEl && this.stageEl) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ink-load-retry ink-broken-retry";
+        btn.textContent = "筆跡暫時顯示不出來（筆跡都還在）・點此重試";
+        btn.addEventListener("pointerdown", (e) => e.stopPropagation());
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.retryBrokenInk();
+        });
+        this.stageEl.appendChild(btn);
+        this.brokenNoticeEl = btn;
+      }
+      if (!wasBroken) {
+        try {
+          window.dispatchEvent(new CustomEvent("ink-canvas-broken", { detail: { key: this.key } }));
+        } catch (_) {}
+      }
+    }
+
+    clearInkBroken() {
+      this.inkBroken = false;
+      this.stageEl?.classList.remove("ink-broken");
+      if (this.brokenNoticeEl) {
+        this.brokenNoticeEl.remove();
+        this.brokenNoticeEl = null;
+      }
+    }
+
+    // Free the canvases far from the screen first, then size and redraw this one.
+    retryBrokenInk() {
+      QuestionInkController.releaseAllOffscreenNow();
+      try {
+        this.canvas.width = 0;
+        this.canvas.height = 0;
+      } catch (_) {}
+      this.offscreenReleased = false;
+      this.syncCanvasSize();
+      if (!this.inkBroken && typeof window.__APP_TOAST__ === "function") window.__APP_TOAST__("筆跡已重新顯示");
+    }
+
     redrawAll() {
       if (this.offscreenReleased) return;
+      if (!this.ctx && !this.probeCanvas()) {
+        this.markInkBroken();
+        return;
+      }
+      try {
+        this.redrawAllInner();
+        if (this.inkBroken) this.clearInkBroken();
+      } catch (err) {
+        console.warn("ink redraw failed", this.key, err);
+        this.markInkBroken();
+      }
+    }
+
+    redrawAllInner() {
       const ctx = this.ctx;
       const dpr = this.dpr || 1;
       const w = this.logicalWidth || 1;
@@ -2232,6 +2328,7 @@
       if (this.resizeObserver) this.resizeObserver.disconnect();
       if (this.eraserCursorEl?.parentNode) this.eraserCursorEl.parentNode.removeChild(this.eraserCursorEl);
       if (this.lassoMenuEl?.parentNode) this.lassoMenuEl.parentNode.removeChild(this.lassoMenuEl);
+      if (this.brokenNoticeEl) this.brokenNoticeEl.remove();
       // iPad Safari keeps a canvas's pixels until the element itself is collected, and
       // counts them against a small total; past it new canvases come up blank. Give the
       // memory back now (every caller re-renders with fresh canvases after destroy).
@@ -2267,6 +2364,17 @@
     }
     QuestionInkController._offscreenByEl.set(ctrl.stageEl, ctrl);
     QuestionInkController._offscreenObserver.observe(ctrl.stageEl);
+  };
+  // Before a retry: let every watched stage that is not near the screen give its pixels back.
+  QuestionInkController.releaseAllOffscreenNow = function () {
+    const vh = window.innerHeight || 800;
+    for (const [el, c] of QuestionInkController._offscreenByEl) {
+      try {
+        const r = el.getBoundingClientRect();
+        const near = r.height > 0 && r.bottom > -vh * 1.5 && r.top < vh * 2.5;
+        if (!near) c.releaseOffscreen();
+      } catch (_) {}
+    }
   };
   QuestionInkController.unwatchOffscreen = function (ctrl) {
     if (!ctrl?.stageEl || QuestionInkController._offscreenByEl.get(ctrl.stageEl) !== ctrl) return;
