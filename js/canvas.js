@@ -2197,6 +2197,13 @@
       const wasBroken = this.inkBroken;
       this.inkBroken = true;
       QuestionInkController._broken.add(this);
+      // A canvas that cannot draw should not hold memory either; the retry sizes it again.
+      try {
+        if (this.canvas && (this.canvas.width || this.canvas.height)) {
+          this.canvas.width = 0;
+          this.canvas.height = 0;
+        }
+      } catch (_) {}
       this.stageEl?.classList.add("ink-broken");
       const { card, host } = this.brokenNoticeHost();
       if (host && !host.querySelector(".ink-broken-retry")) {
@@ -2373,7 +2380,10 @@
     if (!ctrl?.stageEl || typeof IntersectionObserver !== "function") return;
     if (!QuestionInkController._offscreenObserver) {
       QuestionInkController._offscreenObserver = new IntersectionObserver((entries) => {
-        for (const entry of entries) {
+        // Free the areas that left first, so a big jump never asks for new pixels
+        // while the old ones are still held.
+        const ordered = [...entries].sort((a, b) => Number(a.isIntersecting) - Number(b.isIntersecting));
+        for (const entry of ordered) {
           const c = QuestionInkController._offscreenByEl.get(entry.target);
           if (!c) continue;
           if (entry.isIntersecting) c.restoreOffscreen();
