@@ -1571,6 +1571,12 @@
         const statusMeta = getQuestionStatusMeta(state.attempts[q.id]);
         const timeText = updatedAt ? `最後練習 ${F.formatShortDate(updatedAt)}` : "";
         const headingLabel = sync.isViewingStudent() ? "跳至學員上次進度" : "上次進度";
+        // 跟目錄一樣的編號：第幾組・組名・組內第幾題
+        const rowNum = row && Array.isArray(ch?.rows) ? ch.rows.indexOf(row) + 1 : 0;
+        const qNum = row && Array.isArray(row.questions) ? row.questions.findIndex((x) => x.id === q.id) + 1 : 0;
+        const resumeTitle = rowNum > 0 && qNum > 0
+          ? `${rowNum}. ${row.title || ""}・第 ${qNum} 題`
+          : `${q.label || ""}${row?.title ? `・${row.title}` : ""}`;
         resumeWrap.classList.remove("hidden");
         resumeWrap.innerHTML = `
           <button type="button" class="resume-card" id="resumeProgressBtn">
@@ -1584,7 +1590,7 @@
                   <span>${F.escapeHtml(ch?.code && !String(ch?.title || "").startsWith(ch.code) ? `${ch.code} ${ch?.title || ""}` : (ch?.title || ""))}</span>
                   <span class="${statusMeta.cls ? `badge ${statusMeta.cls}` : "badge"}">${statusMeta.text}</span>
                 </div>
-                <div class="resume-title">${F.escapeHtml(q.label)}${row?.title ? `・${F.escapeHtml(row.title)}` : ""}</div>
+                <div class="resume-title">${F.escapeHtml(resumeTitle)}</div>
                 ${timeText ? `<div class="resume-sub">${F.escapeHtml(timeText)}</div>` : ""}
               </div>
             </div>
