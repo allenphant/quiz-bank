@@ -2621,6 +2621,9 @@ body:not(.hand-left) .zoom-reset-pill { right: auto; left: 18px; }
   transition: transform 0.14s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 .self-grade-btn:active { transform: scale(0.97); }
+.self-grade-btn { display: inline-flex; align-items: center; gap: 6px; }
+.grade-coin-badge { height: 20px; font-size: 12px; }
+.grade-coin-badge .reveal-coin-dot { width: 14px; height: 14px; flex-basis: 14px; }
 .self-grade-btn.ok {
   border-color: var(--ok-border);
   color: var(--ok);
