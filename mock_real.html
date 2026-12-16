@@ -1009,19 +1009,24 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <script>
 (function(){
-  var d=JSON.parse(decodeURIComponent(escape(atob(location.hash.replace(/^#d=/,"")))));
-  var q=d.q, a=d.a; a.teacher_strokes=d.ts||[];
-  window.__QUIZ_MOCK__={
-    user:{id:a.user_id,email:"admin@example.com"},
-    profile:{id:a.user_id,email:"admin@example.com",display_name:"管理員",role:"teacher",allowed_subjects:null},
-    remoteVersion:null, students:[], attempts:[a],
-    revisions:[{id:1,user_id:a.user_id,question_id:q.id,revision_no:1,strokes:[],pad_height:260,created_at:"2026-12-16T07:07:57Z"}],
-    ledger:[], tokenRules:[],
-    bundle:{subjects:[{id:q.subject_id,title:"選修化學",subtitle:"",sort_order:1,is_active:true}],
-      chapters:[{id:q.chapter_id,subject_id:q.subject_id,code:"第 3 章",title:"液態與溶液",subtitle:"",checks:[],overview:[],sort_order:1,is_active:true}],
-      concept_rows:[{id:q.row_id,subject_id:q.subject_id,chapter_id:q.chapter_id,cat_id:1,cat_short:"x",title:"雙揮發",summary:"",sort_order:1,is_active:true}],
-      questions:[q], mock_exams:[]}
-  };
+  var SRCS=["./js/config.js?v=20261208.94", "./js/release_notes.js?v=20261208.94", "./js/settings.js?v=20261208.94", "./js/offline_store.js?v=20261208.94", "./js/formatter.js?v=20261208.94", "./js/canvas.js?v=20261208.94", "./js/zoom_pan.js?v=20261208.94", "./js/cue_arrows.js?v=20261208.94", "./js/timer.js?v=20261208.94", "./js/supabase_sync.js?v=20261208.94", "./js/mock_exam.js?v=20261208.94", "./js/admin.js?v=20261208.94", "./js/profile.js?v=20261208.94", "./js/app.js?v=20261208.94"];
+  var origAdd=document.addEventListener.bind(document);
+  document.addEventListener=function(t,f,o){ if(t==="DOMContentLoaded"&&document.readyState!=="loading"){ setTimeout(f,0); return; } return origAdd(t,f,o); };
+  async function go(){
+    var m=location.hash.match(/s=([^&]+)/); var qm=location.hash.match(/q=([^&]+)/);
+    var b64=m[1].replace(/-/g,"+").replace(/_/g,"/"); var bin=atob(b64); var u=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    var txt=await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("deflate"))).text();
+    var strokes=JSON.parse(txt);
+    var q=await (await fetch("./mock_q.json")).json();
+    var uid="715f2809-c0f4-4966-8c8c-1624a52e08f0";
+    var a={id:264,user_id:uid,subject_id:q.subject_id,chapter_id:q.chapter_id,question_id:q.id,strokes:strokes,teacher_strokes:[],pad_height:260,attempt_count:2,is_revealed:true,is_correct:true,self_checks:[false,false,false,false],selected_options:[],bookmarked:false,review_status:"none",has_strokes:true,stroke_count:strokes.length,student_updated_at:"2026-12-10T03:42:51Z",updated_at:"2026-12-16T15:11:36Z",solve_seconds:369,review_seconds:1603,opened_hint:false,opened_concept:false,teacher_note:""};
+    window.__QUIZ_MOCK__={user:{id:uid,email:"admin@example.com"},profile:{id:uid,email:"admin@example.com",display_name:"管理員",role:"teacher",allowed_subjects:null},remoteVersion:null,students:[],attempts:[a],
+      revisions:[{id:1,user_id:uid,question_id:q.id,revision_no:1,strokes:[],pad_height:260,created_at:"2026-12-16T07:07:57Z"}],ledger:[],tokenRules:[],
+      bundle:{subjects:[{id:q.subject_id,title:"選修化學",subtitle:"",sort_order:1,is_active:true}],chapters:[{id:q.chapter_id,subject_id:q.subject_id,code:"第 3 章",title:"液態與溶液",subtitle:"",checks:[],overview:[],sort_order:1,is_active:true}],
+        concept_rows:[{id:q.row_id,subject_id:q.subject_id,chapter_id:q.chapter_id,cat_id:1,cat_short:"x",title:"雙揮發",summary:"",sort_order:1,is_active:true}],questions:[q],mock_exams:[]}};
+    SRCS.forEach(function(s){ var e=document.createElement("script"); e.src=s; e.async=false; document.body.appendChild(e); });
+  }
+  go().catch(function(e){ document.title="FAIL "+e; console.error(e); });
 })();
 (function(){
   var lines=[]; function show(t){ lines.push(t); var el=document.getElementById("__err"); if(!el){ el=document.createElement("pre"); el.id="__err"; el.style.cssText="position:fixed;left:0;right:0;bottom:0;max-height:35vh;overflow:auto;margin:0;padding:6px;font:11px monospace;background:#fee;color:#000;z-index:2147483646;white-space:pre-wrap;"; (document.body||document.documentElement).appendChild(el);} el.textContent=lines.slice(-30).join("\n"); }
@@ -1032,19 +1037,5 @@
   console.error=function(){ try{ show("ERROR "+[].map.call(arguments,function(a){return a&&a.stack||String(a)}).join(" ")); }catch(_){} return er.apply(console,arguments); };
 })();
 </script>
-<script src="./js/config.js?v=20261208.94"></script>
-  <script src="./js/release_notes.js?v=20261208.94"></script>
-  <script src="./js/settings.js?v=20261208.94"></script>
-  <script src="./js/offline_store.js?v=20261208.94"></script>
-  <script src="./js/formatter.js?v=20261208.94"></script>
-  <script src="./js/canvas.js?v=20261208.94"></script>
-  <script src="./js/zoom_pan.js?v=20261208.94"></script>
-  <script src="./js/cue_arrows.js?v=20261208.94"></script>
-  <script src="./js/timer.js?v=20261208.94"></script>
-  <script src="./js/supabase_sync.js?v=20261208.94"></script>
-  <script src="./js/mock_exam.js?v=20261208.94"></script>
-  <script src="./js/admin.js?v=20261208.94"></script>
-  <script src="./js/profile.js?v=20261208.94"></script>
-  <script src="./js/app.js?v=20261208.94"></script>
 </body>
 </html>
