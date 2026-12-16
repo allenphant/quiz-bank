@@ -25,6 +25,8 @@ begin
 end;
 $$;
 
+revoke all on function public.keep_self_grade_on_attempts() from public, anon, authenticated;
+
 drop trigger if exists trg_question_attempts_keep_self_grade on public.question_attempts;
 create trigger trg_question_attempts_keep_self_grade
   before update on public.question_attempts
