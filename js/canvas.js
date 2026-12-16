@@ -634,7 +634,6 @@
       // strokes are still in memory and in the cloud; writing is locked until a retry
       // draws them again, so a blank canvas can never be saved over the real ink.
       this.inkBroken = false;
-      this.brokenNoticeEl = null;
       this.getToolState = opts.getToolState;
       this.getScale = opts.getScale || (() => 1);
       this.onActivate = opts.onActivate;
@@ -2187,11 +2186,20 @@
       }
     }
 
+    // One notice per question card, on its writing area, however many areas broke.
+    brokenNoticeHost() {
+      const card = this.stageEl?.closest?.(".q-card") || null;
+      const host = (card && card.querySelector(".q-stage")) || this.stageEl;
+      return { card, host };
+    }
+
     markInkBroken() {
       const wasBroken = this.inkBroken;
       this.inkBroken = true;
+      QuestionInkController._broken.add(this);
       this.stageEl?.classList.add("ink-broken");
-      if (!this.brokenNoticeEl && this.stageEl) {
+      const { card, host } = this.brokenNoticeHost();
+      if (host && !host.querySelector(".ink-broken-retry")) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "ink-load-retry ink-broken-retry";
@@ -2199,10 +2207,9 @@
         btn.addEventListener("pointerdown", (e) => e.stopPropagation());
         btn.addEventListener("click", (e) => {
           e.stopPropagation();
-          this.retryBrokenInk();
+          QuestionInkController.retryBrokenIn(card || host);
         });
-        this.stageEl.appendChild(btn);
-        this.brokenNoticeEl = btn;
+        host.appendChild(btn);
       }
       if (!wasBroken) {
         try {
@@ -2213,23 +2220,25 @@
 
     clearInkBroken() {
       this.inkBroken = false;
+      QuestionInkController._broken.delete(this);
       this.stageEl?.classList.remove("ink-broken");
-      if (this.brokenNoticeEl) {
-        this.brokenNoticeEl.remove();
-        this.brokenNoticeEl = null;
+      const { card, host } = this.brokenNoticeHost();
+      const scope = card || host;
+      if (!scope) return;
+      for (const c of QuestionInkController._broken) {
+        if (c.stageEl && scope.contains(c.stageEl)) return; // another area here is still blank
       }
+      scope.querySelectorAll(".ink-broken-retry").forEach((el) => el.remove());
     }
 
     // Free the canvases far from the screen first, then size and redraw this one.
     retryBrokenInk() {
-      QuestionInkController.releaseAllOffscreenNow();
       try {
         this.canvas.width = 0;
         this.canvas.height = 0;
       } catch (_) {}
       this.offscreenReleased = false;
       this.syncCanvasSize();
-      if (!this.inkBroken && typeof window.__APP_TOAST__ === "function") window.__APP_TOAST__("筆跡已重新顯示");
     }
 
     redrawAll() {
@@ -2338,7 +2347,7 @@
       if (this.resizeObserver) this.resizeObserver.disconnect();
       if (this.eraserCursorEl?.parentNode) this.eraserCursorEl.parentNode.removeChild(this.eraserCursorEl);
       if (this.lassoMenuEl?.parentNode) this.lassoMenuEl.parentNode.removeChild(this.lassoMenuEl);
-      if (this.brokenNoticeEl) this.brokenNoticeEl.remove();
+      if (this.inkBroken) this.clearInkBroken();
       // iPad Safari keeps a canvas's pixels until the element itself is collected, and
       // counts them against a small total; past it new canvases come up blank. Give the
       // memory back now (every caller re-renders with fresh canvases after destroy).
@@ -2385,6 +2394,19 @@
         if (!near) c.releaseOffscreen();
       } catch (_) {}
     }
+  };
+  QuestionInkController._broken = new Set();
+  QuestionInkController.retryBrokenIn = function (scope) {
+    QuestionInkController.releaseAllOffscreenNow();
+    let fixed = 0;
+    let still = 0;
+    for (const c of [...QuestionInkController._broken]) {
+      if (!c.stageEl || !scope?.contains(c.stageEl)) continue;
+      c.retryBrokenInk();
+      if (c.inkBroken) still += 1;
+      else fixed += 1;
+    }
+    if (fixed && !still && typeof window.__APP_TOAST__ === "function") window.__APP_TOAST__("筆跡已重新顯示");
   };
   QuestionInkController.unwatchOffscreen = function (ctrl) {
     if (!ctrl?.stageEl || QuestionInkController._offscreenByEl.get(ctrl.stageEl) !== ctrl) return;
