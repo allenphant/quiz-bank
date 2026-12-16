@@ -3,7 +3,7 @@
 <style>body{margin:0;font:12px monospace;display:flex;gap:12px;padding:8px}iframe{border:1px solid #888;flex:none}pre{white-space:pre-wrap;max-width:420px;margin:0}</style></head>
 <body>
 <iframe id="f"></iframe>
-<pre id="out">loading…</pre>
+<div><pre id="out">loading…</pre><pre id="tourout"></pre></div>
 <script>
 const q = new URLSearchParams(location.search);
 const w = +(q.get('w') || 390), h = +(q.get('h') || 760);
@@ -37,6 +37,36 @@ window.goAdmin = () => {
   d.querySelector('[aria-label="開啟選單"]').click();
   setTimeout(() => { [...d.querySelectorAll('button')].find(b => b.textContent.includes('切換到管理後台'))?.click(); }, 300);
 };
-if (q.get('admin')) f.addEventListener('load', () => setTimeout(goAdmin, 2500));
+function offenders(d, win) {
+  const vw = d.documentElement.clientWidth, rows = [];
+  for (const el of d.querySelectorAll('body *')) {
+    const rc = el.getBoundingClientRect();
+    if (!rc.width || rc.right <= vw + 0.5) continue;
+    const s = win.getComputedStyle(el);
+    if (s.position === 'fixed' && s.visibility === 'hidden') continue;
+    let clipped = false;
+    for (let a = el.parentElement; a && a !== d.body; a = a.parentElement) {
+      if (/(auto|hidden|scroll|clip)/.test(win.getComputedStyle(a).overflowX) && a.getBoundingClientRect().right <= vw + 0.5) { clipped = true; break; }
+    }
+    if (!clipped) rows.push(Math.round(rc.right) + ' ' + el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (el.classList.length ? '.' + [...el.classList].join('.') : ''));
+  }
+  return rows.slice(0, 6);
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+window.tour = async (labels) => {
+  const d = f.contentDocument, win = f.contentWindow, res = [];
+  for (const lab of labels) {
+    const menu = [...d.querySelectorAll('[aria-label="開啟選單"]')].find(b => b.offsetParent);
+    menu?.click(); await sleep(400);
+    const btn = [...d.querySelectorAll('button')].find(b => b.offsetParent !== null && b.textContent.trim() === lab);
+    if (!btn) { res.push(lab + ': (no button)'); continue; }
+    btn.click(); await sleep(1500);
+    const close = [...d.querySelectorAll('[aria-label="關閉選單"]')].find(b => b.offsetParent); close?.click(); await sleep(300);
+    res.push(lab + ': vw=' + d.documentElement.clientWidth + ' sw=' + d.documentElement.scrollWidth + ' ' + offenders(d, win).join(' | '));
+  }
+  document.getElementById('tourout').textContent = res.join('\n');
+};
+if (q.get('admin')) f.addEventListener('load', () => setTimeout(goAdmin, 2500), {once:true});
+if (q.get('tour')) f.addEventListener('load', () => setTimeout(() => tour(q.get('tour').split(',')), 4500), {once:true});
 </script>
 </body></html>
