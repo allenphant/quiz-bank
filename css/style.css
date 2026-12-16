@@ -1992,6 +1992,9 @@ html, body {
 
 #mobileMenuBtn { display: none; }
 
+/* 手機寬度：長路徑、帳號不要把頁面撐寬 */
+code { overflow-wrap: anywhere; }
+
 /* Responsive (iPad Portrait & Narrow Screens) */
 @media (max-width: 920px) {
   #mobileMenuBtn { display: inline-flex; }
