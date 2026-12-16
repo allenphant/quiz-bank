@@ -2040,10 +2040,10 @@
 
   // 核對詳解 button: a small coin badge ("+1~2") while checking this question would still
   // earn the 寫新題 tokens (published, never paid, no earlier real answer). Hidden otherwise.
-  function answerWouldPayTokens(q, att) {
+  function answerWouldPayTokens(q, att, { afterReveal = false } = {}) {
     const uid = sync.user?.id;
     if (!uid || !q || sync.isViewingStudent() || !sync.isQuestionPublished(q)) return false;
-    if (att?.is_revealed) return false;
+    if (att?.is_revealed && !afterReveal) return false;
     if (tokenState.userId !== uid || !tokenState.data?.available) return false;
     const rule = (tokenState.data.rules || []).find((r) => r.code === "answer_question");
     if (!rule || rule.is_active === false) return false;
@@ -2060,15 +2060,32 @@
     return true;
   }
 
+  // Choice questions only: free-response questions show the coins on the two
+  // self-grade buttons instead (我答對了 +2, 這題答錯 +1).
   function revealCoinBadgeHtml(q, att) {
+    if (!canAutoMark(q)) return "";
     const pays = answerWouldPayTokens(q, att);
     return `<span class="reveal-coin-badge${pays ? "" : " hidden"}" data-reveal-coin aria-label="可得 1 到 2 代幣"><span class="reveal-coin-dot" aria-hidden="true"></span>+1~2</span>`;
   }
 
+  // Free-response self-grade buttons: "+2" on 我答對了, "+1" on 這題答錯, while grading
+  // this question would still earn the 寫新題 tokens. Grading itself pays, so an
+  // already-revealed answer still counts here.
+  function gradeWouldPayTokens(q, att) {
+    if (typeof att?.is_correct === "boolean") return false;
+    return answerWouldPayTokens(q, att, { afterReveal: true });
+  }
+
+  function gradeCoinBadgeHtml(q, att, amount) {
+    const pays = gradeWouldPayTokens(q, att);
+    return `<span class="reveal-coin-badge grade-coin-badge${pays ? "" : " hidden"}" data-grade-coin aria-label="可得 ${amount} 代幣"><span class="reveal-coin-dot" aria-hidden="true"></span>+${amount}</span>`;
+  }
+
   function paintRevealCoinBadge(slideEl, q, att) {
     const badge = slideEl?.querySelector(".q-footer [data-reveal-coin]");
-    if (!badge) return;
-    badge.classList.toggle("hidden", !(att && answerWouldPayTokens(q, att)));
+    if (badge) badge.classList.toggle("hidden", !(att && answerWouldPayTokens(q, att)));
+    const gradePays = !!(att && gradeWouldPayTokens(q, att));
+    slideEl?.querySelectorAll("[data-grade-coin]").forEach((b) => b.classList.toggle("hidden", !gradePays));
   }
 
   function paintRevealCoinBadges() {
@@ -3177,8 +3194,8 @@
       ? `<div data-grade-area>${autoGradeHtml(q, att)}</div>`
       : !sync.isViewingStudent()
       ? `<div class="self-grade-bar" role="group" aria-label="作答自評">
-           <button type="button" class="self-grade-btn ok ${att.is_correct === true ? "active" : ""}" data-action="self-grade" data-result="ok">我答對了</button>
-           <button type="button" class="self-grade-btn wrong ${att.is_correct === false ? "active" : ""}" data-action="self-grade" data-result="wrong">這題答錯（收進錯題本）</button>
+           <button type="button" class="self-grade-btn ok ${att.is_correct === true ? "active" : ""}" data-action="self-grade" data-result="ok"><span>我答對了</span>${gradeCoinBadgeHtml(q, att, 2)}</button>
+           <button type="button" class="self-grade-btn wrong ${att.is_correct === false ? "active" : ""}" data-action="self-grade" data-result="wrong"><span>這題答錯（收進錯題本）</span>${gradeCoinBadgeHtml(q, att, 1)}</button>
          </div>`
       : resultBadge;
 
