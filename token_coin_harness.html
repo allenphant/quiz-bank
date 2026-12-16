@@ -1035,6 +1035,40 @@
     }
   };
 </script>
+  <script>
+  (function () {
+    const m = window.__QUIZ_MOCK__;
+    if (m._role) m.profile.role = m._role;
+    if (!/overflow=1/.test(location.search)) return;
+    const out = document.createElement("pre");
+    out.id = "__ovf";
+    out.style.cssText = "position:fixed;left:0;right:0;bottom:0;max-height:40vh;overflow:auto;margin:0;padding:6px;font:11px monospace;background:#ffe;color:#000;z-index:2147483646;white-space:pre-wrap;";
+    function desc(el) {
+      return el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/).join(".") : "");
+    }
+    function scan() {
+      if (!out.isConnected) document.body.appendChild(out);
+      const W = document.documentElement.clientWidth;
+      const lines = ["vw=" + W + " scrollW=" + document.documentElement.scrollWidth + " bodyScrollW=" + document.body.scrollWidth];
+      document.querySelectorAll("body *").forEach((el) => {
+        if (el === out || out.contains(el)) return;
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) return;
+        if (r.right > W + 1) {
+          let p = el.parentElement, clipped = false;
+          while (p && p !== document.body) {
+            const cs = getComputedStyle(p);
+            if (/(auto|scroll|hidden|clip)/.test(cs.overflowX) && p.getBoundingClientRect().right <= W + 1) { clipped = true; break; }
+            p = p.parentElement;
+          }
+          if (!clipped) lines.push(Math.round(r.left) + "->" + Math.round(r.right) + " " + getComputedStyle(el).position + " " + desc(el));
+        }
+      });
+      out.textContent = lines.slice(0, 40).join("\n");
+    }
+    setInterval(scan, 1500);
+  })();
+  </script>
   <script src="./js/config.js?v=20261208.82"></script>
   <script src="./js/release_notes.js?v=20261208.82"></script>
   <script src="./js/settings.js?v=20261208.82"></script>
