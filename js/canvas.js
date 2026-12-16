@@ -224,7 +224,12 @@
     return inside;
   }
 
-  // Lightweight distance + collinearity simplification to trim redundant high-frequency Pencil samples
+  // Lightweight distance + collinearity simplification to trim redundant high-frequency Pencil samples.
+  // A point where the pen turns back (more than 90 degrees, like the bottom of each leg
+  // of an "m") is always kept: a straight down-and-back-up turn has no sideways bend, so
+  // the bend test alone dropped it and the stroke ended short of where the pen went.
+  // Each point is decided from the points before it and the next few pixels after it, so
+  // a stroke still being written thins like the saved one, and ink already shown stays put.
   function compressPoints(pts, logicalWidth) {
     if (!Array.isArray(pts) || pts.length <= 2) return pts || [];
     const w = logicalWidth || 700;
@@ -235,18 +240,52 @@
       const next = pts[i + 1];
       const dx1 = (curr.nx - prev.nx) * w;
       const dy1 = curr.y - prev.y;
-      if (dx1 * dx1 + dy1 * dy1 < 3.2) continue;
       const dx2 = (next.nx - curr.nx) * w;
       const dy2 = next.y - curr.y;
+      // Judge the turn by where the pen goes over the next few pixels, so a tiny
+      // wobble while writing slowly is not taken for a turn.
+      let k = i + 1;
+      while (k < pts.length - 1 && ((pts[k].nx - curr.nx) * w) ** 2 + (pts[k].y - curr.y) ** 2 < 9) k++;
+      const turnsBack = dx1 * (pts[k].nx - curr.nx) * w + dy1 * (pts[k].y - curr.y) < 0;
+      if (dx1 * dx1 + dy1 * dy1 < 3.2) {
+        // Too close to the last kept point. If the pen turns back here, this is the
+        // true tip of the turn: let it stand in for that nearby point.
+        if (turnsBack && out.length > 1) out[out.length - 1] = curr;
+        continue;
+      }
       const cross = Math.abs(dx1 * dy2 - dy1 * dx2);
       const len1 = Math.hypot(dx1, dy1);
       const len2 = Math.hypot(dx2, dy2);
-      if (len1 > 14 || cross / ((len1 * len2) || 1) > 0.08) {
+      if (turnsBack || len1 > 14 || cross / ((len1 * len2) || 1) > 0.08) {
         out.push(curr);
       }
     }
     out.push(pts[pts.length - 1]);
     return out;
+  }
+
+  // Traces a pen stroke through its points: smooth curves between points, but a point
+  // where the pen turns back sharply (more than 90 degrees) is reached exactly, so the
+  // tip of the turn is drawn where the pen was instead of being rounded off short of it.
+  function traceStrokePath(ctx, pts, w) {
+    ctx.moveTo(pts[0].nx * w, pts[0].y);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      const c = pts[i + 1];
+      const bx = b.nx * w;
+      const xm = ((b.nx + c.nx) / 2) * w;
+      const ym = (b.y + c.y) / 2;
+      const sharp = ((b.nx - a.nx) * (c.nx - b.nx)) * w * w + (b.y - a.y) * (c.y - b.y) < 0;
+      if (sharp) {
+        ctx.lineTo(bx, b.y);
+        ctx.lineTo(xm, ym);
+      } else {
+        ctx.quadraticCurveTo(bx, b.y, xm, ym);
+      }
+    }
+    const last = pts[pts.length - 1];
+    ctx.lineTo(last.nx * w, last.y);
   }
 
   /**
@@ -2085,14 +2124,7 @@
           ctx.arc(x0, y0, s.width / 2, 0, Math.PI * 2);
           ctx.fill();
         } else {
-          ctx.moveTo(x0, y0);
-          for (let i = 1; i < s.pts.length - 1; i++) {
-            const xm = ((s.pts[i].nx + s.pts[i + 1].nx) / 2) * w;
-            const ym = (s.pts[i].y + s.pts[i + 1].y) / 2;
-            ctx.quadraticCurveTo(s.pts[i].nx * w, s.pts[i].y, xm, ym);
-          }
-          const last = s.pts[s.pts.length - 1];
-          ctx.lineTo(last.nx * w, last.y);
+          traceStrokePath(ctx, s.pts, w);
           ctx.stroke();
         }
         ctx.restore();
