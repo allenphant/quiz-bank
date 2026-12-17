@@ -206,7 +206,9 @@
     putPendingAttempt(userId, qId, payload) {
       return this.set("pending_attempts", `${userId}::${qId}`, {
         ...payload,
-        _queued_at: Date.now()
+        _queued_at: Date.now(),
+        // Which app version queued it (see MIN_COMPAT_VERSION in js/config.js).
+        _app_version: window.CHEM_CONFIG?.APP_VERSION || ""
       });
     }
     delPendingAttempt(userId, qId) {
@@ -220,7 +222,9 @@
     putPendingRevision(userId, qId, revNo, row) {
       return this.set("pending_revisions", `${userId}::${qId}::${revNo}`, {
         ...row,
-        _queued_at: Date.now()
+        _queued_at: Date.now(),
+        // Which app version queued it (see MIN_COMPAT_VERSION in js/config.js).
+        _app_version: window.CHEM_CONFIG?.APP_VERSION || ""
       });
     }
     delPendingRevision(key) {
@@ -250,7 +254,9 @@
     putPendingExamSession(userId, clientSessionId, session) {
       return this.set("pending_exam_sessions", `${userId}::${clientSessionId}`, {
         ...session,
-        _queued_at: Date.now()
+        _queued_at: Date.now(),
+        // Which app version queued it (see MIN_COMPAT_VERSION in js/config.js).
+        _app_version: window.CHEM_CONFIG?.APP_VERSION || ""
       });
     }
     delPendingExamSession(userId, clientSessionId) {
