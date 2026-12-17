@@ -1016,7 +1016,9 @@
     var P=window.SyncManager.prototype, send=P.sendTeacherInkJob, queue=P.queueTeacherInkJob;
     P.sendTeacherInkJob=function(job){ var me=this; return new Promise(function(r){setTimeout(r,slow);}).then(function(){return send.call(me,job);}); };
     // Like a real save racing another refresh: the queued red pen is counted at once.
-    P.queueTeacherInkJob=function(){ var out=queue.apply(this,arguments); this.refreshPendingCount(); return out; };
+    P.queueTeacherInkJob=function(){ window.__qb_q=(window.__qb_q||0)+1; var out=queue.apply(this,arguments); this.refreshPendingCount(); return out; };
+    var emit=P.emitConnectivity; P.emitConnectivity=function(x){ window.__qb_e=(window.__qb_e||0)+1; window.__qb_lastPend=this.pendingCount+"/ti"+this.teacherInkPendingCount(); return emit.apply(this,arguments); };
+    var sendRaw=P.sendTeacherInkJob; window.__qb_patched=1;
   },20);
   var hist=[];
   function card(){ return document.querySelector(".view-screen.active .q-card, .view-screen.active [data-qid], .view-screen.active canvas"); }
