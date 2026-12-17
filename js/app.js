@@ -5004,6 +5004,8 @@
       if (hardReloading) return;
       hardReloading = true;
       markUpdateButtonsBusy();
+      // Come back to the same chapter page or question after the reload.
+      try { rememberViewForReload(); } catch (_) {}
       const url = new URL(window.location.href);
       url.searchParams.set("r", String(Date.now()));
       const go = () => window.location.replace(url.toString());
@@ -5036,18 +5038,86 @@
       window.withButtonLoading(syncPopUpdateBtn, () => performHardReload());
     });
 
-    const fetchRemoteVersion = async () => {
+    // version.json: { version, min_version }. min_version = 必要更新 (see MIN_COMPAT_VERSION
+    // in js/config.js): an app older than it may not keep writing or upload.
+    let versionInfoCache = null;
+    const fetchVersionInfo = async ({ maxAgeMs = 0 } = {}) => {
+      if (maxAgeMs && versionInfoCache && Date.now() - versionInfoCache.at < maxAgeMs) return versionInfoCache;
+      let info = null;
       if (window.__QUIZ_MOCK__) {
-        return window.__QUIZ_MOCK__.remoteVersion || null;
+        const m = window.__QUIZ_MOCK__;
+        info = { version: m.remoteVersion || null, min: m.remoteMinVersion || null };
+      } else {
+        try {
+          const res = await fetch(`./version.json?_=${Date.now()}`, { cache: "no-store" });
+          if (res.ok) {
+            const data = await res.json();
+            info = { version: data?.version || null, min: data?.min_version || null };
+          }
+        } catch (_) {}
       }
-      try {
-        const res = await fetch(`./version.json?_=${Date.now()}`, { cache: "no-store" });
-        if (!res.ok) return null;
-        const data = await res.json();
-        return data?.version || null;
-      } catch (_) {
-        return null;
-      }
+      if (info) versionInfoCache = { ...info, at: Date.now() };
+      return info;
+    };
+    const fetchRemoteVersion = async () => (await fetchVersionInfo())?.version || null;
+    const isRequiredUpdate = (info) => {
+      const localVer = window.CHEM_CONFIG?.APP_VERSION || "";
+      return Boolean(info?.min && localVer && compareVersions(localVer, info.min) < 0);
+    };
+
+    // 必要更新: stop new writing, let the stroke in progress finish, keep everything on this
+    // device (sync.uploadsHeld: no upload from this old copy), then reload into the new version.
+    let requiredUpdating = false;
+    const penIsDown = () => {
+      let down = false;
+      const look = (c) => { if (c && (c.currentStroke || (c.activePointerId !== null && c.activePointerId !== undefined))) down = true; };
+      forEachInkController(look);
+      mockExam?.forEachInkController?.(look);
+      return down;
+    };
+    const startRequiredUpdate = async () => {
+      if (requiredUpdating) return;
+      requiredUpdating = true;
+      if (sync) sync.uploadsHeld = true;
+      document.getElementById("updateBanner")?.classList.remove("show");
+      const overlay = document.getElementById("forceUpdateOverlay");
+      const status = document.getElementById("forceUpdateStatus");
+      overlay?.classList.add("show");
+      overlay?.setAttribute("aria-hidden", "false");
+      if (status) status.textContent = "正在把你寫的存在這台平板…";
+      const until = Date.now() + 5000;
+      while (penIsDown() && Date.now() < until) await new Promise((r) => setTimeout(r, 120));
+      await new Promise((r) => setTimeout(r, 300));
+      if (status) status.textContent = "已存好，正在更新到新版…";
+      performHardReload();
+    };
+    window.__START_REQUIRED_UPDATE__ = startRequiredUpdate;
+
+    // Offline work waits for the version check before it uploads (js/supabase_sync.js).
+    if (sync) {
+      sync.beforeReplay = async () => {
+        if (requiredUpdating) return false;
+        const info = await fetchVersionInfo({ maxAgeMs: 60000 });
+        if (isRequiredUpdate(info)) {
+          startRequiredUpdate();
+          return false;
+        }
+        return true;
+      };
+    }
+
+    // A normal update loads by itself when the student is between questions (a hub page,
+    // nothing open, nothing being typed); while answering, the banner asks as before.
+    const AUTO_UPDATE_VIEWS = new Set(["viewSubjects", "viewChapters", "viewFilter", "viewPast", "viewExams"]);
+    const safeToAutoUpdate = () => {
+      const activeId = document.querySelector(".view-screen.active")?.id;
+      if (!AUTO_UPDATE_VIEWS.has(activeId)) return false;
+      if (document.querySelector(".modal-backdrop.open, .settings-page, .cp-backdrop")) return false;
+      if (document.querySelector(".app-drawer.open, .drawer.open")) return false;
+      const el = document.activeElement;
+      if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return false;
+      if (sync?.pendingPayloads?.size || sync?.pendingExamPayloads?.size) return false;
+      return true;
     };
 
     const hasNewFrontendVersion = async () => {
@@ -5101,13 +5171,22 @@
     };
 
     const checkForUpdatesAndSync = async () => {
-      if (!sync?.checkOnline()) return;
+      if (requiredUpdating || !sync?.checkOnline()) return;
       sync.reportAppClient?.();
       const now = Date.now();
       if (now - lastUpdateCheckAt < 20000) return;
       lastUpdateCheckAt = now;
-      if (await hasNewFrontendVersion()) {
-        showUpdateBanner();
+      const info = await fetchVersionInfo();
+      const localVer = window.CHEM_CONFIG?.APP_VERSION || "";
+      if (info?.version && localVer && info.version !== localVer) {
+        if (isRequiredUpdate(info)) {
+          startRequiredUpdate();
+        } else if (safeToAutoUpdate()) {
+          showToast("有新版本，正在自動更新…");
+          performHardReload();
+        } else {
+          showUpdateBanner();
+        }
         return;
       }
       // Silently refresh catalog when returning to hub views so newly added questions appear automatically
@@ -5162,8 +5241,14 @@
       if (!document.hidden) checkForUpdatesAndSync();
     });
 
+    // Also look every 10 minutes while the app stays open on screen (an iPad home-screen app
+    // can stay open for days without coming back from the background).
+    setInterval(() => {
+      if (!document.hidden) checkForUpdatesAndSync();
+    }, 10 * 60 * 1000);
+
     // Expose hook for automated UI verification of Plan B update banner
-    window.__CHECK_APP_UPDATES__ = checkForUpdatesAndSync;
+    window.__CHECK_APP_UPDATES__ = () => { lastUpdateCheckAt = 0; return checkForUpdatesAndSync(); };
   }
 
   // After a fast start (page drawn from this device's copy of the question bank and
