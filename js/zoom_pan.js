@@ -33,6 +33,46 @@
     return Boolean(Q && typeof Q.penBusy === "function" && Q.penBusy());
   }
 
+  // Palm guard. A hand resting on the glass shows up as finger touches: big contact
+  // patches, three or more at once, two patches very close together, or a patch that
+  // jumps across the screen in one frame when blobs merge or split. Any of these means
+  // "hand", not "pinch" or "pan", even when the Pencil is not down yet.
+  // Safari reports Touch.radiusX/radiusY in CSS px (iPadOS majorRadius).
+  const PALM = {
+    radius: 40,        // contact radius at or above this is a palm, not a fingertip
+    minPinchDist: 45,  // two fingertips can't start closer than this; a palm's patches can
+    jumpPx: 150,       // one contact moving this far between two touch events (pinch)
+    panJumpPx: 240,    // the same while panning a zoomed card, where real flicks are fast
+    maxStepRatio: 1.18, // zoom change allowed per touch event
+    afterMs: 350       // a touch landing this soon after a palm lifted is the same hand
+  };
+
+  function touchRadius(t) {
+    if (!t) return 0;
+    const rx = Number(t.radiusX) || 0;
+    const ry = Number(t.radiusY) || 0;
+    return Math.max(rx, ry);
+  }
+
+  function isPalmTouch(t) {
+    return touchRadius(t) >= PALM.radius;
+  }
+
+  // Why these finger touches look like a hand, or "" when they look like fingers.
+  function palmReason(fingers) {
+    if (fingers.length >= 3) return "many";
+    for (let i = 0; i < fingers.length; i++) {
+      if (isPalmTouch(fingers[i])) return "big";
+    }
+    if (fingers.length === 2) {
+      const d = Math.hypot(fingers[1].clientX - fingers[0].clientX, fingers[1].clientY - fingers[0].clientY);
+      if (d < PALM.minPinchDist) return "close";
+    }
+    return "";
+  }
+
+  window.QBPalmGuard = { settings: PALM, touchRadius, isPalmTouch, palmReason };
+
   function getFingerTouches(touchList) {
     const out = [];
     for (let i = 0; i < touchList.length; i++) {
@@ -77,16 +117,44 @@
     }
 
     cancelForPen() {
+      this.enterPalm();
+    }
+
+    // The touches on the screen are a hand: undo whatever pinch or pan they started
+    // and ignore them until every finger has lifted.
+    enterPalm() {
       const g = this.gesture;
-      if (!g || g.type === "palm") return;
-      if (g.type === "pinch") {
+      if (g && g.type === "palm") return;
+      if (g && g.type === "pinch") {
         this.scale = g.startScale;
         this.tx = g.startTx;
         this.ty = g.startTy;
         this.applyTransform({ animate: false });
         this.onZoomChange(this.scale);
+        this.scheduleSettle();
+      } else if (g && g.type === "pan" && g.moved) {
+        this.tx = g.startTx;
+        this.applyTransform({ animate: false });
+        window.scrollTo(0, Math.max(0, g.startScrollY));
+        this.scheduleSettle();
       }
       this.gesture = { type: "palm" };
+    }
+
+    // Remember where each finger was, and return the farthest any finger moved since
+    // the last touch event (a palm's patches merging or splitting jump far).
+    trackJump(fingers) {
+      const prev = this.lastTouchPos || new Map();
+      const next = new Map();
+      let far = 0;
+      for (let i = 0; i < fingers.length; i++) {
+        const t = fingers[i];
+        const p = prev.get(t.identifier);
+        if (p) far = Math.max(far, Math.hypot(t.clientX - p.x, t.clientY - p.y));
+        next.set(t.identifier, { x: t.clientX, y: t.clientY });
+      }
+      this.lastTouchPos = next;
+      return far;
     }
 
     observeContentSize() {
@@ -393,10 +461,12 @@
       this.hostEl.addEventListener("touchstart", (e) => {
         if (!this.hostEl || !this.contentEl) return;
         const fingers = getFingerTouches(e.touches);
-        if (fingers.length > 0 && (penBusy() || this.gesture?.type === "palm")) {
-          // Palm while writing: no zoom, no pan.
-          if (this.gesture && this.gesture.type !== "palm") this.cancelForPen();
-          else this.gesture = { type: "palm" };
+        this.trackJump(fingers);
+        const recentPalm = Date.now() - (this.palmLiftedAt || 0) < PALM.afterMs;
+        if (fingers.length > 0 && (penBusy() || recentPalm || this.gesture?.type === "palm" || palmReason(fingers))) {
+          // A hand on the screen (while writing, or a palm by its shape): no zoom, no
+          // pan, and no page scroll either.
+          this.enterPalm();
           if (e.cancelable) e.preventDefault();
           return;
         }
@@ -444,8 +514,20 @@
       }, { passive: false });
 
       this.hostEl.addEventListener("touchmove", (e) => {
-        if (!this.gesture || !this.hostEl || !this.contentEl) return;
+        if (!this.hostEl || !this.contentEl) return;
         const fingers = getFingerTouches(e.touches);
+        if (fingers.length === 0) return;
+        const far = this.trackJump(fingers);
+        const gt = this.gesture?.type;
+        const jumped = (gt === "pinch" && far >= PALM.jumpPx) || (gt === "pan" && far >= PALM.panJumpPx);
+
+        // A palm patch grows as the hand settles, and its patches jump about: switch to
+        // "hand" the moment that shows, even mid-pinch or mid-scroll.
+        if (gt !== "palm" && (palmReason(fingers) === "big" || fingers.length >= 3 || jumped)) {
+          this.enterPalm();
+        }
+
+        if (!this.gesture) return;
 
         if (this.gesture.type === "palm") {
           if (e.cancelable) e.preventDefault();
@@ -467,7 +549,11 @@
           const g = this.gesture;
           g.lastMidY = midY;
 
-          const nextScale = clamp(g.startScale * (dist / g.startDist), MIN_SCALE * this.fit, MAX_SCALE * this.fit);
+          // Follow the fingers, but never more than a small step per event: a real pinch
+          // stays within it, a palm's patches jumping apart would not.
+          const wanted = g.startScale * (dist / g.startDist);
+          const stepped = clamp(wanted, this.scale / PALM.maxStepRatio, this.scale * PALM.maxStepRatio);
+          const nextScale = clamp(stepped, MIN_SCALE * this.fit, MAX_SCALE * this.fit);
           const scaledW = g.startBaseW * nextScale;
           let minTx;
           let maxTx;
@@ -518,12 +604,16 @@
       };
 
       const onTouchEnd = (e) => {
-        if (!this.gesture) return;
         const fingers = getFingerTouches(e.touches);
+        this.trackJump(fingers);
+        if (!this.gesture) return;
         const prevGesture = this.gesture;
 
         if (prevGesture.type === "palm") {
-          if (fingers.length === 0) this.gesture = null;
+          if (fingers.length === 0) {
+            this.gesture = null;
+            this.palmLiftedAt = Date.now();
+          }
           return;
         }
 
