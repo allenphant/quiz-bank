@@ -4782,3 +4782,71 @@ body.hand-left .avatar-coin { left: auto; right: 21px; flex-direction: row-rever
 @media (prefers-reduced-motion: reduce) {
   .reveal-coin-dot { animation: none; }
 }
+
+/* ----------------------------------------------------------------------------
+   批改學員：每題對（綠）、錯（紅）、還沒對答案（黃）
+   ---------------------------------------------------------------------------- */
+.page-dot.st-ok::after { background: var(--ok); border-color: var(--ok); }
+.page-dot.st-err::after { background: var(--err); border-color: var(--err); }
+.page-dot.st-pending::after { background: var(--warn); border-color: var(--warn); }
+.page-dot.active.st-ok::after,
+.page-dot.active.st-err::after,
+.page-dot.active.st-pending::after,
+.page-dot.active.st-none::after {
+  width: 10px;
+  height: 10px;
+  box-shadow: 0 0 0 2px var(--surface-muted), 0 0 0 3.5px var(--fg);
+}
+.page-dot.active.st-none::after { background: #ffffff; border-color: #a1a1aa; }
+[data-theme="dark"] .page-dot.active.st-none::after { background: #27272a; border-color: #71717a; }
+
+.teacher-stats,
+.hub-teacher-stats,
+.toc-teacher-summary {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.teacher-stats:empty { display: none; }
+.hub-teacher-stats { margin-top: 8px; }
+.toc-teacher-summary { margin-bottom: 10px; }
+.tstat {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg-muted);
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 1.5;
+}
+.tstat.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-border); }
+.tstat.err { background: var(--err-bg); color: var(--err); border-color: var(--err-border); }
+.tstat.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-border); }
+.tstat-label { color: var(--fg-muted); font-size: 12px; }
+.tstat-sep { width: 1px; height: 14px; background: var(--border); margin: 0 4px; }
+
+.toc-teacher-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.toc-teacher-row .tstat { font-size: 11.5px; padding: 1px 7px; }
+.toc-pips { display: inline-flex; gap: 3px; margin-right: 2px; }
+.toc-pip {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid #a1a1aa;
+  background: transparent;
+}
+.toc-pip.st-ok { background: var(--ok); border-color: var(--ok); }
+.toc-pip.st-err { background: var(--err); border-color: var(--err); }
+.toc-pip.st-pending { background: var(--warn); border-color: var(--warn); }
+.btn.primary .toc-pip.st-none { border-color: rgba(255, 255, 255, 0.7); }

@@ -1081,7 +1081,48 @@
     return typeof att.is_correct === "boolean" || att.review_status === "mastered";
   }
 
-  function getQuestionStatusMeta(att) {
+  // 老師批改時看的狀態：學生這題目前的作答是對、錯、還沒對答案，還是還沒寫。
+  // 選擇題用核對詳解後的自動判分；舊版核對過但沒存對錯的，用選的答案當場算。
+  function teacherAnswerState(att, q = null) {
+    if (!att) return "none";
+    if (att.is_correct === true) return "ok";
+    if (att.is_correct === false) return "err";
+    const qq = q || sync.catalog?.byQuestionId?.get(att.question_id);
+    if (att.is_revealed && qq && canAutoMark(qq)) return autoMarkIsCorrect(qq, att.selected_options) ? "ok" : "err";
+    return hasAttemptWork(att) ? "pending" : "none";
+  }
+
+  const TEACHER_STATE_META = {
+    ok: { cls: "ok", text: "答對", short: "對" },
+    err: { cls: "err", text: "答錯", short: "錯" },
+    pending: { cls: "warn", text: "還沒對答案", short: "未對答案" },
+    none: { cls: "", text: "還沒寫", short: "還沒寫" }
+  };
+
+  function countTeacherStates(questions) {
+    const c = { ok: 0, err: 0, pending: 0, none: 0 };
+    (questions || []).forEach((q) => { c[teacherAnswerState(state.attempts[q.id], q)] += 1; });
+    return c;
+  }
+
+  // 對 x・錯 y・還沒對答案 z（・還沒寫 w），數字是 0 的那一項不寫。
+  function teacherCountsHtml(c, { showNone = true } = {}) {
+    const parts = [];
+    if (c.ok) parts.push(`<span class="tstat ok">對 ${c.ok}</span>`);
+    if (c.err) parts.push(`<span class="tstat err">錯 ${c.err}</span>`);
+    if (c.pending) parts.push(`<span class="tstat warn">還沒對答案 ${c.pending}</span>`);
+    if (showNone && c.none) parts.push(`<span class="tstat">還沒寫 ${c.none}</span>`);
+    return parts.length ? parts.join("") : `<span class="tstat">還沒寫</span>`;
+  }
+
+  function getQuestionStatusMeta(att, q = null) {
+    if (sync.isViewingStudent()) {
+      const st = teacherAnswerState(att, q);
+      const meta = TEACHER_STATE_META[st];
+      if (st === "err" && att?.review_status === "mastered") return { cls: "err", text: "答錯・已攻克" };
+      if (st === "pending" && att?.is_revealed) return { cls: meta.cls, text: "看過詳解・還沒自評" };
+      return { cls: meta.cls, text: meta.text };
+    }
     if (att?.review_status === "mastered") return { cls: "ok", text: "已攻克" };
     if (att?.is_correct === true) return { cls: "ok", text: "已答對" };
     if (att?.is_correct === false || isInMistakeBook(att)) return { cls: "warn", text: "待複習" };
@@ -1097,6 +1138,7 @@
       badge.className = meta.cls ? `badge ${meta.cls}` : "badge";
       badge.textContent = meta.text;
     }
+    if (sync.isViewingStudent()) refreshTeacherStatusMarks();
     const revBar = slideEl.querySelector("[data-rev-bar]");
     const hasHistory = revBar?.dataset.hasHistory === "1";
     if (revBar && !sync.isViewingStudent()) {
@@ -2467,6 +2509,7 @@
               <span>完成 ${done} / ${qs.length} 題（${pct}%）</span>
               <span>待複習 ${revCnt} 題</span>
             </div>
+            ${sync.isViewingStudent() ? `<div class="hub-teacher-stats">${teacherCountsHtml(countTeacherStates(qs))}</div>` : ""}
           </div>
           <div class="hub-card-actions">
             <button type="button" class="btn primary enter-ch-btn" data-ch="${F.escapeHtml(ch.id)}"${ch.rows.length ? "" : " disabled"}>${ch.rows.length ? resume.label : "尚無題目"}</button>
@@ -2948,6 +2991,37 @@
     }
   }
 
+  // 批改學員時，上方的題目圓點用顏色標出對（綠）、錯（紅）、還沒對答案（黃）。
+  function dotStateClass(q) {
+    if (!q || !sync.isViewingStudent()) return { cls: "", text: "" };
+    const st = teacherAnswerState(state.attempts[q.id], q);
+    return { cls: ` st-${st}`, text: TEACHER_STATE_META[st].text };
+  }
+
+  // 批改學員時：重畫圓點顏色和上方「這組／整章」的對錯統計。
+  function refreshTeacherStatusMarks() {
+    const statsEl = document.getElementById("wsTeacherStats");
+    if (!sync.isViewingStudent() || state.view !== "workspace") {
+      if (statsEl) statsEl.innerHTML = "";
+      return;
+    }
+    document.querySelectorAll("#wsPageDots .page-dot[data-pidx]").forEach((dot) => {
+      const q = getCurrentSlides()[Number(dot.dataset.pidx)];
+      dot.classList.remove("st-ok", "st-err", "st-pending", "st-none");
+      const st = dotStateClass(q);
+      if (st.cls) dot.classList.add(st.cls.trim());
+    });
+    if (!statsEl) return;
+    if (state.wsMode === "chapter") {
+      const ch = sync.catalog.byChapterId.get(state.currentChapterId);
+      const row = ch?.rows?.[state.rowIndex];
+      statsEl.innerHTML = `<span class="tstat-label">這組</span>${teacherCountsHtml(countTeacherStates(row?.questions))}`
+        + `<span class="tstat-sep"></span><span class="tstat-label">整章</span>${teacherCountsHtml(countTeacherStates(ch?.questions))}`;
+    } else {
+      statsEl.innerHTML = `<span class="tstat-label">這份清單</span>${teacherCountsHtml(countTeacherStates(state.playlistQuestions))}`;
+    }
+  }
+
   function renderWorkspacePageDots() {
     const dotsWrap = document.getElementById("wsPageDots");
     if (!dotsWrap) return;
@@ -2958,14 +3032,16 @@
 
     if (total <= 1) {
       dotsWrap.innerHTML = "";
+      refreshTeacherStatusMarks();
       return;
     }
 
     if (total <= 12) {
       const dotsHtml = list.map((q, idx) => {
         const active = idx === activeIdx;
-        const tip = `${idx + 1} / ${total}・${q.variant_label || q.label || ""}`;
-        return `<button type="button" class="page-dot ${active ? "active" : ""}" data-pidx="${idx}" role="tab" aria-selected="${active}" aria-label="${F.escapeHtml(tip)}" title="${F.escapeHtml(tip)}"></button>`;
+        const st = dotStateClass(q);
+        const tip = `${idx + 1} / ${total}・${q.variant_label || q.label || ""}${st.text ? `・${st.text}` : ""}`;
+        return `<button type="button" class="page-dot ${active ? "active" : ""}${st.cls}" data-pidx="${idx}" role="tab" aria-selected="${active}" aria-label="${F.escapeHtml(tip)}" title="${F.escapeHtml(tip)}"></button>`;
       }).join("");
       dotsWrap.innerHTML = `<div class="page-dots-pill">${dotsHtml}</div>`;
       dotsWrap.querySelectorAll("[data-pidx]").forEach((btn) => {
@@ -2982,7 +3058,8 @@
       const dotsHtml = [];
       for (let i = start; i < end; i++) {
         const active = i === activeIdx;
-        dotsHtml.push(`<button type="button" class="page-dot ${active ? "active" : ""}" data-pidx="${i}" role="tab" aria-selected="${active}" aria-label="第 ${i + 1} 題"></button>`);
+        const st = dotStateClass(list[i]);
+        dotsHtml.push(`<button type="button" class="page-dot ${active ? "active" : ""}${st.cls}" data-pidx="${i}" role="tab" aria-selected="${active}" aria-label="第 ${i + 1} 題${st.text ? `・${st.text}` : ""}"></button>`);
       }
       dotsWrap.innerHTML = `
         <div class="page-dots-pill">
@@ -3005,6 +3082,7 @@
         });
       });
     }
+    refreshTeacherStatusMarks();
   }
 
   async function renderWorkspace() {
@@ -3120,7 +3198,7 @@
       : "";
 
     const svgClean = F.sanitizeSvg(q.svg_markup);
-    const statusMeta = getQuestionStatusMeta(att);
+    const statusMeta = getQuestionStatusMeta(att, q);
     const hasHistoryInitially = (att.attempt_count || 1) > 1;
     const showRevInitially = sync.isViewingStudent() || hasHistoryInitially;
     const showFooterRetryInitially = !sync.isViewingStudent() && !hasHistoryInitially && hasAttemptWork(att);
@@ -4298,9 +4376,29 @@
       const ch = sync.catalog.byChapterId.get(state.currentChapterId);
       if (!ch) return;
       document.getElementById("drawerTitle").textContent = `${ch.code} 核心觀念目錄`;
-      body.innerHTML = ch.rows.map((r, idx) => {
+      const viewing = sync.isViewingStudent();
+      const chapterSummary = viewing
+        ? `<div class="toc-teacher-summary"><span class="tstat-label">整章</span>${teacherCountsHtml(countTeacherStates(ch.questions))}</div>`
+        : "";
+      body.innerHTML = chapterSummary + ch.rows.map((r, idx) => {
         const active = idx === state.rowIndex;
         const done = r.questions.filter((q) => isAttemptDone(state.attempts[q.id])).length;
+        if (viewing) {
+          // 每一題一個小圓點（綠對、紅錯、黃還沒對答案、空心還沒寫），後面是這組的數字。
+          const pips = r.questions.map((q, qi) => {
+            const st = teacherAnswerState(state.attempts[q.id], q);
+            return `<span class="toc-pip st-${st}" title="第 ${qi + 1} 題・${TEACHER_STATE_META[st].text}"></span>`;
+          }).join("");
+          return `
+          <button type="button" class="btn ${active ? "primary" : ""}" data-jump-row="${idx}" style="width:100%; justify-content:space-between; margin-bottom:8px; text-align:left; white-space:normal; padding:10px 12px;">
+            <span class="toc-num">${idx + 1}</span>
+            <div style="flex:1; min-width:0;">
+              <div style="font-size:11.5px; opacity:0.75;">${F.escapeHtml(r.cat_short)}</div>
+              <div style="font-weight:600; font-size:13.5px;">${F.escapeHtml(r.title)}</div>
+              <div class="toc-teacher-row"><span class="toc-pips">${pips}</span>${teacherCountsHtml(countTeacherStates(r.questions), { showNone: false })}</div>
+            </div>
+          </button>`;
+        }
         return `
           <button type="button" class="btn ${active ? "primary" : ""}" data-jump-row="${idx}" style="width:100%; justify-content:space-between; margin-bottom:8px; text-align:left; white-space:normal; padding:10px 12px;">
             <span class="toc-num">${idx + 1}</span>
@@ -4326,8 +4424,10 @@
         const ch = sync.catalog.byChapterId.get(q.chapter_id);
         return `
           <button type="button" class="btn ${active ? "primary" : ""}" data-jump-pl="${idx}" style="width:100%; justify-content:space-between; margin-bottom:8px; text-align:left; padding:10px 12px;">
-            <span>${idx + 1}）${F.escapeHtml(sync.questionPlace(q).full)}</span>
-            <span class="badge">${F.getTypeLabel(q.question_type)}</span>
+            <span>${idx + 1}）${F.escapeHtml(sync.questionPlace(q, { forStudent: sync.isViewingStudent() }).full)}</span>
+            ${sync.isViewingStudent()
+              ? (() => { const st = teacherAnswerState(state.attempts[q.id], q); const m = TEACHER_STATE_META[st]; return `<span class="${m.cls ? `badge ${m.cls}` : "badge"}">${m.text}</span>`; })()
+              : `<span class="badge">${F.getTypeLabel(q.question_type)}</span>`}
           </button>`;
       }).join("");
       body.querySelectorAll("[data-jump-pl]").forEach((btn) => {
