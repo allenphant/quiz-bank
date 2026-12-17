@@ -1025,6 +1025,7 @@
     M.forceOffline=!M.forceOffline; window.__qb_flaps=(window.__qb_flaps||0)+1;
     window.dispatchEvent(new Event(M.forceOffline?"offline":"online"));
   },4000);
+  if(/noanchor/.test(location.hash)){ var st=document.createElement("style"); st.textContent="html,body,*{overflow-anchor:none !important}"; document.head.appendChild(st); }
   var hist=[];
   function card(){ return document.querySelector(".view-screen.active .q-card, .view-screen.active [data-qid], .view-screen.active canvas"); }
   setInterval(function(){
