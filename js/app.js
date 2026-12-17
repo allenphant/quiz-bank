@@ -900,7 +900,38 @@
     renderSyncPopoverContent();
   }
 
-  function updateOfflineUI({ online, pendingCount = 0, replaying = false, lastSyncError = null, authExpired = false } = {}) {
+  // The avatar's status light already shows saving / waiting uploads. The banner is kept
+  // for things the person must know or act on (offline, expired login, a real error, or an
+  // upload stuck for a while). It floats over the page (css .offline-banner), so it never
+  // pushes the cards down: a shift in the middle of a stroke made the ink jump up (v.101).
+  let offlineStuckTimer = 0;
+  let offlineStuckSince = 0;
+  const OFFLINE_STUCK_MS = 15000;
+
+  function updateOfflineUI(info = {}) {
+    const { online, pendingCount = 0, replaying = false, lastSyncError = null, authExpired = false } = info;
+    // Uploads that are simply in flight (the red pen's or a student's) stay on the light only.
+    const quietPending = online && sync?.user && pendingCount > 0 && !authExpired && !lastSyncError;
+    if (quietPending) {
+      if (!offlineStuckSince) offlineStuckSince = Date.now();
+      const waited = Date.now() - offlineStuckSince;
+      if (replaying || waited < OFFLINE_STUCK_MS) {
+        if (!offlineStuckTimer) {
+          offlineStuckTimer = setTimeout(() => {
+            offlineStuckTimer = 0;
+            if (sync) updateOfflineUI({ online: sync.checkOnline(), pendingCount: sync.pendingCount, replaying: sync.replaying, lastSyncError: sync.lastSyncError, authExpired: Boolean(sync.authExpired && sync.pendingCount > 0) });
+          }, Math.max(500, OFFLINE_STUCK_MS - waited));
+        }
+        info = { ...info, pendingCount: 0, replaying: false };
+      }
+    } else {
+      offlineStuckSince = 0;
+      if (offlineStuckTimer) { clearTimeout(offlineStuckTimer); offlineStuckTimer = 0; }
+    }
+    renderOfflineBanner(info);
+  }
+
+  function renderOfflineBanner({ online, pendingCount = 0, replaying = false, lastSyncError = null, authExpired = false } = {}) {
     document.body.classList.toggle("app-is-offline", !online);
     const banner = document.getElementById("offlineBanner");
     const bannerText = document.getElementById("offlineBannerText");
