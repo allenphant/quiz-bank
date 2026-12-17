@@ -84,6 +84,17 @@
     });
   }
 
+  // "2026.12.08.94" vs "2026.12.08.101": compare part by part as numbers.
+  function compareAppVersions(a, b) {
+    const pa = String(a || "").split(".").map((x) => Number(x) || 0);
+    const pb = String(b || "").split(".").map((x) => Number(x) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const d = (pa[i] || 0) - (pb[i] || 0);
+      if (d) return d;
+    }
+    return 0;
+  }
+
   function isLikelyNetworkError(err) {
     if (!err) return false;
     if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
@@ -252,6 +263,8 @@
     // Connectivity Detection & Online-Only Action Guard
     // ------------------------------------------------------------------------
     checkOnline() {
+      // A required update is under way (js/app.js): this old copy keeps every save on the device.
+      if (this.uploadsHeld) return false;
       if (this.mockMode && window.__QUIZ_MOCK__?.forceOffline) {
         return false;
       }
@@ -1666,6 +1679,15 @@
       }
     }
 
+    // Saved on this device by an app older than MIN_COMPAT_VERSION (js/config.js): kept on the
+    // device, not uploaded, so an old layout's ink never lands on the server. Items queued before
+    // versions were recorded upload as they always did.
+    isHeldQueueItem(raw) {
+      const v = raw?._app_version;
+      const floor = window.CHEM_CONFIG?.MIN_COMPAT_VERSION;
+      return Boolean(v && floor && compareAppVersions(v, floor) < 0);
+    }
+
     async replayOfflineQueue({ manual = false } = {}) {
       if (!this.user || !this.store || this.replaying) return 0;
       if (manual && typeof navigator !== "undefined" && navigator.onLine !== false && !(this.mockMode && window.__QUIZ_MOCK__?.forceOffline)) {
@@ -1674,6 +1696,12 @@
         this.cancelRetryTimers();
       }
       if (!this.checkOnline()) return 0;
+      // js/app.js checks version.json first: an app that must update reloads instead of uploading.
+      if (typeof this.beforeReplay === "function") {
+        let go = true;
+        try { go = await this.beforeReplay(); } catch (_) {}
+        if (go === false) return 0;
+      }
       if (this.isTeacher() && this.teacherInkPendingCount() > 0) await this.flushTeacherInk();
 
       const uid = this.user.id;
@@ -1719,6 +1747,7 @@
         if (!hitNetworkError && !firstHardError) {
           for (const entry of pendingRevs) {
             const raw = entry.value || {};
+            if (this.isHeldQueueItem(raw)) continue;
             if (!raw.question_id) {
               await this.store.delPendingRevision(entry.key);
               continue;
@@ -1778,6 +1807,7 @@
         if (!hitNetworkError && !firstHardError && this.checkOnline()) {
           for (const entry of pendingAtts) {
             const listed = entry.value || {};
+            if (this.isHeldQueueItem(listed)) continue;
             if (!listed.question_id) {
               await this.store.del("pending_attempts", entry.key);
               continue;
@@ -1826,7 +1856,8 @@
         // 3. Replay pending mock exam sessions
         if (!hitNetworkError && !firstHardError && this.checkOnline()) {
           for (const entry of pendingExams) {
-            const { _queued_at, id: _ignoreId, updated_at: _ignoreUpd, ...examRow } = entry.value || {};
+            if (this.isHeldQueueItem(entry.value)) continue;
+            const { _queued_at, _app_version: _ignoreVer, id: _ignoreId, updated_at: _ignoreUpd, ...examRow } = entry.value || {};
             if (!examRow.client_session_id || !examRow.exam_id) {
               await this.store.del("pending_exam_sessions", entry.key);
               continue;
@@ -1852,7 +1883,7 @@
                 // Read the queue again: a newer save of this paper may have replaced it.
                 const fresh = await this.store.get("pending_exam_sessions", entry.key);
                 if (!fresh || this.examSaveTimers.has(cid)) return false;
-                const { _queued_at: queuedAt, id: _i, updated_at: _u, ...row } = fresh;
+                const { _queued_at: queuedAt, _app_version: _v, id: _i, updated_at: _u, ...row } = fresh;
                 const { error } = await this.client
                   .from("mock_exam_sessions")
                   .upsert({ ...row, user_id: uid }, { onConflict: "user_id,client_session_id" });
@@ -1925,7 +1956,7 @@
         }
         const pending = await this.store.getPendingExamSessions(targetUserId);
         for (const entry of pending) {
-          const { _queued_at, ...s } = entry.value || {};
+          const { _queued_at, _app_version, ...s } = entry.value || {};
           if (s.client_session_id) byCid.set(s.client_session_id, SyncManager.pickExamCopy(byCid.get(s.client_session_id), s));
         }
       }
@@ -2010,7 +2041,7 @@
         if (!this.isViewingStudent() && this.store) {
           const pend = await this.store.get("pending_exam_sessions", `${targetUserId}::${clientSessionId}`);
           if (pend) {
-            const { _queued_at, ...pendRow } = pend;
+            const { _queued_at, _app_version, ...pendRow } = pend;
             return SyncManager.pickExamCopy(data, pendRow);
           }
         }
