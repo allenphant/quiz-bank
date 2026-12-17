@@ -1029,7 +1029,7 @@
     var sh=window.__qb_sh; if(!sh){ sh=document.createElement("div"); sh.id="harnessMeter"; sh.style.cssText="position:fixed;right:6px;top:60px;z-index:2147483646;background:#111;color:#0f0;font:11px monospace;padding:4px 6px;pointer-events:none;white-space:pre"; document.body.appendChild(sh); window.__qb_sh=sh; }
     var vis=b&&!b.classList.contains("hidden");
     window.__qb_seen=window.__qb_seen||[]; if(vis){ var tx=b.textContent.trim().slice(0,30); if(window.__qb_seen.indexOf(tx)<0) window.__qb_seen.push(tx); }
-    sh.textContent="banner:"+(vis?("SHOWN "+getComputedStyle(b).position):"hidden")+"\nseen:"+window.__qb_seen.join("|")+"\ncardTop now:"+y+" range8s:"+(ys.length?(Math.max.apply(null,ys)-Math.min.apply(null,ys)):"-");
+    sh.textContent="banner:"+(vis?("SHOWN "+getComputedStyle(b).position):"hidden")+"\nseen:"+window.__qb_seen.join("|")+"\nq:"+window.__qb_q+" e:"+window.__qb_e+" pend:"+window.__qb_lastPend+" patched:"+window.__qb_patched+"\ncardTop now:"+y+" range8s:"+(ys.length?(Math.max.apply(null,ys)-Math.min.apply(null,ys)):"-");
   },100);
 })();
 
