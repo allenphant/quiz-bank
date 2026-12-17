@@ -1107,6 +1107,7 @@
 
   // 對 x・錯 y・還沒對答案 z（・還沒寫 w），數字是 0 的那一項不寫。
   function teacherCountsHtml(c, { showNone = true } = {}) {
+    if (!(c.ok + c.err + c.pending + c.none)) return `<span class="tstat">學員這裡還沒有題目</span>`;
     const parts = [];
     if (c.ok) parts.push(`<span class="tstat ok">對 ${c.ok}</span>`);
     if (c.err) parts.push(`<span class="tstat err">錯 ${c.err}</span>`);
