@@ -4062,6 +4062,24 @@ body.settings-open { overflow: hidden; }
   padding: 10px 0;
   border-top: 1px solid var(--border);
 }
+.palm-test-pad {
+  margin: 4px 0 6px;
+  min-height: 150px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 12px;
+  padding: 12px 14px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.palm-test-out {
+  white-space: pre-line;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--fg-muted);
+  pointer-events: none;
+}
 .settings-card h3 + .settings-row,
 .settings-card h3 + .settings-note + .settings-row { border-top: 0; padding-top: 2px; }
 .settings-row > label { font-size: 14px; font-weight: 600; display: flex; flex-direction: column; gap: 2px; }

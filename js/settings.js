@@ -723,6 +723,16 @@
       </section>
 
       <section class="settings-card">
+        <h3>手掌偵測<span class="settings-tag">這台裝置</span></h3>
+        <div class="settings-row">
+          <label>測試區<span class="settings-hint">用指尖、兩指、平放的手掌分別按下面的框，看本站把它當成手指還是手掌。手掌不會放大、捲動或按到按鈕</span></label>
+        </div>
+        <div class="palm-test-pad" data-palm-test="1">
+          <div class="palm-test-out">把手指或手掌放上來</div>
+        </div>
+      </section>
+
+      <section class="settings-card">
         <h3>本站網址</h3>
         <div class="settings-row">
           <label>網址<span class="settings-hint">傳給學生，或在別台裝置打開</span></label>
@@ -759,7 +769,43 @@
     toast(ok ? "已複製" : "網址已選取，請長按選「拷貝」");
   }
 
+  // 手掌偵測測試區：顯示每個接觸點的半徑，和題目卡上會把它當成什麼。
+  function bindPalmTest(pad) {
+    const out = pad?.querySelector(".palm-test-out");
+    const guard = window.QBPalmGuard;
+    if (!pad || !out || !guard) return;
+    let maxR = 0;
+    let verdict = "";
+    const show = (e) => {
+      if (e.cancelable) e.preventDefault();
+      const fingers = [];
+      for (let i = 0; i < e.touches.length; i++) {
+        if (e.touches[i].touchType !== "stylus") fingers.push(e.touches[i]);
+      }
+      if (e.type === "touchstart" && fingers.length === e.touches.length && fingers.length <= 1) {
+        maxR = 0;
+        verdict = "";
+      }
+      const lines = fingers.map((t, i) => {
+        const r = guard.touchRadius(t);
+        maxR = Math.max(maxR, r);
+        return `第 ${i + 1} 點：半徑 ${r ? r.toFixed(1) : "讀不到"} px${guard.isPalmTouch(t) ? "（手掌）" : ""}`;
+      });
+      const why = guard.palmReason(fingers);
+      if (why) verdict = { big: "接觸面太大", many: "三點以上同時接觸", close: "兩點靠太近" }[why] || why;
+      if (fingers.length === 0) {
+        out.textContent = `這次最大半徑 ${maxR.toFixed(1)} px（${guard.settings.radius} px 以上算手掌）・${verdict ? `判定：手掌，${verdict}` : "判定：手指"}`;
+        return;
+      }
+      lines.push(verdict ? `判定：手掌，${verdict}` : "判定：手指");
+      out.textContent = lines.join("\n");
+    };
+    ["touchstart", "touchmove", "touchend", "touchcancel"].forEach((t) =>
+      pad.addEventListener(t, show, { passive: false }));
+  }
+
   function bindPage(body) {
+    bindPalmTest(body.querySelector("[data-palm-test]"));
     const siteBox = body.querySelector(".settings-site-url");
     body.querySelector("[data-copy-site-url]")?.addEventListener("click", () => copySiteUrl(siteBox));
     body.querySelectorAll(".settings-seg").forEach((g) => {
