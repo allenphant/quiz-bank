@@ -2261,6 +2261,35 @@ code { overflow-wrap: anywhere; }
   100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.3); }
 }
 
+/* 必要更新 overlay: covers the page (and the pen) until the reload. Stays under .pwa-status-shield. */
+.force-update-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--bg, #fff) 88%, transparent);
+  touch-action: none;
+}
+.force-update-overlay.show { display: flex; }
+.force-update-card {
+  max-width: 380px;
+  padding: 24px 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 12px);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+.force-update-title { font-size: 17px; font-weight: 700; }
+.force-update-text { margin: 0; font-size: 14px; line-height: 1.6; color: var(--fg-muted); }
+.force-update-status { margin: 0; font-size: 13px; font-weight: 600; }
+
 /* Background Update Prompt Banner (Plan B) */
 .update-banner {
   position: fixed;

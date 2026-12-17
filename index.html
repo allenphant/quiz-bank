@@ -1005,6 +1005,16 @@
     <button type="button" class="update-banner-close" id="updateBannerCloseBtn" aria-label="稍後提醒">×</button>
   </div>
 
+  <!-- 必要更新：舊版 App 連上網、發現有必要更新時蓋住畫面，存好筆跡後自動更新（js/app.js startRequiredUpdate） -->
+  <div class="force-update-overlay" id="forceUpdateOverlay" role="alertdialog" aria-modal="true" aria-hidden="true" aria-labelledby="forceUpdateTitle">
+    <div class="force-update-card">
+      <div class="loader-ring-wrap"><div class="loader-ring"></div></div>
+      <div class="force-update-title" id="forceUpdateTitle">需要更新才能繼續寫</div>
+      <p class="force-update-text">這一版和新版存筆跡的方式不同。你寫的都會先存在這台平板，更新好就能接著寫。</p>
+      <p class="force-update-status" id="forceUpdateStatus">正在把你寫的存在這台平板…</p>
+    </div>
+  </div>
+
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
