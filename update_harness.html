@@ -1069,5 +1069,9 @@ window.__goOnline=function(){ m.forceOffline=false; window.dispatchEvent(new Eve
   <script src="./js/admin.js?v=20261208.101"></script>
   <script src="./js/profile.js?v=20261208.101"></script>
   <script src="./js/app.js?v=20261208.101"></script>
+<div id="__testbar" style="position:fixed;left:8px;bottom:70px;z-index:2147483600;display:flex;gap:6px;">
+  <button type="button" onclick="window.__CHECK_APP_UPDATES__&&window.__CHECK_APP_UPDATES__()" style="font-size:12px;padding:4px 8px;">測試：檢查更新</button>
+  <button type="button" onclick="window.__goOnline()" style="font-size:12px;padding:4px 8px;">測試：連上網</button>
+</div>
 </body>
 </html>
