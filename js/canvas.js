@@ -967,6 +967,10 @@
       if (this.activePointerId !== null && this.activePointerId !== e.pointerId) return false;
       // While the pen writes (and just after), touches are the hand resting on the screen.
       if (e.pointerType === "touch" && QuestionInkController.penBusy()) return false;
+      // A contact as big as a palm never writes with finger drawing on (pointer width is
+      // the contact's diameter; see the palm guard in js/zoom_pan.js).
+      if (e.pointerType === "touch" && window.QBPalmGuard &&
+          Math.max(e.width || 0, e.height || 0) >= 2 * window.QBPalmGuard.settings.radius) return false;
       const tool = this.getToolState();
       const isLaser = tool.mode === "laser";
 
