@@ -4664,7 +4664,7 @@ body.app-drawer-open { overflow: hidden; }
   background: var(--surface-muted);
 }
 .shop-balance-label { font-size: 13px; color: var(--fg-muted); }
-.shop-balance-num { font-size: 34px; font-weight: 700; color: var(--ok); line-height: 1; }
+.shop-balance-num { font-size: 34px; font-weight: 700; color: var(--ok); line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .shop-balance-unit { font-size: 14px; color: var(--fg-muted); }
 .shop-soon { text-align: center; padding: 6px 8px 2px; }
 .shop-soon strong { display: block; font-size: 15px; margin-bottom: 4px; }
