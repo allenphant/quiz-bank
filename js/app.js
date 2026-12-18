@@ -1860,8 +1860,10 @@
     subFilterEl.addEventListener("click", () => {
       window.withButtonLoading(subFilterEl, () => openFilterExplorer({ originView: "subjects", scopeSubjectId: null, presetMistakes: false }));
     });
-    paintVocabEntry();
-    refreshVocabEntry();
+    try {
+      paintVocabEntry();
+      refreshVocabEntry().catch(() => {});
+    } catch (_) {}
 
     const grid = document.getElementById("subjectGrid");
     if (subjects.length === 0) {
