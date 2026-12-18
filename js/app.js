@@ -2570,7 +2570,11 @@
         const ch = sync.catalog.byChapterId.get(btn.dataset.ch);
         const qs = sync.chapterTrialQuestions(btn.dataset.ch);
         if (!qs.length) return;
-        if (!confirm(`把「${ch?.code || ""} ${ch?.title || ""}」的 ${qs.length} 題試寫題發行給學生？\n\n已退回的題目不會一起發行。`)) return;
+        if (!await UI.confirm({
+          title: `發行 ${qs.length} 題給學生？`,
+          message: `把「${ch?.code || ""} ${ch?.title || ""}」的 ${qs.length} 題試寫題發行給學生。\n\n已退回的題目不會一起發行。`,
+          okText: "發行"
+        })) return;
         try {
           const n = await window.withButtonLoading(btn, () => sync.setQuestionReview(qs.map((q) => q.id), "published"));
           showToast(`已發行 ${n} 題，學生重新整理後就看得到`);
@@ -3559,7 +3563,13 @@
       const status = btn.dataset.reviewAction;
       let note = "";
       if (status === "returned") {
-        const answer = prompt("退回原因（哪裡有問題，可以留空）：", "");
+        const answer = await UI.prompt({
+          title: "退回這題",
+          message: "哪裡有問題？可以留空。",
+          placeholder: "例如：答案算錯、圖看不清楚",
+          multiline: true,
+          okText: "退回"
+        });
         if (answer === null) return;
         note = answer;
       }
@@ -4625,7 +4635,7 @@
     optMode.addEventListener("change", syncTimerInputs);
 
     const startFilteredBtn = document.getElementById("startFilteredPracticeBtn");
-    startFilteredBtn.addEventListener("click", () => {
+    startFilteredBtn.addEventListener("click", async () => {
       const list = getFilteredQuestions();
       if (!state.filter.statuses.has("needs_review") || sync.isViewingStudent()) {
         window.withButtonLoading(startFilteredBtn, () => launchFilteredPlaylist(list, 0));
@@ -4633,11 +4643,13 @@
       }
       // 全部重練: say how many get archived before doing it.
       const withWork = list.filter((q) => hasAttemptWork(state.attempts[q.id]));
-      if (withWork.length && !confirm(
-        `全部重練會把 ${withWork.length} 題的上次作答（含筆跡和老師紅筆）收進歷次紀錄，每題換成空白頁。\n\n`
-        + `舊的作答不會刪掉，之後可以在題目上方的歷次紀錄看到。\n\n`
-        + `只想看上次怎麼寫或老師的批改，請按清單裡的「看上次作答」。\n\n確定全部重練嗎？`
-      )) return;
+      if (withWork.length && !await UI.confirm({
+        title: `${withWork.length} 題全部重練？`,
+        message: `全部重練會把 ${withWork.length} 題的上次作答（含筆跡和老師紅筆）收進歷次紀錄，每題換成空白頁。\n\n`
+          + `舊的作答不會刪掉，之後可以在題目上方的歷次紀錄看到。\n\n`
+          + `只想看上次怎麼寫或老師的批改，請按清單裡的「看上次作答」。`,
+        okText: "全部重練"
+      })) return;
       window.withButtonLoading(startFilteredBtn, () => launchFilteredPlaylist(list, 0, { archive: withWork }));
     });
 
@@ -5590,7 +5602,13 @@
     });
     document.getElementById("offlineClearBtn")?.addEventListener("click", async () => {
       const n = sync?.pendingCount || 0;
-      if (!confirm(`這 ${n} 筆尚未上傳的作答（含筆跡、老師批改）會從這台裝置刪除，之後無法再上傳，雲端也不會有。\n\n如果只是登入過期或網路不穩，請改按「立即重試」或重新登入。\n\n確定要刪除嗎？`)) return;
+      if (!await UI.confirm({
+        title: `刪除 ${n} 筆未上傳的作答？`,
+        message: `這 ${n} 筆尚未上傳的作答（含筆跡、老師批改）會從這台裝置刪除，之後無法再上傳，雲端也不會有。\n\n如果只是登入過期或網路不穩，請改按「立即重試」或重新登入。`,
+        okText: "刪除",
+        cancelText: "先不要",
+        danger: true
+      })) return;
       await sync?.clearAllPendingQueue();
       showToast(`已刪除 ${n} 筆未上傳的暫存`);
     });
