@@ -686,7 +686,7 @@
               this.renderLobby();
               this.showToast(this.sync.examPublishToast(result));
             } catch (err) {
-              this.showToast("發行失敗：" + err.message);
+              UI.toastError("發行失敗", err);
             }
           });
         });
@@ -805,7 +805,7 @@
       await this.sync.loadCatalog();
       const fullSession = await this.sync.loadMockExamSessionDetail(clientSessionId, studentId);
       if (!fullSession) {
-        this.showToast("無法載入該筆模擬考作答紀錄");
+        this.showToast("無法載入這筆模擬考作答紀錄，請確認網路後再試一次", null, { error: true });
         return;
       }
       this.openExamSession(examId, fullSession, { readOnly: true });

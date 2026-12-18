@@ -439,17 +439,32 @@
   // --------------------------------------------------------------------------
   // Toast with Optional Undo (3s)
   // --------------------------------------------------------------------------
-  window.__APP_TOAST__ = (message) => showToast(message);
-  function showToast(message, undoFn = null) {
+  window.__APP_TOAST__ = (message, undoFn = null, opts = {}) => showToast(message, undoFn, opts);
+  // opts.error: an error. It stays until the person closes it (知道了), so nobody misses it
+  // while writing; opts.detail is the raw error, shown small under it for reporting.
+  // Messages that say 失敗 count as errors too.
+  function showToast(message, undoFn = null, opts = {}) {
     const el = document.getElementById("appToast");
     const txt = document.getElementById("toastText");
     const undoBtn = document.getElementById("toastUndoBtn");
+    const closeBtn = document.getElementById("toastCloseBtn");
+    const detailEl = document.getElementById("toastDetail");
     if (!el || !txt) return;
+    const isError = opts.error ?? (!undoFn && /失敗/.test(String(message)));
     txt.textContent = message;
+    if (detailEl) {
+      detailEl.textContent = opts.detail || "";
+      detailEl.classList.toggle("hidden", !opts.detail);
+    }
     toastUndoAction = undoFn;
     undoBtn.classList.toggle("hidden", !undoFn);
+    closeBtn?.classList.toggle("hidden", !isError);
+    el.classList.toggle("error", isError);
+    el.setAttribute("role", isError ? "alert" : "status");
     el.classList.add("show");
     if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = 0;
+    if (isError) return;
     toastTimer = setTimeout(() => {
       el.classList.remove("show");
       toastUndoAction = null;
@@ -2561,7 +2576,7 @@
           showToast(`已發行 ${n} 題，學生重新整理後就看得到`);
           renderChapterHub();
         } catch (err) {
-          showToast("發行失敗：" + (err?.message || err));
+          UI.toastError("發行失敗", err);
         }
       });
     });
@@ -3558,7 +3573,7 @@
         }
         showToast(status === "published" ? "已發行，學生重新整理後就看得到" : "已退回，學生看不到這題");
       } catch (err) {
-        showToast("操作失敗：" + (err?.message || err));
+        UI.toastError("操作失敗", err);
       }
     });
   }
@@ -4975,6 +4990,9 @@
       document.getElementById("appToast").classList.remove("show");
       toastUndoAction = null;
     });
+    document.getElementById("toastCloseBtn")?.addEventListener("click", () => {
+      document.getElementById("appToast").classList.remove("show", "error");
+    });
 
     // Plan B: Manual Refresh Button + Background Version & Catalog Auto-Sync
     let lastUpdateCheckAt = 0;
@@ -5162,7 +5180,7 @@
         showToast("已同步最新題庫與紀錄");
       } catch (err) {
         console.warn("Refresh failed:", err);
-        showToast("重新整理失敗，請檢查網路連線");
+        showToast("重新整理失敗，請檢查網路連線後再試一次", null, { error: true });
       } finally {
         btn?.classList.remove("spinning");
         setTopLoading(false);
