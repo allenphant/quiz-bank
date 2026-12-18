@@ -992,10 +992,14 @@
     </div>
   </div>
 
-  <!-- Undoable Toast -->
+  <!-- Undoable Toast (errors stay until 知道了) -->
   <div class="toast" id="appToast" role="status" aria-live="polite">
-    <span id="toastText"></span>
+    <div class="toast-body">
+      <span id="toastText"></span>
+      <span class="toast-detail hidden" id="toastDetail"></span>
+    </div>
     <button type="button" class="toast-undo hidden" id="toastUndoBtn">復原</button>
+    <button type="button" class="toast-undo toast-close hidden" id="toastCloseBtn">知道了</button>
   </div>
 
   <!-- Background Update Prompt Banner (Plan B) -->
@@ -1023,6 +1027,7 @@
   <script src="./js/settings.js?v=20261208.103"></script>
   <script src="./js/offline_store.js?v=20261208.103"></script>
   <script src="./js/formatter.js?v=20261208.103"></script>
+  <script src="./js/ui_kit.js?v=20261208.103"></script>
   <script src="./js/canvas.js?v=20261208.103"></script>
   <script src="./js/zoom_pan.js?v=20261208.103"></script>
   <script src="./js/cue_arrows.js?v=20261208.103"></script>

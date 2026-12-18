@@ -174,7 +174,7 @@
           const trialMsg = trialN ? `，其中 ${trialN} 題在試寫區，通過才會發行給學生` : "";
           this.showToast(`已匯入 ${res.questions} 題${removedMsg}${trialMsg}（遷移舊作答 ${res.migrated} 筆）`);
         } catch (err) {
-          this.showToast("匯入失敗：" + err.message);
+          UI.toastError("匯入失敗", err);
         }
       });
     }
@@ -341,7 +341,7 @@
       }
       if (!data.available) {
         return `<div class="panel-card"><div class="empty-state">${data.error
-          ? `載入代幣紀錄失敗：${F.escapeHtml(data.error)}`
+          ? `載入代幣紀錄失敗：${F.escapeHtml(UI.errorText(data.error).text)}`
           : `資料庫還沒有代幣功能。請在 Supabase SQL Editor 執行 <code>supabase/migrations/20261211_tokens.sql</code> 後重新整理。`}</div></div>`;
       }
       const rules = data.rules || [];
@@ -454,7 +454,7 @@
             this.showToast?.(`已${amount > 0 ? "加上" : "扣除"} ${Math.abs(amount)} 代幣`);
             await this.loadTokens();
           } catch (err) {
-            this.showToast?.(`調整失敗：${err?.message || err}`);
+            UI.toastError("調整失敗", err);
             if (btn) btn.disabled = false;
           }
         });
@@ -1245,7 +1245,7 @@
             await st.onSave(ids);
             this.closeSubjectModal();
           } catch (err) {
-            this.showToast("儲存失敗：" + (err?.message || err));
+            UI.toastError("儲存失敗", err);
           }
         });
       };
@@ -1324,7 +1324,7 @@
             this.renderActiveTab();
             this.showToast("已建立學員帳號");
           } catch (err) {
-            this.showToast("建立失敗：" + err.message);
+            UI.toastError("建立失敗", err);
           }
         });
       });
@@ -1353,7 +1353,7 @@
             this.showToast(`已把名字改成「${name}」`);
           } catch (err) {
             inp.value = before;
-            this.showToast("名字更新失敗：" + err.message);
+            UI.toastError("名字更新失敗", err);
           } finally {
             inp.classList.remove("is-saving");
           }
@@ -1411,7 +1411,7 @@
                 this.showToast(act === "disable" ? `已停用「${name}」` : `已恢復「${name}」`);
               }
             } catch (err) {
-              this.showToast("操作失敗：" + err.message);
+              UI.toastError("操作失敗", err);
             }
           });
         });
@@ -1767,7 +1767,7 @@
           this.renderActiveTab();
           this.showToast(`已發行 ${n} 題，學生重新整理後就看得到`);
         } catch (err) {
-          this.showToast("發行失敗：" + err.message);
+          UI.toastError("發行失敗", err);
         }
       });
       document.querySelectorAll(".qb-publish-exam-btn").forEach((btn) => {
@@ -1783,7 +1783,7 @@
             this.renderActiveTab();
             this.showToast(this.sync.examPublishToast(result));
           } catch (err) {
-            this.showToast("發行失敗：" + err.message);
+            UI.toastError("發行失敗", err);
           }
         });
       });
@@ -1802,7 +1802,7 @@
             this.renderActiveTab();
             this.showToast(status === "published" ? "已發行，學生重新整理後就看得到" : "已退回，學生看不到這題");
           } catch (err) {
-            this.showToast("操作失敗：" + err.message);
+            UI.toastError("操作失敗", err);
           }
         });
       });
@@ -1824,7 +1824,7 @@
             this.renderActiveTab();
             this.showToast(next ? "已恢復上架該題" : "已軟下架該題（歷史筆跡已保留）");
           } catch (err) {
-            this.showToast("操作失敗：" + err.message);
+            UI.toastError("操作失敗", err);
           }
         });
       });
@@ -2002,7 +2002,7 @@
         this.renderActiveTab();
         this.showToast("題目與結構化詳解已儲存至資料庫");
       } catch (err) {
-        this.showToast("儲存失敗：" + err.message);
+        UI.toastError("儲存失敗", err);
       }
     }
   }

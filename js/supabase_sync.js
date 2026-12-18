@@ -2326,7 +2326,7 @@
         p_note: clean
       });
       if (error) {
-        this.onStatusChange("error", "批註儲存失敗：" + error.message);
+        this.onStatusChange("error", "批註儲存失敗：" + (window.UI?.errorText ? window.UI.errorText(error).text : error.message));
         throw error;
       }
       this.onStatusChange("synced", "已儲存批註");
@@ -2968,7 +2968,7 @@
             if (st.table === "mock_exams" && isMissingTableError(error)) break;
             await this.loadCatalog(true).catch(() => {});
             throw new Error(
-              `匯入 ${st.table} 失敗：${error.message}`
+              `匯入 ${st.table} 失敗：${window.UI?.errorText ? window.UI.errorText(error).text : error.message}（${error.message}）`
               + (written ? `（已先寫入 ${written} 筆；匯入可以重複執行，修正後再匯入同一個檔案即可補齊）` : "")
             );
           }

@@ -1969,6 +1969,20 @@ html, body {
   max-width: min(420px, calc(100vw - 32px));
 }
 .toast.show { display: flex; }
+.toast-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.toast-detail { font-size: 11.5px; opacity: 0.75; word-break: break-word; }
+.toast-close { flex-shrink: 0; }
+/* An error stays until 知道了, in the error colours, above settings and dialogs
+   (still under .pwa-status-shield). */
+.toast.error {
+  z-index: 2147482600;
+  background: linear-gradient(var(--err-bg), var(--err-bg)), var(--surface);
+  color: var(--err);
+  border: 1px solid var(--err-border);
+  align-items: flex-start;
+  padding: 12px 14px;
+}
+.toast.error #toastText { font-weight: 600; }
 .toast-undo {
   border: 1px solid currentColor;
   background: transparent;
