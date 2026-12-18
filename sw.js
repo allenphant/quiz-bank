@@ -31,6 +31,7 @@ const LOCAL_SHELL_ASSETS = [
   "./js/supabase_sync.js",
   "./js/mock_exam.js",
   "./js/admin.js",
+  "./js/prizes.js",
   "./js/profile.js",
   "./js/app.js"
 ];

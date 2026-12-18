@@ -2405,11 +2405,32 @@
     paintShopCoin();
   }
 
-  async function openShop() {
+  // 獎品貨架（js/prizes.js）：目前只有管理員看得到，學生和「看學員作答」時還是「獎品準備中」。
+  // 沒有買的功能，也不碰資料庫；「試戴」只記在這台裝置，用來看位置和大小。
+  let shopTab = "frame";
+  function prizesVisible() {
+    return Boolean(window.Prizes) && sync.isTeacher() && !sync.isViewingStudent();
+  }
+
+  function paintShopCatalog() {
+    const card = document.querySelector("#shopModal .shop-card");
+    const box = document.getElementById("shopCatalog");
+    const soon = document.querySelector("#shopModal .shop-soon");
+    if (!card || !box) return;
+    const on = prizesVisible();
+    card.classList.toggle("is-catalog", on);
+    box.classList.toggle("hidden", !on);
+    soon?.classList.toggle("hidden", on);
+    box.innerHTML = on ? window.Prizes.shopHtml(shopTab) : "";
+  }
+
+  async function openShop(tab) {
     const modal = document.getElementById("shopModal");
     if (!modal) return;
+    if (typeof tab === "string" && tab) shopTab = tab;
     closeSyncPopover();
     paintShopBalance();
+    paintShopCatalog();
     modal.classList.add("open");
     await refreshTokens({ quiet: true });
     paintShopBalance();
@@ -5581,6 +5602,7 @@
       tokenEntryText,
       tokenAchievementsHtml,
       openShop,
+      prizesOn: () => prizesVisible(),
       openQuestion: async (q) => {
         state.attempts = await sync.loadAttemptMetadata();
         const ch = sync.catalog.byChapterId.get(q.chapter_id);
@@ -5597,6 +5619,10 @@
           await openSubjectHub();
         }
       }
+    });
+    // 在商店按「試戴／試放」後，個人資料頁跟著換（只有管理員看得到這些位置）
+    window.Prizes?.onChange(() => {
+      if (state.view === "profile" && !sync.isViewingStudent()) profilePage?.render?.();
     });
 
     admin = new window.AdminDashboard({
@@ -5655,6 +5681,20 @@
     document.getElementById("syncPopNewsBtn")?.addEventListener("click", (e) => {
       e.stopPropagation();
       openReleaseNotes();
+    });
+    document.getElementById("shopCatalog")?.addEventListener("click", (e) => {
+      const tabBtn = e.target.closest("[data-pz-tab]");
+      if (tabBtn) {
+        shopTab = tabBtn.dataset.pzTab;
+        paintShopCatalog();
+        return;
+      }
+      const tryBtn = e.target.closest("[data-pz-try]");
+      if (tryBtn && window.Prizes) {
+        const msg = window.Prizes.toggleTry(tryBtn.dataset.pzTry);
+        paintShopCatalog();
+        if (msg) showToast(msg);
+      }
     });
     document.getElementById("shopCloseBtn")?.addEventListener("click", closeShop);
     document.getElementById("shopOkBtn")?.addEventListener("click", closeShop);
