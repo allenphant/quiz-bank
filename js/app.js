@@ -3218,6 +3218,50 @@
     } else {
       window.scrollTo({ top: 0, behavior: "auto" });
     }
+    maybeShowDockTour();
+  }
+
+  // First time on a question card: a short look at the pen toolbar. Seen once per device;
+  // 設定 > 使用說明 can show it again (same key there).
+  const DOCK_TOUR_KEY = "quiz_dock_tour_seen_v1";
+  function maybeShowDockTour() {
+    if (sync.isViewingStudent() || !window.UI?.coachmark) return;
+    try { if (localStorage.getItem(DOCK_TOUR_KEY)) return; } catch (_) { return; }
+    setTimeout(() => {
+      if (state.view !== "workspace" || document.querySelector(".ui-dialog-layer")) return;
+      const dock = document.getElementById("pencilDock");
+      if (!dock || !dock.getBoundingClientRect().width) return;
+      const pick = (sel) => dock.querySelector(sel);
+      window.UI.coachmark([
+        {
+          target: [pick('[data-tool="pen"]'), pick('[data-tool="highlighter"]')],
+          title: "直接用筆寫",
+          text: "Apple Pencil 寫在題目卡上就會留下筆跡，會自動存起來。手指用來捲動和兩指放大，不會畫到。"
+        },
+        {
+          target: pick('[data-tool="eraser"]'),
+          title: "橡皮擦",
+          text: "已經選了橡皮擦時再點一次，可以換成「筆畫擦」（碰到整條就擦掉）或「局部擦」。"
+        },
+        {
+          target: pick('[data-tool="lasso"]'),
+          title: "套索",
+          text: "把寫好的字圈起來，可以拖去別的地方、複製貼上、換顏色或刪除。"
+        },
+        {
+          target: [document.getElementById("dockUndo"), document.getElementById("dockRedo")],
+          title: "復原和重做",
+          text: "寫錯就按復原，一次退一步；按太多次的話，用重做拿回來。清除整頁也能復原。"
+        },
+        {
+          target: document.getElementById("dockFinger"),
+          title: "想用手指寫字",
+          text: "按這裡換成手指也能畫。這些說明在「設定」的「使用說明」裡可以再看一次。"
+        }
+      ], {
+        onDone: () => { try { localStorage.setItem(DOCK_TOUR_KEY, "1"); } catch (_) {} }
+      });
+    }, 700);
   }
 
   function buildQuestionCardHtml(q, numLabel = null) {

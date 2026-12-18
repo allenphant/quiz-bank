@@ -733,6 +733,22 @@
       </section>
 
       <section class="settings-card">
+        <h3>使用說明</h3>
+        <ol class="help-list">
+          <li><strong>寫題：</strong>用 Apple Pencil 直接寫在題目卡上，會自動存起來。手指捲動、兩指放大，不會畫到。</li>
+          <li><strong>工具列：</strong>橡皮擦再點一次可換筆畫擦／局部擦；套索圈起來能移動、複製、換色、刪除；寫錯按復原，按太多用重做拿回來。</li>
+          <li><strong>對答案：</strong>寫完按「核對詳解」。手寫題對照詳解後自己選「我答對了」或「這題答錯」，選了就不能改，要重寫請按「開新空白重練」。</li>
+          <li><strong>錯題本：</strong>自評答錯、模擬考答錯，或按題目上的星號，都會收進錯題本。重練答對後按「標記已攻克」，或在考卷上訂正好，就會移出去。</li>
+          <li><strong>模擬考：</strong>限時作答，中途離開會先存好。交卷前會列出還沒寫的題號，交卷後才能看詳解。</li>
+          <li><strong>沒有網路：</strong>寫的東西先存在這台 iPad，連上網後自動上傳。畫面上方的同步小圓點變綠色，就代表都存好了。</li>
+        </ol>
+        <div class="settings-row">
+          <label>工具列導覽<span class="settings-hint">第一次打開題目時出現的那幾步</span></label>
+          <button type="button" class="btn sm" data-replay-tour="1">下次打開題目時再看一次</button>
+        </div>
+      </section>
+
+      <section class="settings-card">
         <h3>本站網址</h3>
         <div class="settings-row">
           <label>網址<span class="settings-hint">傳給學生，或在別台裝置打開</span></label>
@@ -808,6 +824,11 @@
     bindPalmTest(body.querySelector("[data-palm-test]"));
     const siteBox = body.querySelector(".settings-site-url");
     body.querySelector("[data-copy-site-url]")?.addEventListener("click", () => copySiteUrl(siteBox));
+    body.querySelector("[data-replay-tour]")?.addEventListener("click", () => {
+      // Same key as app.js maybeShowDockTour.
+      try { localStorage.removeItem("quiz_dock_tour_seen_v1"); } catch (_) {}
+      toast("好，下次打開題目時會再帶你看一次");
+    });
     body.querySelectorAll(".settings-seg").forEach((g) => {
       g.querySelectorAll("button").forEach((b) => {
         b.addEventListener("click", () => {

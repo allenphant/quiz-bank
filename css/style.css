@@ -5006,5 +5006,43 @@ textarea.ui-dialog-input { min-height: 88px; resize: vertical; }
 @keyframes ui-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ui-dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .ui-dialog-layer, .ui-dialog { animation: none; }
+  .ui-dialog-layer, .ui-dialog, .ui-coach-card { animation: none; }
+  .ui-coach-ring { transition: none; }
 }
+
+/* First-time guide (UI.coachmark). Sits under the iPad status-bar shield. */
+.ui-coach-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482400;
+  touch-action: none;
+}
+.ui-coach-ring {
+  position: fixed;
+  border-radius: 14px;
+  box-shadow: 0 0 0 2px var(--info), 0 0 0 100vmax rgba(9, 9, 11, 0.55);
+  transition: top 0.2s ease, left 0.2s ease, width 0.2s ease, height 0.2s ease;
+  pointer-events: none;
+}
+.ui-coach-card {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 20px 16px;
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: var(--shadow-lg);
+  animation: ui-dialog-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ui-coach-step { font-size: 12px; color: var(--fg-muted); min-height: 1em; }
+.ui-coach-title { font-size: 16px; font-weight: 700; }
+.ui-coach-text { font-size: 14px; line-height: 1.6; color: var(--fg); }
+.ui-coach-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.ui-coach-actions .btn { min-height: 44px; min-width: 72px; }
+
+/* Settings: 使用說明 */
+.help-list { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.6; color: var(--fg); }
+.help-list strong { font-weight: 700; }
