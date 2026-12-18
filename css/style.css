@@ -5344,3 +5344,32 @@ textarea.ui-dialog-input { min-height: 88px; resize: vertical; }
 @media (max-width: 600px) {
   .pz-coll-two { grid-template-columns: 1fr; }
 }
+
+/* 名片（js/prizes.js nameCardHtml）：同學只看得到這張。目前只有管理員看得到。 */
+.pz-nc { position: relative; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); overflow: hidden; text-align: left; }
+.pz-nc .pz-banner { border-radius: 0; }
+.pz-nc .pz-nc-plain { background: linear-gradient(120deg, var(--surface-muted), var(--border)); }
+.pz-nc-row { display: flex; align-items: flex-end; gap: 12px; padding: 0 16px 14px; }
+.pz-nc-row .pz-avatar { --pz-size: 92px; margin-top: -38px; }
+.pz-nc-row .pz-face { box-shadow: 0 0 0 4px var(--surface); }
+.pz-nc-text { min-width: 0; flex: 1; padding-bottom: 4px; display: flex; flex-direction: column; gap: 6px; }
+.pz-nc-name { font-weight: 800; font-size: 18px; color: var(--fg); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
+.pz-nc-role { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--fg-muted); background: var(--surface-muted); }
+.pz-nc-badges { display: flex; align-items: center; gap: 6px; min-height: 36px; }
+.pz-nc-badge { display: inline-flex; width: 36px; height: 36px; }
+.pz-nc-badge svg, .pz-nc-badge img { width: 100%; height: 100%; }
+.pz-nc-more, .pz-nc-nobadge { font-size: 12px; color: var(--fg-muted); }
+.pz-nc.is-mini .pz-nc-row { padding: 0 10px 10px; gap: 8px; }
+.pz-nc.is-mini .pz-nc-row .pz-avatar { --pz-size: 64px; margin-top: -26px; }
+.pz-nc.is-mini .pz-nc-row .pz-face { box-shadow: 0 0 0 3px var(--surface); }
+.pz-nc.is-mini .pz-nc-name { font-size: 14px; }
+.pz-nc.is-mini .pz-nc-badges { min-height: 26px; gap: 4px; }
+.pz-nc.is-mini .pz-nc-badge { width: 26px; height: 26px; }
+.pz-mates-me { max-width: 440px; margin-bottom: 8px; }
+.pz-mates { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.pz-mate { display: block; width: 100%; padding: 0; border: 0; background: transparent; font: inherit; color: inherit; cursor: pointer; border-radius: var(--radius-sm); transition: transform .16s var(--ease-out, ease-out); }
+.pz-mate:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .pz-mate:hover .pz-nc { border-color: var(--border-strong); } }
+.pz-mates-empty { font-size: 13px; color: var(--fg-muted); padding: 10px 0; }
+.name-card-modal { max-width: 440px; }
+.name-card-modal .modal-body { padding-top: 4px; }

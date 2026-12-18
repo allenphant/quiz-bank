@@ -95,6 +95,11 @@
           this.d.openShop?.();
           return;
         }
+        const pzCard = e.target.closest("[data-pz-card]");
+        if (pzCard) {
+          this.d.openNameCard?.(pzCard.dataset.pzCard, this.mates?.rows || []);
+          return;
+        }
         const pzShop = e.target.closest("[data-pz-shop]");
         if (pzShop) {
           this.d.openShop?.(pzShop.dataset.pzShop);
@@ -139,6 +144,7 @@
       this.tab = "answers";
       this.shown = { answers: PAGE, exams: PAGE, tokens: PAGE };
       this.data = null;
+      this.mates = null;
       const viewing = this.sync.isViewingStudent();
       document.getElementById("profileTitle").textContent = viewing ? "學員個人資料" : "個人資料";
       document.getElementById("profileSub").textContent = this.targetName();
@@ -258,7 +264,7 @@ ${settingsBtn}
           ${kpi("練習天數", st.practiceDays === null ? "—" : `${st.practiceDays}<small> 天</small>`, "")}
         </section>
         ${this.achievementsHtml()}
-        ${pz ? pz.badgeCaseHtml() + pz.collectionHtml() : ""}
+        ${pz ? pz.badgeCaseHtml() + pz.collectionHtml() + pz.classmatesHtml(this.matesView(look, name)) : ""}
         <section class="pf-charts">
           ${this.dailyChartHtml()}
           ${this.tokenChartHtml()}
@@ -269,6 +275,28 @@ ${settingsBtn}
           <div class="pf-list" id="profileList"></div>
         </section>`;
       this.renderRecords();
+      if (pz && !this.mates) this.loadMates(look, name);
+    }
+
+    // ---------------------------------------------------------------- 同學名片（目前只有管理員）
+    // 自己的名片用這台裝置的試戴；同學的名片從資料庫的 classmate_cards 來。
+    matesView(look, name) {
+      if (!this.mates || this.mates.loading) return { loading: true };
+      const card = window.Prizes.cardOf();
+      const me = { user_id: this.sync.user?.id || "me", name, avatar_data: look.avatarData,
+        is_teacher: Boolean(this.sync.isTeacher?.()), frame: card.frame, banner: card.banner, badges: card.badges };
+      return { ...this.mates, me };
+    }
+
+    async loadMates(look, name) {
+      const seq = this.seq;
+      this.mates = { loading: true };
+      let res;
+      try { res = (await this.d.loadClassmates?.()) || { rows: [] }; } catch (error) { res = { error }; }
+      if (seq !== this.seq || this.sync.isViewingStudent()) return;
+      this.mates = res;
+      const box = document.getElementById("pzMatesBox");
+      if (box && window.Prizes) box.outerHTML = window.Prizes.classmatesHtml(this.matesView(look, name));
     }
 
     // ---------------------------------------------------------------- 成就

@@ -987,6 +987,21 @@
     </div>
   </div>
 
+  <!-- 名片: what classmates see of each other (js/prizes.js nameCardHtml); admin-only for now -->
+  <div class="modal-backdrop" id="nameCardModal" role="dialog" aria-modal="true" aria-labelledby="nameCardTitle">
+    <div class="modal-card name-card-modal">
+      <div class="modal-header">
+        <h3 id="nameCardTitle">名片</h3>
+        <button type="button" class="btn ghost icon-only" id="nameCardCloseBtn" aria-label="關閉">×</button>
+      </div>
+      <div class="modal-body" id="nameCardBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn hidden" id="nameCardFullBtn">看全部資料</button>
+        <button type="button" class="btn primary" id="nameCardOkBtn">關閉</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Version announcement: what this version added and fixed (data in js/release_notes.js) -->
   <div class="modal-backdrop" id="releaseNotesModal" role="dialog" aria-modal="true" aria-labelledby="releaseNotesTitle">
     <div class="modal-card release-notes-card">
