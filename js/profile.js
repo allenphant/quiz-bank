@@ -95,6 +95,11 @@
           this.d.openShop?.();
           return;
         }
+        const pzShop = e.target.closest("[data-pz-shop]");
+        if (pzShop) {
+          this.d.openShop?.(pzShop.dataset.pzShop);
+          return;
+        }
         if (e.target.closest("#profileSettingsBtn")) {
           window.AppSettings?.open();
         }
@@ -212,19 +217,39 @@
           ${sub ? `<div class="pf-kpi-sub">${sub}</div>` : ""}
         </div>`;
       const offlineNote = this.data.online ? "" : `<div class="pf-note">目前離線，代幣、練習天數和圖表要連上網路才看得到。</div>`;
-      root.innerHTML = `
-        <section class="pf-hero">
-          <div class="pf-avatar${look.avatarData ? " has-img" : ""}" aria-hidden="true">${avatarInner}</div>
-          <div class="pf-hero-text">
-            <div class="pf-name">${F.escapeHtml(name)}</div>
-            <div class="pf-meta">${F.escapeHtml(role)}${account ? `・${F.escapeHtml(account)}` : ""}${realName ? `・${F.escapeHtml(realName)}` : ""}</div>
-          </div>
+      // 獎品位置（js/prizes.js）：只有管理員看自己的頁面時才出現，學生看到的還是原本的樣子
+      const prizesOn = !viewing && Boolean(this.d.prizesOn?.()) && Boolean(window.Prizes);
+      const pz = prizesOn ? window.Prizes : null;
+      const tried = pz ? pz.readTry() : null;
+      const settingsBtn = `
           ${viewing ? "" : `
             <button type="button" class="btn sm pf-settings-btn" id="profileSettingsBtn" aria-label="設定">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
               <span>設定</span>
-            </button>`}
-        </section>
+            </button>`}`;
+      const heroText = `
+          <div class="pf-hero-text">
+            <div class="pf-name">${F.escapeHtml(name)}</div>
+            <div class="pf-meta">${F.escapeHtml(role)}${account ? `・${F.escapeHtml(account)}` : ""}${realName ? `・${F.escapeHtml(realName)}` : ""}</div>
+          </div>
+`;
+      const avatarHtml = `<div class="pf-avatar${look.avatarData ? " has-img" : ""}" aria-hidden="true">${avatarInner}</div>`;
+      const hero = pz ? `
+        <section class="pf-hero pz-hero">
+          ${tried.banner ? pz.bannerHtml(tried.banner) : `<button type="button" class="pz-hero-banner-empty" data-pz-shop="banner">橫幅的位置（3:1）・到商店試放一張</button>`}
+          <div class="pz-hero-row">
+            ${pz.framedAvatar(tried.frame, avatarInner)}
+            ${heroText}
+            ${settingsBtn}
+          </div>
+        </section>` : `
+        <section class="pf-hero">
+          ${avatarHtml}
+${heroText}
+${settingsBtn}
+        </section>`;
+      root.innerHTML = `
+        ${hero}
         ${offlineNote}
         <section class="pf-kpis">
           ${kpi("持有代幣", st.balance === null ? "—" : `<span class="pf-coin">${st.balance}</span>`, "")}
@@ -233,6 +258,7 @@
           ${kpi("練習天數", st.practiceDays === null ? "—" : `${st.practiceDays}<small> 天</small>`, "")}
         </section>
         ${this.achievementsHtml()}
+        ${pz ? pz.badgeCaseHtml() + pz.collectionHtml() : ""}
         <section class="pf-charts">
           ${this.dailyChartHtml()}
           ${this.tokenChartHtml()}
