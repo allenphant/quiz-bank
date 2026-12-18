@@ -161,11 +161,14 @@
           const res = await this.sync.importSeedBundle(bundle);
           let removedMsg = "";
           const stale = res.staleQuestionIds || [];
-          if (stale.length && confirm(
-            `這份 JSON 裡少了 ${stale.length} 題目前上架中的題目（同一科目）。\n\n`
-            + "要把這些題目下架嗎？作答紀錄和筆跡都會保留，之後可以在題庫管理按「恢復」。\n\n"
-            + "如果這份 JSON 本來就只有部分題目，請按「取消」。"
-          )) {
+          if (stale.length && await UI.confirm({
+            title: `下架 ${stale.length} 題？`,
+            message: `這份 JSON 裡少了 ${stale.length} 題目前上架中的題目（同一科目）。\n\n`
+              + "要把這些題目下架嗎？作答紀錄和筆跡都會保留，之後可以在題庫管理按「恢復」。\n\n"
+              + "如果這份 JSON 本來就只有部分題目，請按「不要下架」。",
+            okText: "下架",
+            cancelText: "不要下架"
+          })) {
             const n = await this.sync.deactivateQuestions(stale);
             removedMsg = `，並下架 ${n} 題`;
           }
@@ -1361,7 +1364,7 @@
       });
 
       wrap.querySelectorAll(".stu-sub-edit").forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", async () => {
           const stu = (this.overviewData.students || []).find((x) => x.id === btn.dataset.stu);
           if (!stu) return;
           const name = stu.display_name || stu.email;
@@ -1382,28 +1385,40 @@
       });
 
       wrap.querySelectorAll(".stu-account-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", async () => {
           const stu = (this.overviewData.students || []).find((x) => x.id === btn.dataset.stu);
           if (!stu) return;
           const name = stu.display_name || stu.email;
           const act = btn.dataset.act;
           let payload = { user_id: stu.id };
           if (act === "reset_password") {
-            const pw = prompt(`給「${name}」的新密碼（至少 6 個字）。按確定後，舊密碼就不能用了。`, AdminDashboard.makePassword());
+            const pw = await UI.prompt({
+              title: `重設「${name}」的密碼`,
+              message: "新密碼至少 6 個字。按「重設」後，舊密碼就不能用了。",
+              defaultValue: AdminDashboard.makePassword(),
+              okText: "重設",
+              validate: (v) => (v.trim().length < 6 ? "密碼至少 6 個字" : "")
+            });
             if (pw === null) return;
-            if (pw.trim().length < 6) {
-              this.showToast("密碼至少 6 個字");
-              return;
-            }
             payload.password = pw.trim();
           } else if (act === "disable") {
-            if (!confirm(`停用「${name}」？\n\n停用後這個帳號不能登入，名單上會藏起來。作答紀錄、筆跡和模考都會保留，之後可以按「恢復」。`)) return;
+            if (!await UI.confirm({
+              title: `停用「${name}」？`,
+              message: "停用後這個帳號不能登入，名單上會藏起來。作答紀錄、筆跡和模考都會保留，之後可以按「恢復」。",
+              okText: "停用",
+              danger: true
+            })) return;
           }
           window.withButtonLoading(btn, async () => {
             try {
               await this.sync.manageAccount(act, payload);
               if (act === "reset_password") {
-                alert(`已重設「${name}」的密碼：\n\n帳號：${stu.email}\n新密碼：${payload.password}\n\n請把新密碼交給學員。`);
+                await UI.alert({
+                  title: `已重設「${name}」的密碼`,
+                  message: `帳號：${stu.email}\n\n請把新密碼交給學員。關掉這個視窗後就看不到了。`,
+                  copyText: payload.password,
+                  copyLabel: "複製密碼"
+                });
               } else {
                 await this.sync.fetchStudents();
                 this.overviewData.students = this.sync.students;
@@ -1761,7 +1776,11 @@
         const ch = this.sync.catalog.byChapterId.get(chId);
         const qs = this.sync.chapterTrialQuestions(chId);
         if (!qs.length) return;
-        if (!confirm(`把「${ch?.code || ""} ${ch?.title || ""}」的 ${qs.length} 題試寫題發行給學生？\n\n已退回的題目不會一起發行。`)) return;
+        if (!await UI.confirm({
+          title: `發行 ${qs.length} 題給學生？`,
+          message: `把「${ch?.code || ""} ${ch?.title || ""}」的 ${qs.length} 題試寫題發行給學生。\n\n已退回的題目不會一起發行。`,
+          okText: "發行"
+        })) return;
         try {
           const n = await this.sync.setQuestionReview(qs.map((q) => q.id), "published");
           this.renderActiveTab();
@@ -1777,7 +1796,11 @@
           const { draft, returned } = this.sync.examReviewSummary(ex);
           if (!draft.length) return;
           const skipNote = returned.length ? `\n\n有 ${returned.length} 題已退回，不會一起發行；它們發行前學生還是看不到這份考卷。` : "";
-          if (!confirm(`把「${ex.title}」的 ${draft.length} 題試寫題整份發行給學生？${skipNote}`)) return;
+          if (!await UI.confirm({
+            title: "整份發行給學生？",
+            message: `把「${ex.title}」的 ${draft.length} 題試寫題整份發行給學生。${skipNote}`,
+            okText: "發行"
+          })) return;
           try {
             const result = await this.sync.publishExam(ex.id);
             this.renderActiveTab();
@@ -1793,7 +1816,13 @@
           const status = btn.dataset.review;
           let note = "";
           if (status === "returned") {
-            const answer = prompt("退回原因（哪裡有問題，可以留空）：", "");
+            const answer = await UI.prompt({
+              title: "退回這題",
+              message: "哪裡有問題？可以留空。",
+              placeholder: "例如：答案算錯、圖看不清楚",
+              multiline: true,
+              okText: "退回"
+            });
             if (answer === null) return;
             note = answer;
           }

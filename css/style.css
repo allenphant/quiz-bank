@@ -4933,3 +4933,76 @@ body.hand-left .avatar-coin { left: auto; right: 21px; flex-direction: row-rever
 .toc-pip.st-err { background: var(--err); border-color: var(--err); }
 .toc-pip.st-pending { background: var(--warn); border-color: var(--warn); }
 .btn.primary .toc-pip.st-none { border-color: rgba(255, 255, 255, 0.7); }
+
+/* ----------------------------------------------------------------------------
+   UI kit (js/ui_kit.js): the app's own dialog and first-use guide.
+   Shapes and spacing follow Master UI (https://ui.master.co, MIT License,
+   Copyright (c) Aoyue Design LLC): 20px corners, 24px padding, 20px between parts,
+   44px touch targets, 16px text in fields so iPadOS does not zoom. Written in plain CSS
+   with this app's colours (no popover, nesting or light-dark()), so older iPads work.
+   Every layer here stays under .pwa-status-shield; closed layers are removed, not hidden.
+   ---------------------------------------------------------------------------- */
+body.ui-dialog-open { overflow: hidden; }
+.ui-dialog-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(9, 9, 11, 0.5);
+  animation: ui-fade-in 0.16s ease-out;
+  touch-action: none;
+}
+.ui-dialog {
+  width: min(28rem, 100%);
+  max-height: min(calc(100dvh - 32px), 44rem);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px;
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: var(--shadow-lg);
+  animation: ui-dialog-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  touch-action: auto;
+}
+.ui-dialog-title { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.4; }
+.ui-dialog-body { overflow-y: auto; font-size: 14.5px; line-height: 1.6; color: var(--fg); -webkit-overflow-scrolling: touch; }
+.ui-dialog-body p { margin: 0 0 10px; }
+.ui-dialog-body p:last-child { margin-bottom: 0; }
+.ui-dialog-input { width: 100%; margin-top: 12px; font-size: 16px; min-height: 44px; box-sizing: border-box; }
+textarea.ui-dialog-input { min-height: 88px; resize: vertical; }
+.ui-dialog-error { margin: -8px 0 0; color: var(--err); font-size: 13px; }
+.ui-dialog-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+.ui-dialog-copy-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 600;
+  word-break: break-all;
+  -webkit-user-select: all;
+  user-select: all;
+}
+.ui-dialog-copy .btn.copied { color: var(--ok); border-color: var(--ok-border); background: var(--ok-bg); }
+.ui-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.ui-dialog-actions .btn { min-height: 44px; min-width: 88px; justify-content: center; }
+.btn.danger-solid { background: var(--err); border-color: var(--err); color: #fff; }
+.btn.danger-solid:hover:not(:disabled) { filter: brightness(1.08); }
+@keyframes ui-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ui-dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .ui-dialog-layer, .ui-dialog { animation: none; }
+}

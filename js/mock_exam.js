@@ -520,9 +520,13 @@
         bindInstantDockAction(document.getElementById("examDockClear"), (e) => {
           if (!this.activeInk) return;
           const runClear = () => {
-            if (confirm(this.teacherAnnotateMode ? "確定要清除您在這題的紅筆批改筆跡嗎？（學員原筆跡不受影響）" : "確定要清除目前這題的手寫筆跡嗎？")) {
-              this.activeInk.clearInk();
-            }
+            const ink = this.activeInk;
+            UI.confirm({
+              title: this.teacherAnnotateMode ? "清除這題的紅筆批改？" : "清除這題的筆跡？",
+              message: this.teacherAnnotateMode ? "學員原本的筆跡不受影響。清除後可以按「復原」拿回來。" : "清除後可以按「復原」拿回來。",
+              okText: "清除",
+              danger: true
+            }).then((yes) => { if (yes) ink?.clearInk(); });
           };
           if (e && e.pointerType === "pen") {
             requestAnimationFrame(runClear);
@@ -679,7 +683,11 @@
           const { draft, returned } = this.sync.examReviewSummary(ex);
           if (!draft.length) return;
           const skipNote = returned.length ? `\n\n有 ${returned.length} 題已退回，不會一起發行；它們發行前學生還是看不到這份考卷。` : "";
-          if (!confirm(`把「${ex.title}」的 ${draft.length} 題試寫題整份發行給學生？${skipNote}`)) return;
+          if (!await UI.confirm({
+            title: "整份發行給學生？",
+            message: `把「${ex.title}」的 ${draft.length} 題試寫題整份發行給學生。${skipNote}`,
+            okText: "發行"
+          })) return;
           await window.withButtonLoading(btn, async () => {
             try {
               const result = await this.sync.publishExam(ex.id);
@@ -998,9 +1006,14 @@
       }
     }
 
-    exitExamPaper({ skipConfirm = false } = {}) {
+    async exitExamPaper({ skipConfirm = false } = {}) {
       if (this.currentSession?.status === "in_progress" && !this.readOnlyMode) {
-        if (!skipConfirm && !confirm("測驗尚在進行中，要暫存目前進度並返回模擬考列表嗎？（下次可繼續作答）")) {
+        if (!skipConfirm && !await UI.confirm({
+          title: "先離開這份模考？",
+          message: "測驗還在進行中。目前的作答會存好，下次從模擬考列表可以接著寫。",
+          okText: "存好並離開",
+          cancelText: "繼續作答"
+        })) {
           return;
         }
         this.sync.saveMockExamSession(this.currentSession, { immediate: true });
@@ -2026,7 +2039,7 @@
       this.noteProgress();
     }
 
-    confirmAndSubmit() {
+    async confirmAndSubmit() {
       if (!this.currentSession || this.currentSession.status === "submitted" || this.readOnlyMode) return;
       const unansweredNums = [];
       for (const e of this.flatItems) {
@@ -2043,9 +2056,14 @@
         }
       }
       const msg = unansweredNums.length > 0
-        ? `尚有 ${unansweredNums.length} 題尚未完成選項作答（第 ${unansweredNums.join("、")} 題），確定要立即交卷核對嗎？`
-        : "確定要交卷核對嗎？交卷後將立即計算全卷成績並解鎖完整詳解。";
-      if (!confirm(msg)) return;
+        ? `還有 ${unansweredNums.length} 題沒選答案（第 ${unansweredNums.join("、")} 題）。\n\n交卷後會立刻計分並打開詳解，就不能再改答案了。`
+        : "交卷後會立刻計算全卷成績並打開詳解，就不能再改答案了。";
+      if (!await UI.confirm({
+        title: unansweredNums.length > 0 ? "還有題目沒寫，確定交卷？" : "確定交卷？",
+        message: msg,
+        okText: "交卷",
+        cancelText: unansweredNums.length > 0 ? "回去寫" : "再檢查一下"
+      })) return;
       this.submitCurrentExam();
     }
 
