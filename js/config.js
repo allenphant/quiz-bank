@@ -12,7 +12,7 @@ window.CHEM_CONFIG = {
   DEFAULT_EMAIL_DOMAIN: "tutor.com",
   SITE_NAME: "互動練習題庫",
   SITE_SHORT_NAME: "練習題庫",
-  APP_VERSION: "2026.12.08.108",
+  APP_VERSION: "2026.12.08.109",
   // 必要更新（Allen 選的第 2 種，Dec 18）：比這版舊的 App 存在平板裡、還沒上傳的作答和筆跡，
   // 這一版不會上傳（留在那台平板）。改到筆跡座標或資料格式、舊版的存檔不能直接用時，
   // 把這裡和 version.json 的 min_version 一起改成新版號；舊版 App 連上網就會鎖筆、存好、自動更新。
