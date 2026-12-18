@@ -2012,6 +2012,7 @@
       const wk = String(d.week || "").slice(5).replace("-", "/");
       sub = `${wk} 那週練習 ${d.days ?? "-"} 天${d.grace ? "（用掉本月補簽）" : ""}`;
     }
+    if (row.rule_code === "prize_buy") sub = d.name ? `「${d.name}」` : "";
     if (row.rule_code === "answer_question" && typeof d.correct === "boolean") {
       const mark = d.correct ? "答對" : "答錯";
       sub = sub ? `${sub}・${mark}` : mark;
@@ -2421,7 +2422,55 @@
     card.classList.toggle("is-catalog", on);
     box.classList.toggle("hidden", !on);
     soon?.classList.toggle("hidden", on);
+    if (on) {
+      const bal = Number(currentTokenBalanceText());
+      window.Prizes.setShopState(ownedPrizes ? { owned: ownedPrizes, balance: Number.isFinite(bal) ? bal : NaN } : null);
+    }
     box.innerHTML = on ? window.Prizes.shopHtml(shopTab) : "";
+  }
+
+  // 兌換獎品（prize_owned）：null = 還沒開放（資料庫沒加表、離線或讀不到）
+  let ownedPrizes = null;
+  async function loadOwnedPrizes() {
+    if (!prizesVisible()) { ownedPrizes = null; return false; }
+    const res = await sync.loadOwnedPrizes();
+    const before = ownedPrizes ? [...ownedPrizes].join() : "none";
+    ownedPrizes = res.rows ? new Map(res.rows.map((r) => [r.item_id, r.how])) : null;
+    const bal = Number(currentTokenBalanceText());
+    window.Prizes?.setShopState(ownedPrizes ? { owned: ownedPrizes, balance: Number.isFinite(bal) ? bal : NaN } : null);
+    return before !== (ownedPrizes ? [...ownedPrizes].join() : "none");
+  }
+
+  async function buyPrize(itemId, btn) {
+    const P = window.Prizes;
+    if (!P || !prizesVisible()) return;
+    const price = P.priceOf(itemId);
+    const name = P.nameOf(itemId);
+    if (btn?.dataset.pzShort) {
+      UI.alert({ title: "代幣不夠", message: `「${name}」要 ${price} 代幣，你現在有 ${currentTokenBalanceText() ?? "—"} 代幣。` });
+      return;
+    }
+    const ok = await UI.confirm({
+      title: "兌換獎品",
+      message: `用 ${price} 代幣兌換「${name}」？兌換後代幣會扣掉，東西會一直留著。`,
+      okText: `兌換（${price} 代幣）`,
+      cancelText: "先不要"
+    });
+    if (!ok) return;
+    const res = await sync.buyPrize(itemId);
+    if (!res.ok) {
+      UI.toastError ? UI.toastError(res.message || "兌換沒有成功") : showToast(res.message || "兌換沒有成功");
+      await loadOwnedPrizes();
+      paintShopCatalog();
+      return;
+    }
+    showToast(`兌換了「${name}」，剩 ${res.balance} 代幣`);
+    await refreshTokens({ quiet: true });
+    await loadOwnedPrizes();
+    paintShopBalance();
+    paintShopCatalog();
+    if (state.view === "profile" && !sync.isViewingStudent()) profilePage?.render?.();
+    saveMyCard();
   }
 
   async function openShop(tab) {
@@ -2434,6 +2483,10 @@
     modal.classList.add("open");
     await refreshTokens({ quiet: true });
     paintShopBalance();
+    if (prizesVisible()) {
+      await loadOwnedPrizes();
+      paintShopCatalog();
+    }
   }
 
   function closeShop() {
@@ -5642,6 +5695,7 @@
       openShop,
       prizesOn: () => prizesVisible(),
       loadClassmates: async () => {
+        if (await loadOwnedPrizes() && state.view === "profile" && !sync.isViewingStudent()) profilePage?.render?.();
         await saveMyCard();
         return sync.loadClassmateCards();
       },
@@ -5737,6 +5791,11 @@
       if (tabBtn) {
         shopTab = tabBtn.dataset.pzTab;
         paintShopCatalog();
+        return;
+      }
+      const buyBtn = e.target.closest("[data-pz-buy]");
+      if (buyBtn) {
+        window.withButtonLoading(buyBtn, () => buyPrize(buyBtn.dataset.pzBuy, buyBtn));
         return;
       }
       const tryBtn = e.target.closest("[data-pz-try]");

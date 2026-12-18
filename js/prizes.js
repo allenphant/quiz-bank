@@ -255,6 +255,21 @@ const lockBadge=(sh)=>`<svg viewBox="0 0 160 160" aria-hidden="true"><path d="${
   }
   const listeners = [];
 
+  // ---------------------------------------------------------------- 擁有（資料庫 prize_owned）
+  // shop: null = 兌換還沒開放（還沒加表或離線），否則 { owned: Map(id -> "bought" | "earned"), balance }
+  let shop = null;
+  function setShopState(st) { shop = st; }
+  const ownHow = (id) => {
+    const item = byId.get(id);
+    if (item && item.tier === "free") return "free";
+    return shop?.owned?.get(id) || null;
+  };
+  // 已擁有的（給名片、展示框用）：徽章依兌換先後
+  function ownedIds(kind) {
+    if (!shop?.owned) return [];
+    return [...shop.owned.keys()].filter((id) => byId.get(id)?.kind === kind);
+  }
+
   // ---------------------------------------------------------------- 畫圖
   function frameSvg(key) {
     const fn = F[key];
@@ -299,6 +314,22 @@ const lockBadge=(sh)=>`<svg viewBox="0 0 160 160" aria-hidden="true"><path d="${
   }
 
   // ---------------------------------------------------------------- 商店貨架
+  function buyBtnHtml(item, tier) {
+    if (item.tier === "or") return `<button type="button" class="btn sm" disabled>達成就拿到</button>`;
+    if (item.tier === "free") return `<button type="button" class="btn sm" disabled>開始就有</button>`;
+    const how = ownHow(item.id);
+    if (how === "earned") return `<span class="pz-own is-earned">寫完拿到</span>`;
+    if (how === "bought") return `<span class="pz-own">已兌換</span>`;
+    if (!shop) return `<button type="button" class="btn sm" disabled>兌換還沒開放</button>`;
+    const short = Number.isFinite(shop.balance) && shop.balance < tier.price;
+    return `<button type="button" class="btn sm${short ? "" : " primary"}" data-pz-buy="${esc(item.id)}"${short ? ` data-pz-short="1"` : ""}>兌換 ${tier.price}</button>`;
+  }
+  function priceOf(id) {
+    const item = byId.get(id);
+    return item ? TIER[item.tier]?.price ?? null : null;
+  }
+  function nameOf(id) { return byId.get(id)?.name || id; }
+
   function shopHtml(tab) {
     const t = readTry();
     const kind = KINDS.some((k) => k[0] === tab) ? tab : "frame";
@@ -320,13 +351,13 @@ const lockBadge=(sh)=>`<svg viewBox="0 0 160 160" aria-hidden="true"><path d="${
             ${item.credit ? `<div class="pz-item-credit">出處：${esc(item.credit)}</div>` : ""}
             <div class="pz-item-actions">
               <button type="button" class="btn sm${trying ? " primary" : ""}" data-pz-try="${esc(item.id)}">${trying ? "拿下" : tryWord(item.kind)}</button>
-              <button type="button" class="btn sm" disabled>${item.tier === "or" ? "達成就拿到" : item.tier === "free" ? "開始就有" : "兌換還沒開放"}</button>
+              ${buyBtnHtml(item, tier)}
             </div>
           </div>
         </div>`;
     }).join("");
     return `
-      <div class="pz-admin-note">只有管理員看得到這個貨架，學生看到的還是「獎品準備中」。圖都是示意。「試戴」「試放」只記在這台裝置，放上去後到個人資料頁看位置。</div>
+      <div class="pz-admin-note">只有管理員看得到這個貨架，學生看到的還是「獎品準備中」。圖大多是示意。「試戴」「試放」不用代幣，只記在這台裝置；${shop ? "按「兌換」會真的扣代幣，兌換的東西會一直留著。" : "兌換要等資料庫加好兌換的表。"}</div>
       <div class="pz-tabs" role="tablist">${tabs}</div>
       <div class="pz-kind-desc">${esc(desc)}<span class="pz-size">換圖尺寸：${esc(SIZES[kind])}</span></div>
       <div class="pz-grid pz-grid-${kind}">${list}</div>`;
@@ -343,12 +374,14 @@ const lockBadge=(sh)=>`<svg viewBox="0 0 160 160" aria-hidden="true"><path d="${
       ch.units.push(u.key);
     }
     const rows = chapters.map((ch) => {
-      const got = ch.units.filter((k) => t.badge.includes(`badge:${k}`)).length;
+      const got = ch.units.filter((k) => ownHow(`badge:${k}`) || t.badge.includes(`badge:${k}`)).length;
       const slots = ch.units.map((k) => {
         const info = unitInfo(k);
-        const on = t.badge.includes(`badge:${k}`);
+        const how = ownHow(`badge:${k}`);
+        const on = how || t.badge.includes(`badge:${k}`);
+        const tag = how === "earned" ? `<span class="pz-done-stamp">寫完</span>` : how ? "" : `<span class="pz-slot-tag">試戴中</span>`;
         return on
-          ? `<div class="pz-slot">${badgeHtml(k)}<span class="pz-slot-name">${esc(info.name)}</span><span class="pz-slot-tag">試戴中</span></div>`
+          ? `<div class="pz-slot">${badgeHtml(k)}<span class="pz-slot-name">${esc(info.name)}</span>${tag}</div>`
           : `<div class="pz-slot is-locked">${lockBadge(info.sh)}<span class="pz-slot-name">${esc(info.name)}</span></div>`;
       }).join("");
       return `<div class="pz-case-row"><div class="pz-case-head"><strong>${esc(ch.name)}</strong><span>${got} / ${ch.units.length}</span></div><div class="pz-slots">${slots}</div></div>`;
@@ -356,7 +389,7 @@ const lockBadge=(sh)=>`<svg viewBox="0 0 160 160" aria-hidden="true"><path d="${
     return `
       <section class="pf-chart pz-case">
         <div class="pf-achieve-head"><div class="pf-chart-title">徽章展示</div><button type="button" class="btn sm" data-pz-shop="badge">去商店</button></div>
-        <div class="pf-achieve-note">寫完一個單元的題目就拿到那個單元的徽章，也可以用 80 代幣買；用買的沒有金色「寫完」小章。題目少於 5 題的單元先不給。</div>
+        <div class="pf-achieve-note">寫完一個單元的題目就拿到那個單元的徽章，也可以用 80 代幣兌換；兌換的沒有金色「寫完」小章。題目少於 5 題的單元先不給。</div>
         ${rows}
       </section>`;
   }
@@ -394,8 +427,10 @@ const lockBadge=(sh)=>`<svg viewBox="0 0 160 160" aria-hidden="true"><path d="${
   // 同學看到的只有這張名片：名字、頭貼＋頭像框、橫幅、最新 3 個徽章。
   // Email、答對率、作答紀錄不在名片上；管理員另外可以打開完整的個人頁。
   function cardOf(t = readTry()) {
+    const badges = ownedIds("badge");
+    for (const id of t.badge) if (!badges.includes(id)) badges.push(id);
     return { frame: t.frame, banner: t.banner, art: t.art, music: t.music,
-      badges: t.badge.slice(), cards: t.card.slice() };
+      badges: badges.slice(-60), cards: t.card.slice() };
   }
   const safeImg = (src) => (typeof src === "string" && /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(src) ? src : "");
   function cardAvatarInner(row) {
@@ -463,6 +498,9 @@ const lockBadge=(sh)=>`<svg viewBox="0 0 160 160" aria-hidden="true"><path d="${
     badgeCaseHtml,
     collectionHtml,
     cardOf,
+    setShopState,
+    priceOf,
+    nameOf,
     nameCardHtml,
     classmatesHtml
   };

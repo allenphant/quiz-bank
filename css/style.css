@@ -5373,3 +5373,8 @@ textarea.ui-dialog-input { min-height: 88px; resize: vertical; }
 .pz-mates-empty { font-size: 13px; color: var(--fg-muted); padding: 10px 0; }
 .name-card-modal { max-width: 440px; }
 .name-card-modal .modal-body { padding-top: 4px; }
+
+/* 兌換：已擁有的標示；「寫完」金色小章只給寫完單元拿到的（用買的沒有） */
+.pz-own { display: inline-flex; align-items: center; height: 30px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--fg-muted); background: var(--surface-muted); border: 1px solid var(--border); }
+.pz-own.is-earned { color: #6b4d00; background: #f6e3a6; border-color: #e2c463; }
+.pz-done-stamp { position: absolute; top: 0; right: 4px; font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 999px; color: #6b4d00; background: linear-gradient(135deg, #f8e7a8, #e2b84d); box-shadow: 0 1px 0 rgba(0,0,0,.08); }
