@@ -1255,7 +1255,7 @@
           </div>
           <div class="exam-score-meta">
             ${pendingFreeNotice}
-            <span class="badge info">自動收錄錯題：${mistakeCount} 題</span>
+            <span class="badge info">已收進錯題本：${mistakeCount} 題</span>
           </div>
           <div class="exam-score-actions">
             <button type="button" class="btn sm" id="examToggleAllSolBtn">${this.allSolutionsExpanded ? "全部收合詳解" : "全部展開詳解"}</button>
@@ -2141,13 +2141,13 @@
       if (!hasManualFree) {
         this.showToast(
           wrongCollected > 0
-            ? `交卷完成！本次總分 ${totalStr} 分，已自動收錄 ${wrongCollected} 題錯題至錯題本`
+            ? `交卷完成！本次總分 ${totalStr} 分，${wrongCollected} 題錯題已收進錯題本`
             : `交卷完成！恭喜拿下滿分 ${totalStr} 分！`
         );
       } else {
         this.showToast(
           wrongCollected > 0
-            ? `交卷完成！選擇題得 ${formatScoreNum(this.currentSession.objective_score)} 分，已自動收錄 ${wrongCollected} 題錯題至錯題本`
+            ? `交卷完成！選擇題得 ${formatScoreNum(this.currentSession.objective_score)} 分，${wrongCollected} 題錯題已收進錯題本`
             : `交卷完成！選擇題滿分 ${formatScoreNum(this.currentSession.objective_score)} 分，請繼續對照非選題詳解自評`
         );
       }
