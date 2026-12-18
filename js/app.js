@@ -76,6 +76,7 @@
   let admin = null;
   let mockExam = null;
   let profilePage = null;
+  let vocabPage = null;
   let timeTracker = null;
   let practiceClock = null;
   let cardZoomPan = null;
@@ -497,7 +498,8 @@
       past: "viewPast",
       examPaper: "viewExamPaper",
       admin: "viewAdmin",
-      profile: "viewProfile"
+      profile: "viewProfile",
+      vocab: "viewVocab"
     };
     Object.entries(map).forEach(([k, id]) => {
       document.getElementById(id)?.classList.toggle("active", k === viewName);
@@ -1441,7 +1443,7 @@
   });
 
   // ---- 左側選單（學生畫面）：只掛在列表類畫面，作答與考卷畫面沒有，所以不會蓋到題目和筆的工具列 ----
-  const DRAWER_HOST_VIEWS = ["viewSubjects", "viewChapters", "viewFilter", "viewExams", "viewPast", "viewProfile"];
+  const DRAWER_HOST_VIEWS = ["viewSubjects", "viewChapters", "viewFilter", "viewExams", "viewPast", "viewProfile", "viewVocab"];
   const MENU_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="20" y2="18"></line></svg>';
 
   function initAppDrawer() {
@@ -1858,6 +1860,8 @@
     subFilterEl.addEventListener("click", () => {
       window.withButtonLoading(subFilterEl, () => openFilterExplorer({ originView: "subjects", scopeSubjectId: null, presetMistakes: false }));
     });
+    paintVocabEntry();
+    refreshVocabEntry();
 
     const grid = document.getElementById("subjectGrid");
     if (subjects.length === 0) {
@@ -2023,7 +2027,7 @@
 
   // 成就 on the profile page: every active rule, what it pays and how often it was earned.
   function tokenAchievementsHtml(data) {
-    const rules = (data?.rules || []).filter((r) => r.is_active !== false);
+    const rules = (data?.rules || []).filter((r) => r.is_active !== false && (r.code !== "vocab_daily" || vocabRuleVisible()));
     if (!rules.length) return "";
     const earnedCount = new Map();
     for (const row of data.ledger || []) {
@@ -2117,6 +2121,25 @@
     if (wait > 0) await sleep(wait);
 
     playTokenCoin({ originEl, originRect, amount, correct, before: after === null ? null : after - amount, after });
+    paintShopCoin();
+  }
+
+  // 每日單字答對：硬幣從按下的選項飛進頭貼旁的代幣數字（js/vocab.js 呼叫）。
+  async function celebrateVocabToken({ originEl = null, originRect = null, amount = 0, refKey = "" } = {}) {
+    const uid = sync.user?.id;
+    if (!uid || sync.isViewingStudent() || !(amount > 0)) return;
+    const shownBefore = currentTokenBalanceText();
+    avatarCoinHold = shownBefore === null ? "" : shownBefore;
+    await Promise.race([refreshTokens({ quiet: true }).catch(() => {}), sleep(1500)]);
+    let after = null;
+    if (tokenState.userId === uid && tokenState.data?.available) {
+      const row = (tokenState.data.ledger || []).find((r) => r.rule_code === "vocab_daily" && r.ref_key === refKey);
+      if (row) markTokenShown(uid, row.id);
+      after = tokenBalance(tokenState.data);
+    }
+    if (after !== null) avatarCoinHold = String(after - amount);
+    paintAvatarCoins();
+    playTokenCoin({ originEl, originRect, amount, correct: true, before: after === null ? null : after - amount, after });
     paintShopCoin();
   }
 
@@ -2404,6 +2427,53 @@
     const label = document.getElementById("shopBalanceLabel");
     if (label) label.textContent = sync.isViewingStudent() ? "這位學員持有" : "你持有";
     paintShopCoin();
+  }
+
+  // 每日單字（js/vocab.js）：還沒開放給學生之前只有老師看得到首頁「練習」裡的入口。
+  // 資料庫還沒建表時 sync.loadVocabList 回傳 missing，入口就不出現。
+  const vocabEntry = { open: false, missing: null };
+  function vocabEntryVisible() {
+    if (!window.VocabPage || !sync?.user || sync.isViewingStudent()) return false;
+    if (vocabEntry.missing !== false) return false;
+    return sync.isTeacher() || vocabEntry.open;
+  }
+  function vocabRuleVisible() {
+    return sync?.isTeacher?.() || vocabEntry.open;
+  }
+  function paintVocabEntry() {
+    const strip = document.getElementById("subjectQuickStrip");
+    if (!strip) return;
+    let card = document.getElementById("subVocabCard");
+    if (!vocabEntryVisible()) { card?.remove(); return; }
+    if (card) return;
+    card = document.createElement("button");
+    card.type = "button";
+    card.className = "quick-card";
+    card.id = "subVocabCard";
+    card.innerHTML = `
+      <div class="quick-card-left">
+        <div class="quick-icon" style="color:var(--info);">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"></path><path d="m4 14 6-6 2-3"></path><path d="M2 5h12"></path><path d="M7 2h1"></path><path d="m22 22-5-10-5 10"></path><path d="M14 18h6"></path></svg>
+        </div>
+        <div>
+          <div class="quick-title">每日單字</div>
+          <div class="quick-sub">英文 7000 單・每天 5 題，答對一題 1 代幣${vocabEntry.open ? "" : "（只有管理員看得到）"}</div>
+        </div>
+      </div>
+      <div class="quick-count-wrap"><div class="quick-count">5</div><div class="quick-count-note">題 / 天</div></div>`;
+    card.addEventListener("click", () => {
+      window.withButtonLoading(card, () => vocabPage?.open());
+    });
+    strip.appendChild(card);
+  }
+  async function refreshVocabEntry() {
+    if (!sync?.user || !window.VocabPage) return;
+    const res = await sync.loadVocabList(window.VocabPage.LIST_ID);
+    if (res.offline || res.error) return;
+    vocabEntry.missing = !!res.missing;
+    vocabEntry.open = !!res.open;
+    document.getElementById("subVocabCard")?.remove();
+    if (state.view === "subjects") paintVocabEntry();
   }
 
   // 獎品貨架（js/prizes.js）：目前只有管理員看得到，學生和「看學員作答」時還是「獎品準備中」。
@@ -5682,6 +5752,15 @@
       }
     });
     window.__MOCK_EXAM__ = mockExam;
+
+    if (window.VocabPage) {
+      vocabPage = new window.VocabPage({
+        sync,
+        showView,
+        celebrate: (o) => celebrateVocabToken(o),
+        onBack: () => openSubjectHub()
+      });
+    }
 
     profilePage = new window.ProfilePage({
       sync,

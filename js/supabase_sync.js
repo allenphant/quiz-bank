@@ -2668,6 +2668,80 @@
       }
     }
 
+    // ------------------------------------------------------------------------
+    // 每日單字（supabase/migrations/20261219_vocab_daily.sql）。資料表還沒建時安靜地回傳 missing。
+    // ------------------------------------------------------------------------
+    _vocabMissingErr(error) {
+      const msg = `${error?.code || ""} ${error?.message || ""}`;
+      return /PGRST202|PGRST205|42883|42P01|vocab_/.test(msg)
+        && !/還沒開放|找不到|選項不對|停用|請先登入|只有老師|過了一天/.test(msg);
+    }
+
+    async _vocabRpc(fn, args, fallback) {
+      if (this.mockMode) return { ok: false, missing: true };
+      if (!this.client || !this.user) return { ok: false, message: "請先登入" };
+      if (this._vocabMissing) return { ok: false, missing: true };
+      if (!this.checkOnline()) return { ok: false, message: "目前離線，連上網路才能做每日單字" };
+      try {
+        const { data, error } = await this.client.rpc(fn, args);
+        if (error) {
+          if (this._vocabMissingErr(error)) { this._vocabMissing = true; return { ok: false, missing: true }; }
+          return { ok: false, message: error.message || fallback };
+        }
+        return { ok: true, ...(data && typeof data === "object" ? data : { value: data }) };
+      } catch (_) {
+        return { ok: false, message: fallback };
+      }
+    }
+
+    // 入口要不要顯示：{ open } 或 { missing }（還沒建表）
+    async loadVocabList(listId) {
+      if (this.mockMode || !this.client || !this.user) return { missing: true };
+      if (this._vocabMissing) return { missing: true };
+      if (!this.checkOnline()) return { offline: true };
+      try {
+        const { data, error } = await this.client.from("vocab_lists").select("id, open_to_students").eq("id", listId).maybeSingle();
+        if (error) {
+          if (this._vocabMissingErr(error)) { this._vocabMissing = true; return { missing: true }; }
+          return { error };
+        }
+        return data ? { open: !!data.open_to_students } : { missing: true };
+      } catch (error) {
+        return { error };
+      }
+    }
+
+    vocabStart(listId) {
+      return this._vocabRpc("vocab_daily_start", { p_list: listId }, "讀不到今天的題目，等一下再試");
+    }
+
+    vocabAnswer(slot, choice) {
+      return this._vocabRpc("vocab_answer", { p_slot: slot, p_choice: choice }, "沒有送出，等一下再試");
+    }
+
+    vocabImport(listId, rows) {
+      return this._vocabRpc("vocab_import", { p_list: listId, p_rows: rows }, "匯入單字沒有成功");
+    }
+
+    async loadVocabNotebook(listId) {
+      if (!this.client || !this.user) return { message: "請先登入" };
+      if (this._vocabMissing) return { rows: [] };
+      if (!this.checkOnline()) return { message: "目前離線，連上網路才能看單字本" };
+      try {
+        const { data, error } = await this.client
+          .from("vocab_progress")
+          .select("word_id, streak, right_n, wrong_n, added_at, vocab_words!inner(w, h, pos, level, zh, zh_full, ex_en, ex_zh, list_id)")
+          .eq("user_id", this.user.id)
+          .eq("in_notebook", true)
+          .eq("vocab_words.list_id", listId)
+          .order("added_at", { ascending: false });
+        if (error) return { message: error.message || "讀不到單字本" };
+        return { rows: Array.isArray(data) ? data : [] };
+      } catch (_) {
+        return { message: "讀不到單字本，等一下再試" };
+      }
+    }
+
     async loadClassmateCards() {
       if (this.mockMode) {
         const rows = window.__QUIZ_MOCK__?.classmateCards;
