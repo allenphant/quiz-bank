@@ -2138,6 +2138,33 @@
     return { x, y };
   }
 
+  // 硬幣落下時，舊的代幣數字往上滑走、新的從下面捲上來（CSS tokenNumRoll），
+  // 像計數器一樣（照 Kinetics 的 Number Counter 點子自己寫）。舊數字是一個暫時的小 span，
+  // 放在頭貼旁的代幣小膠囊裡，動畫完就拿掉。
+  function rollOutOldNumber(badge, num, oldText) {
+    if (!oldText || oldText === num.textContent) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    if (typeof num.animate !== "function") return;
+    const ghost = document.createElement("span");
+    ghost.className = "avatar-coin-num-old";
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.textContent = oldText;
+    ghost.style.left = `${num.offsetLeft}px`;
+    ghost.style.top = `${num.offsetTop}px`;
+    badge.appendChild(ghost);
+    try {
+      const a = ghost.animate(
+        [{ transform: "translateY(0)", opacity: 1 }, { transform: "translateY(-75%)", opacity: 0 }],
+        { duration: 220, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" }
+      );
+      a.onfinish = () => ghost.remove();
+      a.oncancel = () => ghost.remove();
+    } catch (_) {
+      ghost.remove();
+    }
+    setTimeout(() => ghost.remove(), 600);
+  }
+
   function playTokenCoin({ originEl, originRect, amount, correct, before, after }) {
     const target = visibleAvatarButton();
     const badge = target?.querySelector(".avatar-coin");
@@ -2155,9 +2182,11 @@
     }
 
     const land = () => {
+      const oldText = num.textContent;
       avatarCoinHold = null;
       paintAvatarCoins();
       if (after === null) num.textContent = num.textContent ? num.textContent : `+${amount}`;
+      rollOutOldNumber(badge, num, oldText);
       badge.classList.remove("bump");
       void badge.offsetWidth;
       badge.classList.add("bump");
@@ -3480,7 +3509,7 @@
       ? `<div data-grade-area>${autoGradeHtml(q, att)}</div>`
       : !sync.isViewingStudent()
       ? `<div class="self-grade-bar${selfGraded(att) ? " locked" : ""}" role="group" aria-label="作答自評">
-           <button type="button" class="self-grade-btn ok ${att.is_correct === true ? "active" : ""}" data-action="self-grade" data-result="ok" aria-pressed="${att.is_correct === true}"${selfGraded(att) ? " disabled" : ""}><span>我答對了</span>${gradeCoinBadgeHtml(q, att, 2)}</button>
+           <button type="button" class="self-grade-btn ok ${att.is_correct === true ? "active" : ""}" data-action="self-grade" data-result="ok" aria-pressed="${att.is_correct === true}"${selfGraded(att) ? " disabled" : ""}>${att.is_correct === true ? UI.checkMarkHtml(false) : ""}<span>我答對了</span>${gradeCoinBadgeHtml(q, att, 2)}</button>
            <button type="button" class="self-grade-btn wrong ${att.is_correct === false ? "active" : ""}" data-action="self-grade" data-result="wrong" aria-pressed="${att.is_correct === false}"${selfGraded(att) ? " disabled" : ""}><span>這題答錯（收進錯題本）</span>${gradeCoinBadgeHtml(q, att, 1)}</button>
            <span class="self-grade-pre-hint">對照詳解後選一個。按下就定了，不能改；想重寫要按上方的「開新空白重練」。</span>
            <span class="self-grade-lock-hint">已自評。要重新作答，請按上方的「開新空白重練」。</span>
@@ -4070,6 +4099,7 @@
           b.disabled = true;
         });
         panel?.querySelector(".self-grade-bar")?.classList.add("locked");
+        if (isOk && !gradeBtn.querySelector(".check-mark")) gradeBtn.insertAdjacentHTML("afterbegin", UI.checkMarkHtml(true));
         const starBtn = slideEl.querySelector('[data-action="star"]');
         if (starBtn && isInMistakeBook(att)) {
           starBtn.classList.add("active");
