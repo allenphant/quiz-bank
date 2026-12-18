@@ -2138,6 +2138,33 @@
     return { x, y };
   }
 
+  // 硬幣落下時，舊的代幣數字往上滑走、新的從下面捲上來（CSS tokenNumRoll），
+  // 像計數器一樣（照 Kinetics 的 Number Counter 點子自己寫）。舊數字是一個暫時的小 span，
+  // 放在頭貼旁的代幣小膠囊裡，動畫完就拿掉。
+  function rollOutOldNumber(badge, num, oldText) {
+    if (!oldText || oldText === num.textContent) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    if (typeof num.animate !== "function") return;
+    const ghost = document.createElement("span");
+    ghost.className = "avatar-coin-num-old";
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.textContent = oldText;
+    ghost.style.left = `${num.offsetLeft}px`;
+    ghost.style.top = `${num.offsetTop}px`;
+    badge.appendChild(ghost);
+    try {
+      const a = ghost.animate(
+        [{ transform: "translateY(0)", opacity: 1 }, { transform: "translateY(-75%)", opacity: 0 }],
+        { duration: 220, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" }
+      );
+      a.onfinish = () => ghost.remove();
+      a.oncancel = () => ghost.remove();
+    } catch (_) {
+      ghost.remove();
+    }
+    setTimeout(() => ghost.remove(), 600);
+  }
+
   function playTokenCoin({ originEl, originRect, amount, correct, before, after }) {
     const target = visibleAvatarButton();
     const badge = target?.querySelector(".avatar-coin");
@@ -2155,9 +2182,11 @@
     }
 
     const land = () => {
+      const oldText = num.textContent;
       avatarCoinHold = null;
       paintAvatarCoins();
       if (after === null) num.textContent = num.textContent ? num.textContent : `+${amount}`;
+      rollOutOldNumber(badge, num, oldText);
       badge.classList.remove("bump");
       void badge.offsetWidth;
       badge.classList.add("bump");

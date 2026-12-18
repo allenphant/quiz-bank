@@ -4930,17 +4930,23 @@ body.hand-left .avatar-coin { left: auto; right: 21px; flex-direction: row-rever
   flex: 0 0 16px;
   background: var(--coin-gold) center / contain no-repeat;
 }
-.avatar-coin.bump .avatar-coin-num { display: inline-block; animation: tokenNumBump 0.42s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.avatar-coin.bump .avatar-coin-num { display: inline-block; animation: tokenNumRoll 0.45s cubic-bezier(0.23, 1, 0.32, 1); }
+/* 舊數字往上滑走（js/app.js rollOutOldNumber），疊在新數字同一個位置 */
+.avatar-coin-num-old {
+  position: absolute;
+  pointer-events: none;
+  line-height: 1;
+}
 .avatar-coin.bump .avatar-coin-icon { animation: avatarCoinHit 0.5s ease-out; }
 @keyframes avatarCoinHit {
   0% { transform: scale(1); }
   35% { transform: scale(1.4) rotate(-12deg); }
   100% { transform: scale(1); }
 }
-@keyframes tokenNumBump {
-  0% { transform: scale(1); }
-  40% { transform: scale(1.35); color: var(--ok); }
-  100% { transform: scale(1); }
+@keyframes tokenNumRoll {
+  0% { transform: translateY(70%); opacity: 0; }
+  55% { transform: translateY(-14%); opacity: 1; color: var(--ok); }
+  100% { transform: translateY(0); }
 }
 .avatar-menu-btn.token-hit .profile-entry-avatar { animation: tokenAvatarHit 0.5s ease-out; }
 @keyframes tokenAvatarHit {
