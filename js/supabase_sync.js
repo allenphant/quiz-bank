@@ -2622,6 +2622,52 @@
       }
     }
 
+    // 兌換獎品（supabase/migrations/20261218_prize_shop.sql）：自己擁有的獎品，和用代幣兌換。
+    // 資料庫還沒加表時安靜略過，回 { missing: true }。
+    _prizeMissingErr(error) {
+      const msg = `${error?.code || ""} ${error?.message || ""}`;
+      return /PGRST202|PGRST205|42883|42P01|prize_owned|prize_items|buy_prize/.test(msg) && !/代幣|兌換|已經有|找不到這個獎品|一開始就有|成就/.test(msg);
+    }
+
+    async loadOwnedPrizes() {
+      if (this.mockMode) {
+        const rows = window.__QUIZ_MOCK__?.prizeOwned;
+        return Array.isArray(rows) ? { rows } : { missing: true };
+      }
+      if (!this.client || !this.user) return { rows: [] };
+      if (this._prizesMissing) return { missing: true };
+      if (!this.checkOnline()) return { offline: true };
+      try {
+        const { data, error } = await this.client
+          .from("prize_owned")
+          .select("item_id, how, acquired_at")
+          .eq("user_id", this.user.id);
+        if (error) {
+          if (this._prizeMissingErr(error)) { this._prizesMissing = true; return { missing: true }; }
+          return { error };
+        }
+        return { rows: Array.isArray(data) ? data : [] };
+      } catch (error) {
+        return { error };
+      }
+    }
+
+    // 回傳 { ok, item, price, balance } 或 { message }（資料庫給的白話原因，例如代幣不夠）
+    async buyPrize(itemId) {
+      if (!this.client || !this.user) return { message: "請先登入" };
+      if (!this.checkOnline()) return { message: "目前離線，連上網路才能兌換" };
+      try {
+        const { data, error } = await this.client.rpc("buy_prize", { p_item_id: itemId });
+        if (error) {
+          if (this._prizeMissingErr(error)) { this._prizesMissing = true; return { missing: true, message: "兌換還沒開放" }; }
+          return { message: error.message || "兌換沒有成功，等一下再試" };
+        }
+        return { ok: true, ...(data || {}) };
+      } catch (error) {
+        return { message: "兌換沒有成功，等一下再試" };
+      }
+    }
+
     async loadClassmateCards() {
       if (this.mockMode) {
         const rows = window.__QUIZ_MOCK__?.classmateCards;
