@@ -145,7 +145,7 @@ const lockBadge=(sh)=>`<svg viewBox="0 0 160 160" aria-hidden="true"><path d="${
   // 每一種商品的圖片尺寸（Allen 生圖時照這個）
   const SIZES = {
     frame: "正方形 1024×1024 PNG，透明背景；中間直徑 700 px 的圓留空（頭貼在那裡），框畫在外圈",
-    banner: "3:1 橫式，1500×500 以上；ChatGPT 的 3:2 圖也可以，我會裁中間那一條",
+    banner: "橫式，寬 1500 以上，大約 3:1；ChatGPT 的 3:2 圖也可以，我會把上下空白切掉。圖不會被裁到，寬螢幕兩側補紙色",
     badge: "正方形 1024×1024 PNG，透明背景，徽章撐滿畫面但四邊留一點空",
     card: "直式 5:7，1000×1400 以上",
     art: "照原畫比例，長邊 1600 px 以上",
@@ -194,6 +194,8 @@ const lockBadge=(sh)=>`<svg viewBox="0 0 160 160" aria-hidden="true"><path d="${
     "banner:fujiGeo": "banner-fuji-geometric.webp",
     "banner:fujiStamp": "banner-fuji-stamp.webp",
   });
+  // 橫幅的紙色：寬螢幕上圖不會被裁，整張圖放中間，兩側補這個顏色（從原圖四角取的）
+  const BANNER_BG = { "banner:fujiCut": "#f1e9e2", "banner:fujiGeo": "#f3ede4", "banner:fujiStamp": "#f5ebdf" };
   for (const [k, name, tier, note] of banners) ITEMS.push({ id: `banner:${k}`, kind: "banner", key: k, name, tier, note });
   for (const b of BADGES) ITEMS.push({ id: `badge:${b[0]}`, kind: "badge", key: b[0], name: b[1], tier: "te", note: `${b[5]}。寫完這個單元的題目就拿到，也可以用 80 代幣買。` });
   MINIS.forEach((m, i) => ITEMS.push({ id: `card:${MINI_UNIT[m.title] || i}`, kind: "card", key: i, name: m.title, tier: "bl", note: "寫完這個單元、最後全部答對就拿到，也可以用 200 代幣買。" }));
@@ -267,8 +269,11 @@ const lockBadge=(sh)=>`<svg viewBox="0 0 160 160" aria-hidden="true"><path d="${
   function bannerHtml(bannerId) {
     const item = bannerId && byId.get(bannerId);
     if (!item) return "";
-    const inner = imgOf(item.id) ? `<img src="${imgOf(item.id)}" alt="">` : (B[item.key] ? B[item.key]() : "");
-    return `<div class="pz-banner">${inner}</div>`;
+    if (imgOf(item.id)) {
+      const bg = BANNER_BG[item.id] ? ` style="background:${BANNER_BG[item.id]}"` : "";
+      return `<div class="pz-banner is-img"${bg}><img src="${imgOf(item.id)}" alt=""></div>`;
+    }
+    return `<div class="pz-banner">${B[item.key] ? B[item.key]() : ""}</div>`;
   }
   const unitInfo = (key) => {
     const b = BADGES.find((x) => x[0] === key);
