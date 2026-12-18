@@ -2440,6 +2440,44 @@
     document.getElementById("shopModal")?.classList.remove("open");
   }
 
+  // 名片：同學只看得到名字、頭貼、頭像框、橫幅和最新 3 個徽章（js/prizes.js nameCardHtml）。
+  // 管理員多一顆「看全部資料」，打開那位學員完整的個人頁。目前跟商店一樣只有管理員看得到。
+  let cardSaveTimer = null;
+  let mateBackOrigin = "subjects";
+  let nameCardId = null;
+  async function saveMyCard() {
+    if (!prizesVisible()) return;
+    await sync.saveProfileCard(window.Prizes.cardOf());
+  }
+
+  function openNameCard(id, rows) {
+    const modal = document.getElementById("nameCardModal");
+    const row = (rows || []).find((r) => r.user_id === id);
+    if (!modal || !row || !window.Prizes) return;
+    nameCardId = id;
+    document.getElementById("nameCardBody").innerHTML = window.Prizes.nameCardHtml(row);
+    const full = document.getElementById("nameCardFullBtn");
+    full?.classList.toggle("hidden", !(sync.isTeacher() && !row.is_teacher));
+    modal.classList.add("open");
+  }
+
+  function closeNameCard() {
+    document.getElementById("nameCardModal")?.classList.remove("open");
+  }
+
+  async function openMateFullProfile() {
+    const id = nameCardId;
+    if (!id || !sync.isTeacher()) return;
+    if (!sync.requireOnline("看學員的個人資料")) return;
+    if (!sync.students?.some((x) => x.id === id)) {
+      try { await sync.fetchStudents(); } catch (_) {}
+    }
+    closeNameCard();
+    mateBackOrigin = profilePage?.origin === "mates" ? mateBackOrigin : (profilePage?.origin || "subjects");
+    sync.viewingStudentId = id;
+    await profilePage?.open({ origin: "mates" });
+  }
+
   // --------------------------------------------------------------------------
   // 歷屆試題 (#viewPast): one card per year and subject. 整卷計時 opens that subject's
   // full papers in the mock-exam list; 依單元練習 opens the year's questions grouped by
@@ -5603,6 +5641,11 @@
       tokenAchievementsHtml,
       openShop,
       prizesOn: () => prizesVisible(),
+      loadClassmates: async () => {
+        await saveMyCard();
+        return sync.loadClassmateCards();
+      },
+      openNameCard: (id, rows) => openNameCard(id, rows),
       openQuestion: async (q) => {
         state.attempts = await sync.loadAttemptMetadata();
         const ch = sync.catalog.byChapterId.get(q.chapter_id);
@@ -5611,6 +5654,11 @@
         await jumpToLastProgress({ q, ch, rowIdx, variantIdx });
       },
       onBack: async (origin) => {
+        if (origin === "mates") {
+          sync.viewingStudentId = null;
+          await profilePage.open({ origin: mateBackOrigin || "subjects" });
+          return;
+        }
         if (origin === "admin" && sync.isTeacher()) {
           sync.viewingStudentId = null;
           showView("admin");
@@ -5623,6 +5671,8 @@
     // 在商店按「試戴／試放」後，個人資料頁跟著換（只有管理員看得到這些位置）
     window.Prizes?.onChange(() => {
       if (state.view === "profile" && !sync.isViewingStudent()) profilePage?.render?.();
+      clearTimeout(cardSaveTimer);
+      cardSaveTimer = setTimeout(() => { saveMyCard(); }, 1500);
     });
 
     admin = new window.AdminDashboard({
@@ -5695,6 +5745,15 @@
         paintShopCatalog();
         if (msg) showToast(msg);
       }
+    });
+    document.getElementById("nameCardCloseBtn")?.addEventListener("click", closeNameCard);
+    document.getElementById("nameCardOkBtn")?.addEventListener("click", closeNameCard);
+    document.getElementById("nameCardModal")?.addEventListener("click", (e) => {
+      if (e.target.id === "nameCardModal") closeNameCard();
+    });
+    const nameCardFullBtn = document.getElementById("nameCardFullBtn");
+    nameCardFullBtn?.addEventListener("click", () => {
+      window.withButtonLoading(nameCardFullBtn, () => openMateFullProfile());
     });
     document.getElementById("shopCloseBtn")?.addEventListener("click", closeShop);
     document.getElementById("shopOkBtn")?.addEventListener("click", closeShop);

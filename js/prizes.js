@@ -390,6 +390,66 @@ const lockBadge=(sh)=>`<svg viewBox="0 0 160 160" aria-hidden="true"><path d="${
       </section>`;
   }
 
+  // ---------------------------------------------------------------- 名片
+  // 同學看到的只有這張名片：名字、頭貼＋頭像框、橫幅、最新 3 個徽章。
+  // Email、答對率、作答紀錄不在名片上；管理員另外可以打開完整的個人頁。
+  function cardOf(t = readTry()) {
+    return { frame: t.frame, banner: t.banner, art: t.art, music: t.music,
+      badges: t.badge.slice(), cards: t.card.slice() };
+  }
+  const safeImg = (src) => (typeof src === "string" && /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(src) ? src : "");
+  function cardAvatarInner(row) {
+    const src = safeImg(row.avatar_data);
+    if (src) return `<img src="${esc(src)}" alt="">`;
+    return esc(Array.from(String(row.name || "").trim())[0] || "同");
+  }
+  // row: { user_id, name, avatar_data, is_teacher, frame, banner, badges }
+  function nameCardHtml(row, { size = "full", tag = "" } = {}) {
+    const banner = row.banner && byId.has(row.banner)
+      ? bannerHtml(row.banner)
+      : `<div class="pz-banner pz-nc-plain" aria-hidden="true"></div>`;
+    const frame = row.frame && byId.has(row.frame) ? row.frame : null;
+    const ids = (Array.isArray(row.badges) ? row.badges : []).filter((id) => byId.has(id));
+    const show = ids.slice(-3).reverse();
+    const more = ids.length - show.length;
+    const badges = show.map((id) => `<span class="pz-nc-badge" title="${esc(byId.get(id).name)}">${badgeHtml(byId.get(id).key)}</span>`).join("")
+      + (more > 0 ? `<span class="pz-nc-more">+${more}</span>` : "");
+    return `
+      <div class="pz-nc is-${size}">
+        ${banner}
+        <div class="pz-nc-row">
+          ${framedAvatar(frame, cardAvatarInner(row))}
+          <div class="pz-nc-text">
+            <div class="pz-nc-name">${esc(row.name || "同學")}${row.is_teacher ? `<span class="pz-nc-role">老師</span>` : ""}${tag ? `<span class="pz-nc-role is-me">${esc(tag)}</span>` : ""}</div>
+            <div class="pz-nc-badges">${badges || `<span class="pz-nc-nobadge">還沒有徽章</span>`}</div>
+          </div>
+        </div>
+      </div>`;
+  }
+  // state: { loading } | { missing } | { offline } | { error } | { rows, me }
+  function classmatesHtml(state = {}) {
+    let body;
+    const meHtml = state.me ? `<div class="pz-coll-label">同學看到的你</div><div class="pz-mates-me">${nameCardHtml(state.me, { tag: "你" })}</div>` : "";
+    if (state.loading) body = `<div class="pf-achieve-note">載入中…</div>`;
+    else if (state.missing) body = `<div class="pz-mates-empty">資料庫還沒加名片的表。加好之後，這裡會列出每位同學的名片，你的試戴也會存到名片上。</div>`;
+    else if (state.offline) body = `<div class="pz-mates-empty">目前離線，連上網路才看得到同學的名片。</div>`;
+    else if (state.error) body = `<div class="pz-mates-empty">同學名片暫時讀不到，等一下再打開這頁試試。</div>`;
+    else {
+      const rows = (state.rows || []).filter((r) => r.user_id !== state.me?.user_id);
+      const tiles = rows.map((r) => `<button type="button" class="pz-mate" data-pz-card="${esc(r.user_id)}" aria-label="看${esc(r.name || "同學")}的名片">${nameCardHtml(r, { size: "mini" })}</button>`).join("");
+      body = `
+        <div class="pz-coll-label">同學（${rows.length}）</div>
+        ${rows.length ? `<div class="pz-mates">${tiles}</div>` : `<div class="pz-mates-empty">還沒有其他同學。</div>`}`;
+    }
+    return `
+      <section class="pf-chart pz-mates-box" id="pzMatesBox">
+        <div class="pf-achieve-head"><div class="pf-chart-title">同學名片</div></div>
+        <div class="pf-achieve-note">同學點開你只會看到名片：名字、頭貼、頭像框、橫幅和最新 3 個徽章。Email、答對率和作答紀錄只有你自己和老師看得到。現在這一區只有管理員看得到。</div>
+        ${meHtml}
+        ${body}
+      </section>`;
+  }
+
   window.Prizes = {
     SIZES,
     IMAGES,
@@ -401,6 +461,9 @@ const lockBadge=(sh)=>`<svg viewBox="0 0 160 160" aria-hidden="true"><path d="${
     framedAvatar,
     bannerHtml,
     badgeCaseHtml,
-    collectionHtml
+    collectionHtml,
+    cardOf,
+    nameCardHtml,
+    classmatesHtml
   };
 })();
