@@ -114,7 +114,7 @@ html, body {
   line-height: 1.25;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.14s, border-color 0.14s, color 0.14s, opacity 0.14s;
+  transition: background 0.14s, border-color 0.14s, color 0.14s, opacity 0.14s, transform 0.12s var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
   .btn:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border-strong); }
@@ -137,6 +137,35 @@ html, body {
 .btn.ok { color: var(--ok); border-color: var(--ok-border); background: var(--ok-bg); }
 .btn.sm { padding: 5px 10px; font-size: 12.5px; }
 .btn.icon-only { padding: 7px; width: 34px; height: 34px; }
+
+/* ----------------------------------------------------------------------------
+   按下去的手感（v.105）：照 Kinetics 的按壓按鈕和 Emil Kowalski 的守則自己寫的。
+   手指一碰就縮一點點（0.97），放開彈回；不等 300ms 的點兩下判斷；長按不會選到按鈕上的字。
+   只動 transform，不碰版面。
+   ---------------------------------------------------------------------------- */
+:root { --ease-out: cubic-bezier(0.23, 1, 0.32, 1); }
+button {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.btn:active:not(:disabled),
+.opt-btn:active:not(:disabled),
+.chip:active,
+.quick-chip:active,
+.assist-pill-btn:active,
+.star-btn:active,
+.sb-nav-btn:active,
+.avatar-menu-item:active,
+.pf-row-btn:active,
+.lasso-act-btn:active,
+.offline-banner-btn:active,
+.page-dots-arrow:active:not(:disabled),
+.ws-back:active,
+.ws-nav-toc:active { transform: scale(0.97); }
+.resume-card:active,
+.quick-card:active { transform: scale(0.985); }
 
 .input, .select, .textarea {
   width: 100%;
@@ -714,7 +743,7 @@ html, body {
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 0.14s, background 0.14s;
+  transition: border-color 0.14s, background 0.14s, transform 0.12s var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
   .quick-chip:hover { border-color: var(--primary); }
@@ -1304,7 +1333,7 @@ html, body {
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.14s, border-color 0.14s, color 0.14s;
+  transition: background 0.14s, border-color 0.14s, color 0.14s, transform 0.12s var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
   .assist-pill-btn:hover { border-color: var(--border-strong); background: var(--surface-hover); }
