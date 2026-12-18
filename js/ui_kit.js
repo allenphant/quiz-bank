@@ -6,6 +6,7 @@
  * - UI.confirm / UI.prompt / UI.alert: the app's own dialog in place of the browser's
  *   confirm() / prompt() / alert(), which on iPad show the site address and whose text
  *   cannot be copied. UI.alert can carry a 複製 button (copyText).
+ * - UI.coachmark(steps): a short guided look at parts of the page (first-time help).
  *
  * The look of these pieces follows Master UI (https://ui.master.co, MIT License,
  * Copyright (c) Aoyue Design LLC). Only the shapes and spacing are taken; the code is
@@ -219,6 +220,124 @@
   UI.prompt = queued("prompt");
   // await UI.alert({ title, message, okText, copyText, copyLabel })
   UI.alert = queued("alert");
+
+  // ---------------------------------------------------------------------------
+  // UI.coachmark(steps, { onDone }): a short guided look at parts of the page.
+  // steps = [{ target: Element | selector | [Element...], title, text }]. Each step dims
+  // the page around its target and shows a card next to it. Steps whose target isn't on
+  // screen are skipped. Resolves true when the last step is read, false when skipped.
+  // The layer sits under the iPad status-bar shield (never above it).
+  // ---------------------------------------------------------------------------
+  function resolveTargets(target) {
+    const list = Array.isArray(target) ? target : [target];
+    return list
+      .map((t) => (typeof t === "string" ? document.querySelector(t) : t))
+      .filter((el) => {
+        if (!el || !el.isConnected) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      });
+  }
+
+  function unionRect(els) {
+    let top = Infinity, left = Infinity, right = -Infinity, bottom = -Infinity;
+    els.forEach((el) => {
+      const r = el.getBoundingClientRect();
+      top = Math.min(top, r.top); left = Math.min(left, r.left);
+      right = Math.max(right, r.right); bottom = Math.max(bottom, r.bottom);
+    });
+    return { top, left, right, bottom, width: right - left, height: bottom - top };
+  }
+
+  UI.coachmark = function coachmark(steps, opts = {}) {
+    const live = (steps || []).filter((st) => resolveTargets(st.target).length);
+    if (!live.length || document.querySelector(".ui-coach-layer")) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const layer = document.createElement("div");
+      layer.className = "ui-coach-layer";
+      const ring = document.createElement("div");
+      ring.className = "ui-coach-ring";
+      const card = document.createElement("div");
+      card.className = "ui-coach-card";
+      card.setAttribute("role", "dialog");
+      card.setAttribute("aria-modal", "true");
+      card.innerHTML = `
+        <div class="ui-coach-step"></div>
+        <div class="ui-coach-title"></div>
+        <div class="ui-coach-text"></div>
+        <div class="ui-coach-actions">
+          <button type="button" class="btn sm" data-coach="skip">略過</button>
+          <button type="button" class="btn sm primary" data-coach="next"></button>
+        </div>`;
+      layer.append(ring, card);
+      document.body.appendChild(layer);
+      const titleId = `uiCoachTitle${Date.now()}`;
+      card.querySelector(".ui-coach-title").id = titleId;
+      card.setAttribute("aria-labelledby", titleId);
+      const nextBtn = card.querySelector('[data-coach="next"]');
+      const skipBtn = card.querySelector('[data-coach="skip"]');
+      let index = 0;
+
+      const place = () => {
+        const step = live[index];
+        const els = resolveTargets(step.target);
+        if (!els.length) return;
+        const r = unionRect(els);
+        const pad = 6;
+        Object.assign(ring.style, {
+          top: `${r.top - pad}px`, left: `${r.left - pad}px`,
+          width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px`
+        });
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const cw = Math.min(320, vw - 24);
+        card.style.width = `${cw}px`;
+        const ch = card.offsetHeight;
+        const below = r.bottom + pad + 12;
+        const above = r.top - pad - 12 - ch;
+        let top = (r.top + r.height / 2 < vh / 2 || above < 12) ? below : above;
+        top = Math.max(12, Math.min(top, vh - ch - 12));
+        let left = r.left + r.width / 2 - cw / 2;
+        left = Math.max(12, Math.min(left, vw - cw - 12));
+        card.style.top = `${top}px`;
+        card.style.left = `${left}px`;
+      };
+
+      const show = () => {
+        const step = live[index];
+        card.querySelector(".ui-coach-step").textContent = live.length > 1 ? `${index + 1} / ${live.length}` : "";
+        card.querySelector(".ui-coach-title").textContent = step.title || "";
+        card.querySelector(".ui-coach-text").textContent = step.text || "";
+        const last = index === live.length - 1;
+        nextBtn.textContent = last ? (opts.doneText || "知道了") : "下一步";
+        skipBtn.classList.toggle("hidden", last);
+        place();
+        nextBtn.focus({ preventScroll: true });
+      };
+
+      const close = (done) => {
+        window.removeEventListener("resize", place);
+        document.removeEventListener("keydown", onKey, true);
+        layer.remove();
+        if (typeof opts.onDone === "function") opts.onDone(done);
+        resolve(done);
+      };
+      const onKey = (e) => {
+        if (e.key === "Escape") { e.preventDefault(); close(false); }
+        else if (e.key === "Enter" || e.key === "ArrowRight") { e.preventDefault(); nextBtn.click(); }
+      };
+      nextBtn.addEventListener("click", () => {
+        if (index < live.length - 1) { index += 1; show(); } else close(true);
+      });
+      skipBtn.addEventListener("click", () => close(false));
+      // Taps outside the card do nothing: the page under the guide stays as it was.
+      layer.addEventListener("pointerdown", (e) => { if (!card.contains(e.target)) e.preventDefault(); });
+      layer.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
+      window.addEventListener("resize", place);
+      document.addEventListener("keydown", onKey, true);
+      show();
+    });
+  };
 
   window.UI = UI;
 })();
