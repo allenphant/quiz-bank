@@ -2599,6 +2599,49 @@
       }
     }
 
+    // 名片（js/prizes.js）：同學只看得到名字、頭貼、頭像框、橫幅、徽章。
+    // 寫入只走 save_profile_card、讀取只走 classmate_cards（supabase/migrations/20261218_profile_cards.sql）。
+    // 資料庫還沒加這兩個函式時安靜略過，回 { missing: true }。
+    _cardsMissingErr(error) {
+      const msg = `${error?.code || ""} ${error?.message || ""}`;
+      return /PGRST202|PGRST205|42883|42P01|profile_card|classmate_cards/.test(msg);
+    }
+
+    async saveProfileCard(card) {
+      if (this.mockMode || !this.client || !this.user || this._cardsMissing) return { missing: Boolean(this._cardsMissing) };
+      if (!this.checkOnline()) return { offline: true };
+      try {
+        const { error } = await this.client.rpc("save_profile_card", { p_card: card });
+        if (error) {
+          if (this._cardsMissingErr(error)) { this._cardsMissing = true; return { missing: true }; }
+          return { error };
+        }
+        return { ok: true };
+      } catch (error) {
+        return { error };
+      }
+    }
+
+    async loadClassmateCards() {
+      if (this.mockMode) {
+        const rows = window.__QUIZ_MOCK__?.classmateCards;
+        return Array.isArray(rows) ? { rows } : { missing: true };
+      }
+      if (!this.client || !this.user) return { rows: [] };
+      if (this._cardsMissing) return { missing: true };
+      if (!this.checkOnline()) return { offline: true };
+      try {
+        const { data, error } = await this.client.rpc("classmate_cards");
+        if (error) {
+          if (this._cardsMissingErr(error)) { this._cardsMissing = true; return { missing: true }; }
+          return { error };
+        }
+        return { rows: Array.isArray(data) ? data : [] };
+      } catch (error) {
+        return { error };
+      }
+    }
+
     // Teacher only: every device's last report, grouped by user id.
     async fetchAppClients() {
       if (this.mockMode) {
