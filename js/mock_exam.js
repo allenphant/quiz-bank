@@ -235,6 +235,7 @@
       this.solInkControllers = new Map();
       this.assistInkControllers = new Map();
       this.undoHistory = [];
+      this.redoHistory = [];
       this.activeInk = null;
       this.zoomPan = null;
       this.scrollSpyRaf = 0;
@@ -494,12 +495,15 @@
           this.activeInk?.pasteFromClipboard?.();
         });
         bindInstantDockAction(document.getElementById("examDockUndo"), () => {
-          const undone = window.QuestionInkController.undoFromHistory(this.undoHistory);
+          const undone = window.QuestionInkController.undoFromHistory(this.undoHistory, this.redoHistory);
           if (undone) {
             this.activeInk = undone;
             return;
           }
-          if (this.activeInk?.undo?.()) return;
+          if (this.activeInk?.undo?.()) {
+            this.redoHistory.push([this.activeInk]);
+            return;
+          }
           const entry = this.flatItems[this.activeDotIndex];
           if (!entry) return;
           const qid = entry.question.id;
@@ -507,10 +511,15 @@
           const fallbacks = [this.inkControllers.get(qid), ag.bar, ag.concept, ag.hint, this.solInkControllers.get(qid)];
           for (const c of fallbacks) {
             if (c && c !== this.activeInk && c.undo()) {
+              this.redoHistory.push([c]);
               this.activeInk = c;
               return;
             }
           }
+        });
+        bindInstantDockAction(document.getElementById("examDockRedo"), () => {
+          const redone = window.QuestionInkController.redoFromHistory(this.redoHistory, this.undoHistory);
+          if (redone) this.activeInk = redone;
         });
         bindInstantDockAction(document.getElementById("examDockExpand"), () => {
           if (this.activeInk?.expandPad?.()) return;
@@ -944,6 +953,7 @@
       this.solInkControllers.clear();
       this.assistInkControllers.clear();
       this.undoHistory = [];
+      this.redoHistory = [];
       this.activeInk = null;
     }
 
@@ -1723,6 +1733,7 @@
           this.syncToolbarUI();
         },
         onUndoPush: (ctrl) => {
+          window.QuestionInkController.dropRedo(this.redoHistory);
           this.undoHistory.push(ctrl);
           if (this.undoHistory.length > 300) this.undoHistory.shift();
         },

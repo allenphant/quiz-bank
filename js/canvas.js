@@ -658,6 +658,8 @@
       this.remoteLiveLayer = "overlay";
       this._lastLiveEmitAt = 0;
       this.undoStack = [];
+      // 重做: what 復原 took back, newest last. Any new change empties it.
+      this.redoStack = [];
       this.undoCommitTimer = null;
       this._suppressNextClick = false;
       this.padHeight = this.defaultPadHeight;
@@ -746,7 +748,10 @@
         ? data.pad_height
         : this.defaultPadHeight;
       this.previewMode = !!opts.previewMode;
-      if (!opts.preserveUndo) this.undoStack = [];
+      if (!opts.preserveUndo) {
+        this.undoStack = [];
+        this.redoStack = [];
+      }
       if (this.padEl) {
         this.padEl.style.height = `${this.padHeight}px`;
       }
@@ -885,6 +890,7 @@
       if (g !== null && QuestionInkController._lastPushGesture === g) entry.joinPrev = true;
       QuestionInkController._lastPushGesture = g;
       this.undoStack.push(entry);
+      this.redoStack = [];
       this.onUndoPush(this);
     }
 
@@ -2059,7 +2065,8 @@
       this.lastUndone = null;
       if (this.undoStack.length === 0) {
         if (this.strokes.length > 0) {
-          this.strokes.pop();
+          const popped = this.strokes.pop();
+          this.pushRedo({ action: { type: "stroke", stroke: popped } });
           this.redrawAll();
           this.scheduleUndoCommit();
           return true;
@@ -2068,6 +2075,10 @@
       }
       const action = this.undoStack.pop();
       this.lastUndone = action;
+      this.pushRedo({
+        action,
+        nextStrokes: (action.type === "clear" || action.type === "replaceAll") ? deepCloneStrokes(this.strokes) : null
+      });
       if (action.type === "stroke") {
         const idx = this.strokes.lastIndexOf(action.stroke);
         if (idx >= 0) this.strokes.splice(idx, 1);
@@ -2083,6 +2094,37 @@
         if (this.padEl) this.padEl.style.height = `${this.padHeight}px`;
         this.syncCanvasSize();
       }
+      this.redrawAll();
+      this.scheduleUndoCommit();
+      return true;
+    }
+
+    pushRedo(entry) {
+      this.redoStack.push(entry);
+      if (this.redoStack.length > 300) this.redoStack.shift();
+    }
+
+    // 重做: puts back the last change that 復原 took back, and makes it undoable again.
+    redo() {
+      if (this.previewMode || this.isReadOnly()) return false;
+      const entry = this.redoStack.pop();
+      if (!entry) return false;
+      this.clearSelection(false);
+      const action = entry.action;
+      if (action.type === "stroke") {
+        this.strokes.push(action.stroke);
+      } else if (action.type === "erase") {
+        const gone = new Set(action.items.map((item) => item.stroke));
+        this.strokes = this.strokes.filter((s) => !gone.has(s));
+      } else if (action.type === "clear" || action.type === "replaceAll") {
+        this.strokes = deepCloneStrokes(entry.nextStrokes || []);
+      } else if (action.type === "expand") {
+        this.padHeight = action.nextHeight;
+        if (this.padEl) this.padEl.style.height = `${this.padHeight}px`;
+        this.syncCanvasSize();
+      }
+      this.undoStack.push(action);
+      this.lastRedone = action;
       this.redrawAll();
       this.scheduleUndoCommit();
       return true;
@@ -2652,20 +2694,51 @@
 
   // Shared 復原 for the practice card and the exam paper. A stroke (or an eraser swipe)
   // that crossed areas is saved as one piece per area; undo them together.
-  QuestionInkController.undoFromHistory = function (history) {
+  // With redoHistory, each 復原 step is kept there (the areas it touched, in undo order)
+  // so 重做 can put it back.
+  QuestionInkController.undoFromHistory = function (history, redoHistory) {
     while (history.length > 0) {
       const ctrl = history.pop();
       if (!ctrl || !ctrl.undo()) continue;
+      const group = [ctrl];
       let last = ctrl;
       let guard = 0;
       while (last.lastUndone?.joinPrev && history.length > 0 && guard++ < 50) {
         const prev = history.pop();
         if (!prev || !prev.undo()) break;
+        group.push(prev);
         last = prev;
+      }
+      if (redoHistory) {
+        redoHistory.push(group);
+        if (redoHistory.length > 300) redoHistory.shift();
       }
       return last;
     }
     return null;
+  };
+
+  // Shared 重做: redoes the newest 復原 step (all the areas it touched) and puts those
+  // areas back on the undo history in their first order.
+  QuestionInkController.redoFromHistory = function (redoHistory, history) {
+    while (redoHistory.length > 0) {
+      const group = redoHistory.pop() || [];
+      let last = null;
+      for (let i = group.length - 1; i >= 0; i--) {
+        const ctrl = group[i];
+        if (!ctrl || !ctrl.redo()) continue;
+        history.push(ctrl);
+        last = ctrl;
+      }
+      if (last) return last;
+    }
+    return null;
+  };
+
+  // A new pen change makes every waiting 重做 step stale.
+  QuestionInkController.dropRedo = function (redoHistory) {
+    for (const group of redoHistory) for (const ctrl of group || []) if (ctrl) ctrl.redoStack = [];
+    redoHistory.length = 0;
   };
 
   QuestionInkController.handleRemoteLaser = function (payload) {

@@ -57,6 +57,7 @@
     solInkControllers: new Map(),
     assistInkControllers: new Map(), // qid -> { bar, concept, hint }
     undoHistory: [],
+    redoHistory: [],
     activeInk: null
   };
 
@@ -3005,6 +3006,7 @@
     state.solInkControllers.clear();
     state.assistInkControllers.clear();
     state.undoHistory = [];
+    state.redoHistory = [];
     state.activeInk = null;
   }
 
@@ -3699,6 +3701,7 @@
         document.getElementById("dockPaste")?.classList.toggle("hidden", !hasClip);
       },
       onUndoPush: (ctrl) => {
+        window.QuestionInkController.dropRedo(state.redoHistory);
         state.undoHistory.push(ctrl);
         if (state.undoHistory.length > 300) state.undoHistory.shift();
       },
@@ -4958,12 +4961,15 @@
     });
 
     bindInstantDockAction(document.getElementById("dockUndo"), () => {
-      const undone = window.QuestionInkController.undoFromHistory(state.undoHistory);
+      const undone = window.QuestionInkController.undoFromHistory(state.undoHistory, state.redoHistory);
       if (undone) {
         state.activeInk = undone;
         return;
       }
-      if (state.activeInk?.undo?.()) return;
+      if (state.activeInk?.undo?.()) {
+        state.redoHistory.push([state.activeInk]);
+        return;
+      }
       const activeQ = getActiveQuestion();
       if (!activeQ) return;
       const ag = state.assistInkControllers.get(activeQ.id) || {};
@@ -4976,10 +4982,15 @@
       ];
       for (const c of fallbacks) {
         if (c && c !== state.activeInk && c.undo()) {
+          state.redoHistory.push([c]);
           state.activeInk = c;
           return;
         }
       }
+    });
+    bindInstantDockAction(document.getElementById("dockRedo"), () => {
+      const redone = window.QuestionInkController.redoFromHistory(state.redoHistory, state.undoHistory);
+      if (redone) state.activeInk = redone;
     });
     bindInstantDockAction(document.getElementById("dockExpand"), () => {
       if (state.activeInk?.expandPad?.()) return;
