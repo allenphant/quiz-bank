@@ -487,6 +487,30 @@
   </section>
 
   <!-- ======================================================================
+       VIEW 5B-3: 每日單字 — daily vocabulary quiz + 我的單字本 (js/vocab.js)
+       ====================================================================== -->
+  <section id="viewVocab" class="view-screen">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-group">
+          <button type="button" class="btn sm" id="vocabBackBtn" aria-label="返回">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>
+            <span>返回</span>
+          </button>
+          <div style="min-width:0;">
+            <div class="brand-title">每日單字</div>
+            <div class="brand-sub" id="vocabSub">每天 5 題，答對一題 1 代幣</div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="status-pill sync-pill" title="點擊查看同步狀態" aria-label="同步狀態" aria-expanded="false"><span class="status-dot"></span></button>
+        </div>
+      </div>
+    </header>
+    <main class="hub-wrap vc-wrap" id="vocabBody"></main>
+  </section>
+
+  <!-- ======================================================================
        VIEW 5C: FULL MOCK EXAM ROOM & POST-SUBMIT REVIEWER
        ====================================================================== -->
   <section id="viewExamPaper" class="view-screen">
@@ -1061,6 +1085,7 @@
   <script src="./js/admin.js?v=20261208.110"></script>
   <script src="./js/prizes.js?v=20261208.110"></script>
   <script src="./js/profile.js?v=20261208.110"></script>
+  <script src="./js/vocab.js?v=20261208.110"></script>
   <script src="./js/app.js?v=20261208.110"></script>
 </body>
 </html>

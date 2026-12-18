@@ -33,6 +33,7 @@ const LOCAL_SHELL_ASSETS = [
   "./js/admin.js",
   "./js/prizes.js",
   "./js/profile.js",
+  "./js/vocab.js",
   "./js/app.js"
 ];
 
