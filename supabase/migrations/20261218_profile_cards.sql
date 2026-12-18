@@ -40,7 +40,8 @@ create policy profile_cards_select on public.profile_cards
   for select to authenticated
   using (auth.uid() = user_id or public.is_teacher());
 
-revoke insert, update, delete on public.profile_cards from anon, authenticated;
+revoke all on public.profile_cards from anon;
+revoke insert, update, delete, truncate, references, trigger on public.profile_cards from authenticated;
 grant select on public.profile_cards to authenticated;
 
 create or replace function public.save_profile_card(p_card jsonb)
