@@ -2710,6 +2710,8 @@ body:not(.hand-left) .zoom-reset-pill { right: auto; left: 18px; }
 .self-grade-btn:disabled:not(.active) { opacity: 0.45; }
 .self-grade-lock-hint { display: none; flex-basis: 100%; font-size: 12px; color: var(--fg-muted); }
 .self-grade-bar.locked .self-grade-lock-hint { display: inline; }
+.self-grade-pre-hint { flex-basis: 100%; order: -1; font-size: 12px; color: var(--fg-muted); }
+.self-grade-bar.locked .self-grade-pre-hint { display: none; }
 
 /* ----------------------------------------------------------------------------
    Offline-First Mode Banner, Sync Pill & Online-Only Guard Cues
