@@ -292,7 +292,7 @@
               <line class="fb-stroke" x1="6" y1="6" x2="18" y2="18"></line>
             </svg>
           </span>
-          <span>已自動收錄錯題本・先對照下方推導</span>
+          <span>已收進錯題本・先對照下方推導</span>
         </div>`;
     }
 
@@ -3427,7 +3427,7 @@
     const sol = q.solution || {};
     const finalAns = sol.final_answer || q.answer_text || "";
     const resultBadge = att.is_revealed && typeof att.is_correct === "boolean"
-      ? (att.is_correct ? `<span class="badge ok">答對</span>` : `<span class="badge err">答錯（已收錄至錯題本）</span>`)
+      ? (att.is_correct ? `<span class="badge ok">答對</span>` : `<span class="badge err">答錯（已收進錯題本）</span>`)
       : "";
 
     const selfGradeHtml = canAutoMark(q)
