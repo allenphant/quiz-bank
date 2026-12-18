@@ -339,5 +339,10 @@
     });
   };
 
+  // 打勾圖示（v.105，照 Kinetics 的 Success Check 點子自己寫）：drawing 為 true 時一筆畫出來，
+  // 只在剛按下的那一刻用；之後畫面重畫時直接顯示打好的勾。
+  UI.checkMarkHtml = (drawing) =>
+    `<svg class="check-mark${drawing ? " is-drawing" : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+
   window.UI = UI;
 })();

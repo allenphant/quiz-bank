@@ -770,12 +770,12 @@
 
     // 考卷上的訂正：交卷後在錯題上寫好訂正，按「訂正好了」就算訂正完成（離開錯題本）。
     // 沒有重新核對答案，所以不給代幣。
-    examFixSlotHtml(att) {
+    examFixSlotHtml(att, justFixed = false) {
       if (this.isInMistakeBook(att)) {
         return `<button type="button" class="btn ok sm" data-exam-fixed>訂正好了</button>`;
       }
       if (att?.review_status === "mastered") {
-        return `<span class="badge ok">已訂正</span>`;
+        return `<span class="badge ok">${window.UI?.checkMarkHtml ? window.UI.checkMarkHtml(justFixed) : ""}已訂正</span>`;
       }
       return "";
     }
@@ -1941,14 +1941,14 @@
         // Mistake book star toggle + 訂正好了
         const starBtn = slideEl.querySelector("[data-exam-star]");
         const fixSlot = slideEl.querySelector("[data-exam-fix-slot]");
-        const paintMistakeControls = () => {
+        const paintMistakeControls = (justFixed = false) => {
           const att = this.getAttempt(q);
           const nowStarred = this.isInMistakeBook(att);
           if (starBtn) {
             starBtn.classList.toggle("active", nowStarred);
             starBtn.innerHTML = `${nowStarred ? STAR_FILLED : STAR_OUTLINE}<span>${nowStarred ? "已在錯題本" : "加入錯題本"}</span>`;
           }
-          if (fixSlot) fixSlot.innerHTML = this.examFixSlotHtml(att);
+          if (fixSlot) fixSlot.innerHTML = this.examFixSlotHtml(att, justFixed);
         };
         if (starBtn) {
           starBtn.addEventListener("click", () => {
@@ -1963,7 +1963,7 @@
             if (!e.target.closest("[data-exam-fixed]") || !this.markQuestionMastered) return;
             this.markQuestionMastered(q, () => {
               this.noteProgress();
-              paintMistakeControls();
+              paintMistakeControls(true);
             }, { toastText: "已訂正，這題移出錯題本" });
           });
         }

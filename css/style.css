@@ -2791,6 +2791,17 @@ body:not(.hand-left) .zoom-reset-pill { right: auto; left: 18px; }
   color: #ffffff;
 }
 .self-grade-btn:disabled { cursor: default; }
+/* 打勾（js/ui_kit.js UI.checkMarkHtml）：剛按下時一筆畫出來、輕輕彈一下 */
+.check-mark { width: 1.05em; height: 1.05em; flex: 0 0 auto; }
+.check-mark polyline { stroke-dasharray: 24; stroke-dashoffset: 0; }
+.check-mark.is-drawing { animation: checkPop 0.4s var(--ease-out); }
+.check-mark.is-drawing polyline { animation: checkDraw 0.34s var(--ease-out) 0.04s both; }
+@keyframes checkDraw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+@keyframes checkPop { 0% { transform: scale(0.7); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .check-mark.is-drawing,
+  .check-mark.is-drawing polyline { animation: none; }
+}
 .self-grade-btn:disabled:active { transform: none; }
 .self-grade-btn:disabled:not(.active) { opacity: 0.45; }
 .self-grade-lock-hint { display: none; flex-basis: 100%; font-size: 12px; color: var(--fg-muted); }
