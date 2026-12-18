@@ -468,7 +468,7 @@
     toastTimer = setTimeout(() => {
       el.classList.remove("show");
       toastUndoAction = null;
-    }, undoFn ? 4000 : 2600);
+    }, undoFn ? 6000 : 2600);
   }
 
   // --------------------------------------------------------------------------
@@ -2577,7 +2577,7 @@
         })) return;
         try {
           const n = await window.withButtonLoading(btn, () => sync.setQuestionReview(qs.map((q) => q.id), "published"));
-          showToast(`已發行 ${n} 題，學生重新整理後就看得到`);
+          showToast(`已發行 ${n} 題，學生重新整理後就看得到`, sync.publishUndoAction(qs.map((q) => q.id), () => renderChapterHub()));
           renderChapterHub();
         } catch (err) {
           UI.toastError("發行失敗", err);
@@ -3575,13 +3575,17 @@
       }
       try {
         await window.withButtonLoading(btn, () => sync.setQuestionReview([q.id], status, note));
-        const bar = slideEl.querySelector("[data-review-bar]");
-        const next = reviewBarHtml(q);
-        if (bar) {
-          if (next) bar.outerHTML = next.trim();
-          else bar.remove();
-        }
-        showToast(status === "published" ? "已發行，學生重新整理後就看得到" : "已退回，學生看不到這題");
+        // A published question keeps an empty bar, so 復原 can put the bar back in the same place.
+        const redrawBar = () => {
+          const bar = slideEl.querySelector("[data-review-bar]");
+          const next = reviewBarHtml(q);
+          if (bar) bar.outerHTML = next ? next.trim() : `<div data-review-bar hidden></div>`;
+        };
+        redrawBar();
+        showToast(
+          status === "published" ? "已發行，學生重新整理後就看得到" : "已退回，學生看不到這題",
+          status === "published" ? sync.publishUndoAction([q.id], redrawBar) : null
+        );
       } catch (err) {
         UI.toastError("操作失敗", err);
       }

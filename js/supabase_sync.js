@@ -1047,6 +1047,27 @@
       return { published, returned: returned.length };
     }
 
+    // 改回試寫: published questions go back to the trial area. Students stop seeing them;
+    // their answers, ink and tokens stay, and come back when the questions are published again.
+    async revertToTrial(questionIds) {
+      return this.setQuestionReview(questionIds, "draft");
+    }
+
+    // The 復原 on the toast after a publish: puts exactly those questions back to 試寫.
+    publishUndoAction(questionIds, rerender) {
+      const ids = Array.from(new Set((questionIds || []).map(String))).filter(Boolean);
+      if (!ids.length) return null;
+      return async () => {
+        try {
+          const n = await this.revertToTrial(ids);
+          if (typeof rerender === "function") rerender();
+          window.__APP_TOAST__?.(`已把 ${n} 題改回試寫，學生看不到了`);
+        } catch (err) {
+          window.UI?.toastError("改回試寫失敗", err);
+        }
+      };
+    }
+
     examPublishToast({ published, returned }) {
       if (returned > 0) {
         return `已發行 ${published} 題；另有 ${returned} 題已退回沒有發行，這份考卷要等它們也發行後學生才看得到`;
