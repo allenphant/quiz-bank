@@ -692,7 +692,7 @@
             try {
               const result = await this.sync.publishExam(ex.id);
               this.renderLobby();
-              this.showToast(this.sync.examPublishToast(result));
+              this.showToast(this.sync.examPublishToast(result), this.sync.publishUndoAction(draft.map((q) => q.id), () => this.renderLobby()));
             } catch (err) {
               UI.toastError("發行失敗", err);
             }

@@ -221,6 +221,12 @@
       document.getElementById("adminTabTitle").textContent = TAB_TITLES[this.activeTab] || "管理儀表板";
     }
 
+    // Published, active questions of one chapter (for 整章改回試寫).
+    chapterPublishedQuestions(chapterId) {
+      return (this.sync.catalog.questions || []).filter((q) => q.chapter_id === chapterId
+        && q.is_active !== false && this.sync.isQuestionPublished(q));
+    }
+
     getScopedQuestions() {
       const all = this.sync.catalog.questions || [];
       if (this.selectedSubjectId === "all") return all;
@@ -1640,6 +1646,9 @@
       const chapterTrial = (reviewOn && qf.chapterId !== "all")
         ? this.sync.chapterTrialQuestions(qf.chapterId).length
         : 0;
+      const chapterPublished = (reviewOn && qf.chapterId !== "all")
+        ? this.chapterPublishedQuestions(qf.chapterId).length
+        : 0;
 
       return `
         <div class="panel-card">
@@ -1672,6 +1681,7 @@
               <option value="published" ${qf.review === "published" ? "selected" : ""}>已發行</option>
             </select>` : ""}
             ${chapterTrial ? `<button type="button" class="btn primary sm" id="qbPublishChapterBtn" data-ch="${F.escapeHtml(qf.chapterId)}">整章發行試寫題（${chapterTrial} 題）</button>` : ""}
+            ${chapterPublished ? `<button type="button" class="btn sm" id="qbRevertChapterBtn" data-ch="${F.escapeHtml(qf.chapterId)}">整章改回試寫（${chapterPublished} 題）</button>` : ""}
             <input type="search" id="qbSearchInput" class="input" value="${F.escapeHtml(qf.search)}" placeholder="搜尋題號、題幹或標籤..." style="width:240px;">
           </div>
           ${examTrialRows.length ? `
@@ -1731,6 +1741,7 @@
                       <td style="text-align:right; white-space:nowrap;">
                         ${review !== "published" ? `<button type="button" class="btn sm qb-review-btn" data-qid="${F.escapeHtml(q.id)}" data-review="published">通過發行</button>` : ""}
                         ${review === "draft" ? `<button type="button" class="btn sm qb-review-btn" data-qid="${F.escapeHtml(q.id)}" data-review="returned">退回</button>` : ""}
+                        ${reviewOn && review === "published" && isActive ? `<button type="button" class="btn sm qb-review-btn" data-qid="${F.escapeHtml(q.id)}" data-review="draft">改回試寫</button>` : ""}
                         <button type="button" class="btn primary sm qb-edit-btn" data-qid="${F.escapeHtml(q.id)}">編輯</button>
                         <button type="button" class="btn sm qb-toggle-btn" data-qid="${F.escapeHtml(q.id)}" data-active="${isActive ? "1" : "0"}">${isActive ? "下架" : "恢復"}</button>
                       </td>
@@ -1784,9 +1795,28 @@
         try {
           const n = await this.sync.setQuestionReview(qs.map((q) => q.id), "published");
           this.renderActiveTab();
-          this.showToast(`已發行 ${n} 題，學生重新整理後就看得到`);
+          this.showToast(`已發行 ${n} 題，學生重新整理後就看得到`, this.sync.publishUndoAction(qs.map((q) => q.id), () => this.renderActiveTab()));
         } catch (err) {
           UI.toastError("發行失敗", err);
+        }
+      });
+      document.getElementById("qbRevertChapterBtn")?.addEventListener("click", async (e) => {
+        const chId = e.currentTarget.dataset.ch;
+        const ch = this.sync.catalog.byChapterId.get(chId);
+        const qs = this.chapterPublishedQuestions(chId);
+        if (!qs.length) return;
+        if (!await UI.confirm({
+          title: `把 ${qs.length} 題改回試寫？`,
+          message: `「${ch?.code || ""} ${ch?.title || ""}」已發行的 ${qs.length} 題會回到試寫區，學生看不到。\n\n他們已經寫的作答、筆跡和拿到的代幣都會留著，之後再發行就會回來。`,
+          okText: "改回試寫",
+          danger: true
+        })) return;
+        try {
+          const n = await this.sync.revertToTrial(qs.map((q) => q.id));
+          this.renderActiveTab();
+          this.showToast(`已把 ${n} 題改回試寫，學生看不到了`);
+        } catch (err) {
+          UI.toastError("改回試寫失敗", err);
         }
       });
       document.querySelectorAll(".qb-publish-exam-btn").forEach((btn) => {
@@ -1804,7 +1834,7 @@
           try {
             const result = await this.sync.publishExam(ex.id);
             this.renderActiveTab();
-            this.showToast(this.sync.examPublishToast(result));
+            this.showToast(this.sync.examPublishToast(result), this.sync.publishUndoAction(draft.map((q) => q.id), () => this.renderActiveTab()));
           } catch (err) {
             UI.toastError("發行失敗", err);
           }
@@ -1815,6 +1845,13 @@
           const qid = btn.dataset.qid;
           const status = btn.dataset.review;
           let note = "";
+          if (status === "draft") {
+            if (!await UI.confirm({
+              title: "把這題改回試寫？",
+              message: "學生會看不到這題。他們已經寫的作答、筆跡和拿到的代幣都會留著，之後再發行就會回來。",
+              okText: "改回試寫"
+            })) return;
+          }
           if (status === "returned") {
             const answer = await UI.prompt({
               title: "退回這題",
@@ -1829,7 +1866,12 @@
           try {
             await this.sync.setQuestionReview([qid], status, note);
             this.renderActiveTab();
-            this.showToast(status === "published" ? "已發行，學生重新整理後就看得到" : "已退回，學生看不到這題");
+            this.showToast(
+              status === "published" ? "已發行，學生重新整理後就看得到"
+                : status === "draft" ? "已改回試寫，學生看不到這題"
+                : "已退回，學生看不到這題",
+              status === "published" ? this.sync.publishUndoAction([qid], () => this.renderActiveTab()) : null
+            );
           } catch (err) {
             UI.toastError("操作失敗", err);
           }
