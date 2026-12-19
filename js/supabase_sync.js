@@ -2747,6 +2747,22 @@
       }
     }
 
+    // 推播用的公開金鑰：{ key } / { missing }
+    async loadVapidPublicKey() {
+      if (!this.client || !this.user || this._vocabPushMissing) return { missing: true };
+      if (!this.checkOnline()) return { offline: true };
+      try {
+        const { data, error } = await this.client.rpc("vocab_push_public_key");
+        if (error) {
+          if (/PGRST202|42883|vocab_push_public_key/.test(`${error.code || ""} ${error.message || ""}`)) this._vocabPushMissing = true;
+          return { missing: true };
+        }
+        return data ? { key: String(data) } : { missing: true };
+      } catch (_) {
+        return { missing: true };
+      }
+    }
+
     saveVocabReminder(enabled, remindAt) {
       return this._vocabRpc("vocab_reminder_save", { p_enabled: !!enabled, p_remind_at: remindAt }, "提醒時間沒有存到，等一下再試");
     }

@@ -1,9 +1,10 @@
 -- 每日單字提醒的排程：每 15 分鐘叫一次 Edge Function vocab-reminder。
--- 要先有：20261219_vocab_push.sql、部署好的 vocab-reminder、Edge Function 密碼
--- VOCAB_CRON_SECRET / VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY。
--- 叫函式用的密碼放在 Supabase Vault（名稱 vocab_cron_secret），跟 VOCAB_CRON_SECRET 一樣。
--- 這份不含密碼本身：密碼用 vault.create_secret 另外放進去。
+-- 要先有：20261219_vocab_push.sql、部署好的 vocab-reminder。VAPID 金鑰由 vocab-reminder 第一次跑時自己產生。
 -- 還原：/mnt/project-files/quiz-bank/vocab_push/undo.sql
+
+-- 排程密碼：在資料庫裡隨機產生，放進 Vault，不經過任何人手上
+select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'vocab_cron_secret', '每日單字排程呼叫 vocab-reminder 的密碼')
+ where not exists (select 1 from vault.secrets where name = 'vocab_cron_secret');
 
 create extension if not exists pg_cron;
 create extension if not exists pg_net;

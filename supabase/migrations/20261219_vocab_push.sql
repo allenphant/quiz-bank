@@ -3,6 +3,7 @@
 -- 到了時間、今天的每日單字還沒做完，就寄一則通知到那個學生登記過的裝置。
 -- 寄通知的是 Edge Function vocab-reminder（supabase/functions/vocab-reminder），
 -- 由 pg_cron 每 15 分鐘叫一次（排程另外在 20261219_vocab_push_cron.sql）。
+-- 金鑰和排程密碼放在 Supabase Vault，由 vocab_push_config() 給伺服器讀。
 -- 這裡只有資料表和函式：學生只能透過函式改自己的設定；列出要寄給誰、記下寄過了，只有伺服器（service_role）能用。
 -- 還原：/mnt/project-files/quiz-bank/vocab_push/undo.sql
 
@@ -177,6 +178,56 @@ as $$
 $$;
 revoke all on function public.push_subscription_gone(text) from public, anon, authenticated;
 grant execute on function public.push_subscription_gone(text) to service_role;
+
+-- 伺服器：寄通知用的金鑰和排程密碼都放在 Supabase Vault（不放在程式碼裡），只有伺服器讀得到。
+-- 名稱：vocab_vapid_public、vocab_vapid_private（vocab-reminder 第一次跑時自己產生）、vocab_cron_secret（在資料庫裡隨機產生）
+create or replace function public.vocab_push_config()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select jsonb_build_object(
+    'vapid_public', (select decrypted_secret from vault.decrypted_secrets where name = 'vocab_vapid_public'),
+    'vapid_private', (select decrypted_secret from vault.decrypted_secrets where name = 'vocab_vapid_private'),
+    'cron_secret', (select decrypted_secret from vault.decrypted_secrets where name = 'vocab_cron_secret')
+  );
+$$;
+revoke all on function public.vocab_push_config() from public, anon, authenticated;
+grant execute on function public.vocab_push_config() to service_role;
+
+-- 伺服器：第一次跑的時候由 vocab-reminder 產生 VAPID 金鑰放進 Vault（已經有就不動）
+create or replace function public.vocab_push_store_keys(p_public text, p_private text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if exists (select 1 from vault.secrets where name = 'vocab_vapid_private') then
+    return false;
+  end if;
+  perform vault.create_secret(p_public, 'vocab_vapid_public', '每日單字推播 VAPID 公開金鑰');
+  perform vault.create_secret(p_private, 'vocab_vapid_private', '每日單字推播 VAPID 私密金鑰');
+  return true;
+end;
+$$;
+revoke all on function public.vocab_push_store_keys(text, text) from public, anon, authenticated;
+grant execute on function public.vocab_push_store_keys(text, text) to service_role;
+
+-- App：拿公開金鑰（只有公開的那把，學生登記裝置時要用）
+create or replace function public.vocab_push_public_key()
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select decrypted_secret from vault.decrypted_secrets where name = 'vocab_vapid_public';
+$$;
+revoke all on function public.vocab_push_public_key() from public, anon;
+grant execute on function public.vocab_push_public_key() to authenticated;
 
 commit;
 
