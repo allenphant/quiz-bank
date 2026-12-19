@@ -2723,6 +2723,48 @@
       return this._vocabRpc("vocab_import", { p_list: listId, p_rows: rows }, "匯入單字沒有成功");
     }
 
+    // 每日單字提醒（supabase/migrations/20261219_vocab_push.sql）。{ row } / { missing }
+    async loadVocabReminder() {
+      if (!this.client || !this.user) return { missing: true };
+      if (this._vocabPushMissing) return { missing: true };
+      if (!this.checkOnline()) return { offline: true };
+      try {
+        const [rem, subs] = await Promise.all([
+          this.client.from("vocab_reminders").select("enabled, remind_at").eq("user_id", this.user.id).maybeSingle(),
+          this.client.from("push_subscriptions").select("endpoint").eq("user_id", this.user.id)
+        ]);
+        const err = rem.error || subs.error;
+        if (err) {
+          if (/PGRST205|42P01|vocab_reminders|push_subscriptions/.test(`${err.code || ""} ${err.message || ""}`)) {
+            this._vocabPushMissing = true;
+            return { missing: true };
+          }
+          return { error: err };
+        }
+        return { row: rem.data || null, endpoints: (subs.data || []).map((r) => r.endpoint) };
+      } catch (error) {
+        return { error };
+      }
+    }
+
+    saveVocabReminder(enabled, remindAt) {
+      return this._vocabRpc("vocab_reminder_save", { p_enabled: !!enabled, p_remind_at: remindAt }, "提醒時間沒有存到，等一下再試");
+    }
+
+    savePushSubscription(sub) {
+      const j = sub && typeof sub.toJSON === "function" ? sub.toJSON() : sub;
+      return this._vocabRpc("push_subscription_save", {
+        p_endpoint: j?.endpoint || "",
+        p_p256dh: j?.keys?.p256dh || "",
+        p_auth: j?.keys?.auth || "",
+        p_user_agent: (typeof navigator !== "undefined" ? navigator.userAgent : "").slice(0, 300)
+      }, "這台裝置沒有登記成功，等一下再試");
+    }
+
+    deletePushSubscription(endpoint) {
+      return this._vocabRpc("push_subscription_delete", { p_endpoint: endpoint }, "沒有取消成功，等一下再試");
+    }
+
     async loadVocabNotebook(listId) {
       if (!this.client || !this.user) return { message: "請先登入" };
       if (this._vocabMissing) return { rows: [] };

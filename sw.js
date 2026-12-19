@@ -227,3 +227,34 @@ self.addEventListener("fetch", (event) => {
     })());
   }
 });
+
+// ---------------------------------------------------------------------------
+// 每日單字提醒（推播）：Edge Function vocab-reminder 寄來的通知
+// 點通知：App 已經開著就切過去並打開每日單字，沒開就開 ./?open=vocab
+// ---------------------------------------------------------------------------
+self.addEventListener("push", (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (_) { data = { body: event.data ? event.data.text() : "" }; }
+  const title = data.title || "每日單字";
+  event.waitUntil(self.registration.showNotification(title, {
+    body: data.body || "今天的 5 題還沒做完。",
+    tag: data.tag || "vocab-daily",
+    data: { url: data.url || "./?open=vocab" }
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "./?open=vocab", self.registration.scope).href;
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const c of wins) {
+      if (c.url.startsWith(self.registration.scope)) {
+        try { await c.focus(); } catch (_) {}
+        c.postMessage({ type: "open-vocab" });
+        return;
+      }
+    }
+    await self.clients.openWindow(target);
+  })());
+});
