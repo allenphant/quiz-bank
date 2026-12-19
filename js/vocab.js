@@ -20,9 +20,6 @@
   const TIMES = [];
   for (let m = 6 * 60; m <= 22 * 60 + 45; m += 15) TIMES.push(`${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
 
-  function vapidKey() {
-    return String(window.CHEM_CONFIG?.VAPID_PUBLIC_KEY || "");
-  }
 
   function b64ToBytes(b64) {
     const pad = "=".repeat((4 - (b64.length % 4)) % 4);
@@ -79,6 +76,7 @@
       this.importing = null;
       this.lastResult = null;
       this.bound = false;
+      this.vapid = ""; // 寄通知用的公開金鑰（資料庫 vocab_push_public_key）
       this.rem = null; // 提醒：{ missing, enabled, time, endpoints, here, perm, open, busy, note }
     }
 
@@ -108,7 +106,11 @@
     }
 
     async loadReminder() {
-      if (!vapidKey()) { this.rem = null; return; }
+      if (!this.vapid) {
+        const k = await this.sync.loadVapidPublicKey();
+        this.vapid = k.key || "";
+      }
+      if (!this.vapid) { this.rem = null; this.render(); return; }
       const res = await this.sync.loadVocabReminder();
       if (res.missing || res.error || res.offline) { this.rem = null; this.render(); return; }
       const open = this.rem?.open || false;
@@ -171,7 +173,7 @@
         }
         const reg = await navigator.serviceWorker.ready;
         let sub = await reg.pushManager.getSubscription();
-        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(vapidKey()) });
+        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(this.vapid) });
         const res = await this.sync.savePushSubscription(sub);
         if (!res.ok) { toast(res.message || "這台裝置沒有登記成功"); return; }
         if (!r.saved) {
