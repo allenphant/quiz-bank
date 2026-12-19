@@ -5626,12 +5626,43 @@
       // the back office is one tap away in the left menu or the 管理後台 button.
       await openSubjectHub();
       await restoreViewAfterReload();
+      try { await openVocabFromLink(); } catch (_) {}
       if (isOfflineBoot) {
         showToast("已啟用離線模式，可正常作答並在連網後自動同步");
       }
     } finally {
       setTopLoading(false);
     }
+  }
+
+  // 點每日單字的推播通知：App 沒開時網址帶 ?open=vocab；App 開著時 sw.js 傳 open-vocab 訊息。
+  // 正在寫題目或考卷時不跳走，只提醒一下。
+  const VOCAB_SAFE_VIEWS = ["subjects", "chapters", "filter", "exams", "past", "profile", "vocab"];
+  async function openVocabNow() {
+    if (!sync?.user || sync.isViewingStudent()) return;
+    if (!VOCAB_SAFE_VIEWS.includes(state.view)) {
+      showToast("寫完這題後，從首頁「練習」打開每日單字");
+      return;
+    }
+    await refreshVocabEntry();
+    if (vocabEntryVisible()) await vocabPage?.open();
+  }
+  async function openVocabFromLink() {
+    let want = false;
+    try {
+      const u = new URL(window.location.href);
+      want = u.searchParams.get("open") === "vocab";
+      if (want) {
+        u.searchParams.delete("open");
+        window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+      }
+    } catch (_) {}
+    if (want) await openVocabNow();
+  }
+  if (typeof navigator !== "undefined" && navigator.serviceWorker?.addEventListener) {
+    navigator.serviceWorker.addEventListener("message", (e) => {
+      if (e.data?.type === "open-vocab") openVocabNow().catch(() => {});
+    });
   }
 
   function registerOfflineServiceWorker() {

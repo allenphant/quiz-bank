@@ -16,6 +16,37 @@
   const TYPE_ASK = { en_zh: "這個字的意思是？", zh_en: "哪個英文字是這個意思？", fill: "哪個字放進空格最通順？" };
   const LETTERS = ["A", "B", "C", "D"];
 
+  // 提醒時間的選項：06:00 到 22:45，每 15 分鐘（寄通知的排程每 15 分鐘跑一次）
+  const TIMES = [];
+  for (let m = 6 * 60; m <= 22 * 60 + 45; m += 15) TIMES.push(`${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
+
+  function vapidKey() {
+    return String(window.CHEM_CONFIG?.VAPID_PUBLIC_KEY || "");
+  }
+
+  function b64ToBytes(b64) {
+    const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+    const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  }
+
+  function isIOS() {
+    const ua = navigator.userAgent || "";
+    return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+  }
+
+  function isStandalone() {
+    return window.navigator.standalone === true || Boolean(window.matchMedia?.("(display-mode: standalone)")?.matches);
+  }
+
+  // 這台裝置能不能收推播：ok / need_home（iPad 要先加到主畫面）/ unsupported
+  function pushSupport() {
+    const has = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    if (has && (!isIOS() || isStandalone())) return "ok";
+    if (isIOS() && !isStandalone()) return "need_home";
+    return "unsupported";
+  }
+
   function toast(msg) {
     if (window.UI?.toastError) window.UI.toastError(msg);
   }
@@ -48,6 +79,7 @@
       this.importing = null;
       this.lastResult = null;
       this.bound = false;
+      this.rem = null; // 提醒：{ missing, enabled, time, endpoints, here, perm, open, busy, note }
     }
 
     el(id) { return document.getElementById(id); }
@@ -57,6 +89,10 @@
       this.bound = true;
       this.el("vocabBackBtn")?.addEventListener("click", () => this.onBack?.());
       this.el("viewVocab")?.addEventListener("click", (e) => this.onClick(e));
+      this.el("viewVocab")?.addEventListener("change", (e) => {
+        const t = e.target.closest("[data-vc-change='time']");
+        if (t && this.rem) this.saveTime(t.value, this.rem.enabled);
+      });
     }
 
     async open() {
@@ -67,7 +103,157 @@
       this.lastResult = null;
       this.data = null;
       this.render();
+      this.loadReminder();
       await this.load();
+    }
+
+    async loadReminder() {
+      if (!vapidKey()) { this.rem = null; return; }
+      const res = await this.sync.loadVocabReminder();
+      if (res.missing || res.error || res.offline) { this.rem = null; this.render(); return; }
+      const open = this.rem?.open || false;
+      this.rem = {
+        enabled: res.row ? !!res.row.enabled : true,
+        time: res.row?.remind_at ? String(res.row.remind_at).slice(0, 5) : "20:00",
+        saved: !!res.row,
+        endpoints: res.endpoints || [],
+        here: null,
+        perm: "Notification" in window ? Notification.permission : "default",
+        open,
+        busy: false,
+        note: ""
+      };
+      if (pushSupport() === "ok") {
+        try {
+          const reg = await navigator.serviceWorker.ready;
+          const sub = await reg.pushManager.getSubscription();
+          this.rem.here = sub ? sub.endpoint : null;
+        } catch (_) {}
+      }
+      this.render();
+    }
+
+    hereOn() {
+      return Boolean(this.rem?.here && this.rem.endpoints.includes(this.rem.here));
+    }
+
+    async saveTime(time, enabled) {
+      const r = this.rem;
+      if (!r) return;
+      r.busy = true;
+      this.render();
+      const res = await this.sync.saveVocabReminder(enabled, time);
+      r.busy = false;
+      if (!res.ok) {
+        toast(res.message || "提醒時間沒有存到");
+      } else {
+        r.time = res.remind_at || time;
+        r.enabled = !!res.enabled;
+        r.saved = true;
+        r.note = r.enabled ? `存好了，每天 ${r.time} 提醒。` : "存好了，先不提醒。";
+      }
+      this.render();
+    }
+
+    async turnOnHere() {
+      const r = this.rem;
+      if (!r || r.busy) return;
+      if (pushSupport() !== "ok") { this.render(); return; }
+      r.busy = true;
+      r.note = "";
+      this.render();
+      try {
+        const perm = await Notification.requestPermission();
+        r.perm = perm;
+        if (perm !== "granted") {
+          r.note = "通知被拒絕了，要到 iPad 的「設定 → 通知」找到這個 App 打開。";
+          return;
+        }
+        const reg = await navigator.serviceWorker.ready;
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(vapidKey()) });
+        const res = await this.sync.savePushSubscription(sub);
+        if (!res.ok) { toast(res.message || "這台裝置沒有登記成功"); return; }
+        if (!r.saved) {
+          const s = await this.sync.saveVocabReminder(true, r.time);
+          if (s.ok) { r.saved = true; r.enabled = true; }
+        }
+        r.here = sub.endpoint;
+        if (!r.endpoints.includes(sub.endpoint)) r.endpoints.push(sub.endpoint);
+        r.note = r.enabled ? `好了，這台裝置每天 ${r.time} 會收到提醒（今天做完就不會跳）。` : "這台裝置登記好了，記得把「每天提醒」打開。";
+      } catch (err) {
+        r.note = "這台裝置沒辦法開通知，等一下再試一次。";
+        try { console.warn("[vocab push]", err); } catch (_) {}
+      } finally {
+        r.busy = false;
+        this.render();
+      }
+    }
+
+    async turnOffHere() {
+      const r = this.rem;
+      if (!r || r.busy) return;
+      r.busy = true;
+      this.render();
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        const endpoint = sub?.endpoint || r.here;
+        if (endpoint) await this.sync.deletePushSubscription(endpoint);
+        if (sub) await sub.unsubscribe();
+        r.endpoints = r.endpoints.filter((e) => e !== endpoint);
+        r.here = null;
+        r.note = "這台裝置不會再收到提醒。";
+      } catch (_) {
+        r.note = "沒有取消成功，等一下再試。";
+      } finally {
+        r.busy = false;
+        this.render();
+      }
+    }
+
+    reminderHtml() {
+      const r = this.rem;
+      if (!r) return "";
+      const support = pushSupport();
+      const on = this.hereOn();
+      const summary = r.enabled
+        ? `每天 ${esc(r.time)} 提醒・這台裝置${on ? "會收到" : "還沒開通知"}`
+        : "提醒關著";
+      if (!r.open) {
+        return `<button type="button" class="vc-rem-bar" data-vc="rem-open"><span class="vc-rem-icon" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
+          </span><span>${summary}</span><span class="vc-rem-edit">設定</span></button>`;
+      }
+      let device = "";
+      if (support === "need_home") {
+        device = `<p class="vc-muted">iPad 要先把這個網站加到主畫面才收得到通知：用 Safari 打開，點「分享」→「加入主畫面」，再從主畫面打開 App 回到這裡。iPad 需要 iOS 16.4 以上。</p>`;
+      } else if (support === "unsupported") {
+        device = `<p class="vc-muted">這個瀏覽器不支援通知。</p>`;
+      } else if (r.perm === "denied") {
+        device = `<p class="vc-muted">通知被關掉了：到 iPad 的「設定 → 通知」找到這個 App，把「允許通知」打開，再回來按一次。</p>
+          <button type="button" class="btn sm" data-vc="rem-here-on" ${r.busy ? "disabled" : ""}>再試一次</button>`;
+      } else if (on) {
+        device = `<div class="vc-rem-row"><span>這台裝置會收到通知</span><button type="button" class="btn sm" data-vc="rem-here-off" ${r.busy ? "disabled" : ""}>這台不要收</button></div>`;
+      } else {
+        device = `<button type="button" class="btn primary sm" data-vc="rem-here-on" ${r.busy ? "disabled" : ""}>在這台裝置收通知</button>`;
+      }
+      const opts = TIMES.concat(TIMES.includes(r.time) ? [] : [r.time]).map((t) => `<option value="${t}" ${t === r.time ? "selected" : ""}>${t}</option>`).join("");
+      return `
+        <div class="vc-rem-card">
+          <div class="vc-rem-head"><strong>每日單字提醒</strong><button type="button" class="btn ghost sm" data-vc="rem-close">收起</button></div>
+          <p class="vc-muted">到了你選的時間，如果今天的 5 題還沒做完，就跳一則通知提醒你。</p>
+          <div class="vc-rem-row">
+            <label class="vc-rem-label" for="vcRemTime">每天幾點</label>
+            <select id="vcRemTime" class="vc-rem-select" data-vc-change="time" ${r.busy ? "disabled" : ""}>${opts}</select>
+          </div>
+          <div class="vc-rem-row">
+            <span class="vc-rem-label">每天提醒</span>
+            <button type="button" class="vc-switch ${r.enabled ? "on" : ""}" role="switch" aria-checked="${r.enabled}" data-vc="rem-toggle" ${r.busy ? "disabled" : ""}><span></span></button>
+          </div>
+          <div class="vc-rem-device">${device}</div>
+          ${r.note ? `<p class="vc-rem-note">${esc(r.note)}</p>` : ""}
+        </div>`;
     }
 
     async load() {
@@ -147,6 +333,14 @@
         if (top && typeof top.scrollIntoView === "function") top.scrollIntoView({ block: "start", behavior: "smooth" });
       } else if (act === "row") {
         t.closest(".vc-book-row")?.classList.toggle("open");
+      } else if (act === "rem-open" || act === "rem-close") {
+        if (this.rem) { this.rem.open = act === "rem-open"; this.rem.note = ""; this.render(); }
+      } else if (act === "rem-toggle") {
+        if (this.rem) this.saveTime(this.rem.time, !this.rem.enabled);
+      } else if (act === "rem-here-on") {
+        this.turnOnHere();
+      } else if (act === "rem-here-off") {
+        this.turnOffHere();
       } else if (act === "retry") {
         this.message = "";
         if (this.tab === "book" && this.data) { this.notebook = null; this.render(); this.loadNotebook(); } else this.load();
@@ -208,7 +402,8 @@
       }
       const note = d?.list?.source_note ? `<p class="vc-source">${esc(d.list.source_note)}</p>` : "";
       const gate = d?.list && !d.list.open_to_students ? `<div class="vc-gate">還沒開放給學生，現在只有管理員看得到。</div>` : "";
-      body.innerHTML = `${gate}${tabs}<div class="vc-main">${main}</div>${note}`;
+      const rem = d && !this.importing && !this.message ? this.reminderHtml() : "";
+      body.innerHTML = `${gate}${rem}${tabs}<div class="vc-main">${main}</div>${note}`;
     }
 
     dotsHtml(items) {
