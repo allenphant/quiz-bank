@@ -363,6 +363,7 @@
       const item = res.item || {};
       this.data.items[this.cur] = item;
       this.lastResult = res;
+      if (!item.from_notebook && !res.already) this.data.seen_count = Number(this.data.seen_count || 0) + 1;
       if (res.added_to_notebook) this.data.notebook_count = Number(this.data.notebook_count || 0) + 1;
       if (res.left_notebook) this.data.notebook_count = Math.max(0, Number(this.data.notebook_count || 0) - 1);
       this.notebook = null;
