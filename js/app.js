@@ -3478,10 +3478,13 @@
     if (sync.isViewingStudent() || !window.UI?.coachmark) return;
     try { if (localStorage.getItem(DOCK_TOUR_KEY)) return; } catch (_) { return; }
     setTimeout(() => {
-      if (state.view !== "workspace" || document.querySelector(".ui-dialog-layer")) return;
+      if (state.view !== "workspace" || document.querySelector(".ui-dialog-layer, .ui-coach-layer")) return;
       const dock = document.getElementById("pencilDock");
       if (!dock || !dock.getBoundingClientRect().width) return;
       const pick = (sel) => dock.querySelector(sel);
+      // Remember it as soon as it shows, not only on 知道了/略過: closing the app, an
+      // auto-update reload or leaving mid-tour used to bring it back on every open.
+      try { localStorage.setItem(DOCK_TOUR_KEY, "1"); } catch (_) {}
       window.UI.coachmark([
         {
           target: [pick('[data-tool="pen"]'), pick('[data-tool="highlighter"]')],
@@ -3508,9 +3511,7 @@
           title: "想用手指寫字",
           text: "按這裡換成手指也能畫。這些說明在「設定」的「使用說明」裡可以再看一次。"
         }
-      ], {
-        onDone: () => { try { localStorage.setItem(DOCK_TOUR_KEY, "1"); } catch (_) {} }
-      });
+      ]);
     }, 700);
   }
 
