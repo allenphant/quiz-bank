@@ -25,3 +25,14 @@
 3. 匯入後到 **學員管理** 勾選要開放這科的學員。
 
 網站名稱在 `js/config.js` 的 `SITE_NAME`／`SITE_SHORT_NAME`，加入主畫面的名稱在 `manifest.webmanifest`。
+
+## 公式顯示檢查（寫題、匯入前必跑）
+
+`verify/render_check/check.js` 用 App 自己的 `js/formatter.js` 和同版本 KaTeX 把每個公式排一次，有排不出來（學生會看到紅字）就列出來並失敗：
+
+```
+cd verify/render_check && npm install
+node verify/render_check/check.js 題目.json 匯入.sql
+```
+
+App 裡管理員帳號看到排不出來的公式會有紅色虛線框和「公式排版失敗」標籤（學生看不到）；「題庫與詳解管理」的「檢查公式顯示」會掃目前科目的全部題目，用 App 匯入 JSON 前也會先檢查。
