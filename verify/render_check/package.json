@@ -1,0 +1,8 @@
+{
+  "name": "quiz-bank-render-check",
+  "private": true,
+  "description": "Typesets every formula in question files with the app's own formatter and KaTeX; fails if any formula would show red.",
+  "dependencies": {
+    "katex": "0.16.11"
+  }
+}
