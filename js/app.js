@@ -294,7 +294,7 @@
               <line class="fb-stroke" x1="6" y1="6" x2="18" y2="18"></line>
             </svg>
           </span>
-          <span>已收進錯題本・先對照下方推導</span>
+          <span>${inMistakeBook ? "已收進錯題本・先對照下方推導" : "答錯・先對照下方推導"}</span>
         </div>`;
     }
 
@@ -1056,6 +1056,12 @@
       };
     }
     return state.attempts[q.id];
+  }
+
+  // 試寫區：老師審核還沒發行的題目時，本來就要打開詳解檢查，
+  // 所以看詳解、核對、自評答錯都不收進錯題本。學生和已發行的題目照舊。
+  function isTrialReview(q) {
+    return !!q && sync.canSeeTrialQuestions() && !sync.isQuestionPublished(q);
   }
 
   function isInMistakeBook(att) {
@@ -3708,7 +3714,7 @@
     if (!att.is_revealed || typeof att.is_correct !== "boolean") return "";
     const who = sync.isViewingStudent() ? "學生的答案" : "你的答案";
     return `<div class="auto-grade">
-        ${att.is_correct ? `<span class="badge ok">答對</span>` : `<span class="badge err">答錯（已收進錯題本）</span>`}
+        ${att.is_correct ? `<span class="badge ok">答對</span>` : `<span class="badge err">答錯${isInMistakeBook(att) ? "（已收進錯題本）" : ""}</span>`}
         <span class="auto-grade-detail">${who}：${F.escapeHtml(choiceListText(att.selected_options))}</span>
       </div>`;
   }
@@ -3717,7 +3723,7 @@
     const sol = q.solution || {};
     const finalAns = sol.final_answer || q.answer_text || "";
     const resultBadge = att.is_revealed && typeof att.is_correct === "boolean"
-      ? (att.is_correct ? `<span class="badge ok">答對</span>` : `<span class="badge err">答錯（已收進錯題本）</span>`)
+      ? (att.is_correct ? `<span class="badge ok">答對</span>` : `<span class="badge err">答錯${isInMistakeBook(att) ? "（已收進錯題本）" : ""}</span>`)
       : "";
 
     const selfGradeHtml = canAutoMark(q)
@@ -3725,7 +3731,7 @@
       : !sync.isViewingStudent()
       ? `<div class="self-grade-bar${selfGraded(att) ? " locked" : ""}" role="group" aria-label="作答自評">
            <button type="button" class="self-grade-btn ok ${att.is_correct === true ? "active" : ""}" data-action="self-grade" data-result="ok" aria-pressed="${att.is_correct === true}"${selfGraded(att) ? " disabled" : ""}>${att.is_correct === true ? UI.checkMarkHtml(false) : ""}<span>我答對了</span>${gradeCoinBadgeHtml(q, att, 2)}</button>
-           <button type="button" class="self-grade-btn wrong ${att.is_correct === false ? "active" : ""}" data-action="self-grade" data-result="wrong" aria-pressed="${att.is_correct === false}"${selfGraded(att) ? " disabled" : ""}><span>這題答錯（收進錯題本）</span>${gradeCoinBadgeHtml(q, att, 1)}</button>
+           <button type="button" class="self-grade-btn wrong ${att.is_correct === false ? "active" : ""}" data-action="self-grade" data-result="wrong" aria-pressed="${att.is_correct === false}"${selfGraded(att) ? " disabled" : ""}><span>${isTrialReview(q) ? "這題答錯" : "這題答錯（收進錯題本）"}</span>${gradeCoinBadgeHtml(q, att, 1)}</button>
            <span class="self-grade-pre-hint">對照詳解後選一個。按下就定了，不能改；想重寫要按上方的「開新空白重練」。</span>
            <span class="self-grade-lock-hint">已自評。要重新作答，請按上方的「開新空白重練」。</span>
          </div>`
@@ -4189,6 +4195,8 @@
       if (textEl) {
         textEl.textContent = picked.length
           ? `你選的是 ${picked.join("、")}。確定要核對嗎？核對後會自動判對錯，這次的答案就不能再改。`
+          : isTrialReview(q)
+          ? "你還沒選答案。這題還沒發行，直接看詳解會記為答錯，但不會收進錯題本。"
           : "你還沒選答案。直接看詳解的話，這題會記為答錯並收進錯題本。";
       }
       confirmBar.classList.remove("hidden");
@@ -4198,7 +4206,7 @@
     const applyAutoMark = () => {
       const ok = autoMarkIsCorrect(q, att.selected_options);
       att.is_correct = ok;
-      if (!ok) {
+      if (!ok && !isTrialReview(q)) {
         att.bookmarked = true;
         if (att.review_status !== "mastered") att.review_status = "needs_review";
       }
@@ -4301,7 +4309,7 @@
         const isOk = gradeBtn.dataset.result === "ok";
         att.is_revealed = true;
         att.is_correct = isOk;
-        if (!isOk) {
+        if (!isOk && !isTrialReview(q)) {
           att.bookmarked = true;
           att.review_status = "needs_review";
         }
