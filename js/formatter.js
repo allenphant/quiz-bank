@@ -107,7 +107,12 @@
           displayMode,
           throwOnError: false,
           strict: false,
-          trust: false
+          trust: false,
+          // KaTeX reads "·" as \cdotp, which exists only in math mode, so a unit such as
+          // \text{°C·kg/mol} showed a red "\cdotp". Inside text it becomes a math \cdot;
+          // in math it stays the same punctuation dot as before. New object every call:
+          // KaTeX writes into it.
+          macros: { "\\cdotp": "\\TextOrMath{$\\cdot$}{\\mathpunct{\\cdot}}" }
         });
         return displayMode ? `<div class="math-block">${html}</div>` : html;
       } catch (_) {
