@@ -2780,6 +2780,44 @@
       return this._vocabRpc("push_subscription_delete", { p_endpoint: endpoint }, "沒有取消成功，等一下再試");
     }
 
+    vocabFeedback(rating, listId) {
+      return this._vocabRpc("vocab_feedback_save", { p_rating: rating, p_list: listId }, "沒有存到，等一下再試");
+    }
+
+    // 老師：每個學生的新字級數和最近一次「太難 / 剛剛好 / 太簡單」
+    async loadVocabClass(listId) {
+      if (!this.client || !this.user || !this.isTeacher()) return { rows: [] };
+      if (!this.checkOnline()) return { message: "目前離線，連上網路才能看" };
+      try {
+        const students = await this.fetchStudents();
+        const [lv, fb, nb] = await Promise.all([
+          this.client.from("vocab_learners").select("user_id, level, updated_at").eq("list_id", listId),
+          this.client.from("vocab_feedback").select("user_id, day, rating, level_after").eq("list_id", listId).order("day", { ascending: false }).limit(500),
+          this.client.from("vocab_progress").select("user_id").eq("in_notebook", true)
+        ]);
+        const err = lv.error || fb.error || nb.error;
+        if (err) return { message: err.message || "讀不到" };
+        const level = new Map((lv.data || []).map((r) => [r.user_id, r.level]));
+        const last = new Map();
+        (fb.data || []).forEach((r) => { if (!last.has(r.user_id)) last.set(r.user_id, r); });
+        const nbCount = new Map();
+        (nb.data || []).forEach((r) => nbCount.set(r.user_id, (nbCount.get(r.user_id) || 0) + 1));
+        const people = [{ id: this.user.id, display_name: this.profile?.display_name || "管理員" }]
+          .concat((students || []).filter((s) => !s.is_archived && s.id !== this.user.id));
+        return {
+          rows: people.map((s) => ({
+            id: s.id,
+            name: s.nickname || s.display_name || s.email || "",
+            level: level.get(s.id) ?? null,
+            last: last.get(s.id) || null,
+            notebook: nbCount.get(s.id) || 0
+          }))
+        };
+      } catch (_) {
+        return { message: "讀不到，等一下再試" };
+      }
+    }
+
     async loadVocabNotebook(listId) {
       if (!this.client || !this.user) return { message: "請先登入" };
       if (this._vocabMissing) return { rows: [] };
