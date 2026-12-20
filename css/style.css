@@ -2706,6 +2706,26 @@ body:not(.hand-left) .zoom-reset-pill { right: auto; left: 18px; }
 .math-block .katex {
   font-size: 1.14em;
 }
+/* A formula KaTeX could not typeset (js/formatter.js renderKatex). Students see it as
+   before; the teacher account sees a dashed box and a label so a broken formula in a
+   draft is caught while reviewing. Hover/long-press shows the reason (title). */
+body.is-teacher .math-render-error {
+  outline: 2px dashed var(--err);
+  outline-offset: 2px;
+  border-radius: 3px;
+  background: var(--err-bg);
+}
+body.is-teacher .math-render-error::before {
+  content: "公式排版失敗";
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--err);
+  color: #fff;
+  font: 600 11px/1.7 -apple-system, BlinkMacSystemFont, "PingFang TC", sans-serif;
+  vertical-align: middle;
+}
 .sol-step-body {
   line-height: 1.9;
 }

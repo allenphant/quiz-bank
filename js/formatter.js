@@ -98,22 +98,50 @@
     return body.innerHTML;
   }
 
+  // KaTeX reads "·" as \cdotp, which exists only in math mode, so a unit such as
+  // \text{°C·kg/mol} showed a red "\cdotp". Inside text it becomes a math \cdot; in
+  // math it stays the same punctuation dot as before. A new object every call, because
+  // KaTeX writes into it.
+  function katexOptions(displayMode, throwOnError) {
+    return {
+      displayMode,
+      throwOnError,
+      strict: false,
+      trust: false,
+      macros: { "\\cdotp": "\\TextOrMath{$\\cdot$}{\\mathpunct{\\cdot}}" }
+    };
+  }
+
+  // The KaTeX error message for one expression, or "" when it typesets. With
+  // throwOnError off KaTeX still draws an unknown command as red text instead of
+  // failing, so a strict pass is the only way to notice it.
+  function mathError(expr) {
+    const clean = decodeMathEntities(expr).trim();
+    if (!clean || !window.katex || typeof window.katex.renderToString !== "function") return "";
+    try {
+      window.katex.renderToString(clean, katexOptions(false, true));
+      return "";
+    } catch (err) {
+      return String(err && err.message || err || "KaTeX error").replace(/^KaTeX parse error:\s*/, "");
+    }
+  }
+
   function renderKatex(expr, displayMode = false) {
     const clean = decodeMathEntities(expr).trim();
     if (!clean) return "";
     if (window.katex && typeof window.katex.renderToString === "function") {
       try {
-        const html = window.katex.renderToString(clean, {
-          displayMode,
-          throwOnError: false,
-          strict: false,
-          trust: false,
-          // KaTeX reads "·" as \cdotp, which exists only in math mode, so a unit such as
-          // \text{°C·kg/mol} showed a red "\cdotp". Inside text it becomes a math \cdot;
-          // in math it stays the same punctuation dot as before. New object every call:
-          // KaTeX writes into it.
-          macros: { "\\cdotp": "\\TextOrMath{$\\cdot$}{\\mathpunct{\\cdot}}" }
-        });
+        let html;
+        try {
+          html = window.katex.renderToString(clean, katexOptions(displayMode, true));
+        } catch (err) {
+          // A formula that does not typeset is drawn the lenient way (red text where it
+          // breaks) inside a marker. Students see it as before; the teacher account sees
+          // a dashed red box and the reason (css .math-render-error).
+          const problem = String(err && err.message || err || "KaTeX error").replace(/^KaTeX parse error:\s*/, "");
+          html = window.katex.renderToString(clean, katexOptions(displayMode, false));
+          html = `<span class="math-render-error" title="${escapeHtml(`公式排版失敗：${problem}`)}">${html}</span>`;
+        }
         return displayMode ? `<div class="math-block">${html}</div>` : html;
       } catch (_) {
         // Fallback below
@@ -174,6 +202,63 @@
       .replace(/&quot;/g, '"')
       .replace(/&#39;|&apos;/g, "'")
       .replace(/&amp;/g, "&");
+  }
+
+  // Every formula in one rich-text field that KaTeX cannot typeset, found the same way
+  // formatRichText finds them: [{ expr, message }]. Used by the teacher's 檢查公式 scan,
+  // the JSON import check and verify/render_check.
+  function findMathErrors(raw) {
+    const found = [];
+    if (!raw) return found;
+    const check = (expr) => {
+      const message = mathError(expr);
+      if (message) found.push({ expr: decodeMathEntities(expr).trim(), message });
+      return "@@MATH@@";
+    };
+    let out = sanitizeHtml(String(raw)).replace(/\\\$/g, "@@ESC_DOLLAR@@");
+    out = out.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => check(expr));
+    out = out.replace(/\$([^$\n]+?)\$/g, (_, expr) => check(expr));
+    out.replace(/\[\[\s*((?:<[^>]*>|[^[\]/<])+?)\s*\/\s*([^[\]]+?)\s*\]\]/g, (m, num, den) => {
+      if (!/@@MATH@@/.test(num) && !/@@MATH@@/.test(den)) {
+        check(`\\dfrac{${legacySubToLatex(num.trim())}}{${legacySubToLatex(den.trim())}}`);
+      }
+      return m;
+    });
+    return found;
+  }
+
+  // The same check over a whole question: stem, given, options, answer and every text
+  // in the solution. [{ field, expr, message }], empty when every formula typesets.
+  function questionMathErrors(q) {
+    const out = [];
+    if (!q) return out;
+    const walk = (value, field) => {
+      if (typeof value === "string") {
+        if (value.indexOf("$") === -1 && value.indexOf("[[") === -1) return;
+        for (const e of findMathErrors(value)) out.push({ field, ...e });
+      } else if (Array.isArray(value)) {
+        value.forEach((v, i) => walk(v, `${field}[${i}]`));
+      } else if (value && typeof value === "object") {
+        for (const [k, v] of Object.entries(value)) {
+          if (k === "svg" || k === "svg_markup") continue;
+          // core_formulas[].latex and cues[].formula are bare LaTeX, typeset whole.
+          if ((k === "latex" || k === "formula") && typeof v === "string") {
+            const message = mathError(v);
+            if (message) out.push({ field: `${field}.${k}`, expr: decodeMathEntities(v).trim(), message });
+            continue;
+          }
+          walk(v, `${field}.${k}`);
+        }
+      }
+    };
+    for (const key of ["stem_html", "given_text", "options", "answer_text", "solution"]) {
+      let v = q[key];
+      if (typeof v === "string" && (key === "options" || key === "solution") && /^\s*[[{]/.test(v)) {
+        try { v = JSON.parse(v); } catch (_) { /* keep the string */ }
+      }
+      walk(v, key);
+    }
+    return out;
   }
 
   function formatRichText(raw) {
@@ -332,6 +417,8 @@
     scrubHtml,
     renderKatex,
     formatRichText,
+    findMathErrors,
+    questionMathErrors,
     sanitizeSvg,
     formatSeconds,
     solutionFiguresHtml,
