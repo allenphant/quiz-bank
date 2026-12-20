@@ -1227,10 +1227,10 @@
           freeTotal += 1;
           if (!entry.subQuestions || entry.subQuestions.length === 0) allFreeAuto = false;
           if (r.self_graded || r.auto_graded) freeGraded += 1;
-          if ((r.self_graded || r.auto_graded) && (Number(r.score) || 0) < entry.points) mistakeCount += 1;
+          if ((r.self_graded || r.auto_graded) && (Number(r.score) || 0) < entry.points && !this.isTrialReviewQ(q)) mistakeCount += 1;
         } else {
           objMax += entry.points;
-          if ((Number(r.score) || 0) < entry.points) mistakeCount += 1;
+          if ((Number(r.score) || 0) < entry.points && !this.isTrialReviewQ(q)) mistakeCount += 1;
         }
       }
 
@@ -1467,7 +1467,7 @@
              <div class="exam-rubric-controls">
                <button type="button" class="btn sm ${res.self_graded && Number(res.score) === points ? "ok" : ""}" data-set-score="${points}">滿分 ${points} 分</button>
                <button type="button" class="btn sm ${res.self_graded && Number(res.score) === halfPts ? "primary" : ""}" data-set-score="${halfPts}">部分 ${formatScoreNum(halfPts)} 分</button>
-               <button type="button" class="btn sm ${res.self_graded && Number(res.score) === 0 ? "danger" : ""}" data-set-score="0">0 分（收進錯題本）</button>
+               <button type="button" class="btn sm ${res.self_graded && Number(res.score) === 0 ? "danger" : ""}" data-set-score="0">${this.isTrialReviewQ(q) ? "0 分" : "0 分（收進錯題本）"}</button>
                <label class="exam-rubric-input-wrap">
                  <span>自訂：</span>
                  <input type="number" class="input exam-rubric-input" data-custom-score min="0" max="${points}" step="0.5" value="${res.self_graded ? formatScoreNum(res.score) : ""}" placeholder="0~${points}">
@@ -2039,15 +2039,25 @@
       this.currentSession.total_score = roundScore(obj + subj);
     }
 
+    // 試寫區：老師交還沒發行的試寫考卷時，答錯的題目不收進錯題本（Allen 12/20）。
+    isTrialReviewQ(q) {
+      return !!q && this.sync.canSeeTrialQuestions() && !this.sync.isQuestionPublished(q);
+    }
+
+    // 回傳這題有沒有真的收進錯題本。
     autoCollectMistake(q) {
-      if (this.readOnlyMode || this.sync.isViewingStudent()) return;
+      if (this.readOnlyMode || this.sync.isViewingStudent()) return false;
       const att = this.getAttempt(q);
-      att.bookmarked = true;
-      att.review_status = "needs_review";
+      const collect = !this.isTrialReviewQ(q);
+      if (collect) {
+        att.bookmarked = true;
+        att.review_status = "needs_review";
+      }
       att.is_revealed = true;
       if (att.is_correct !== false) att.is_correct = false;
       this.sync.scheduleSaveAttempt(q, att, { immediate: true });
       this.noteProgress();
+      return collect;
     }
 
     async confirmAndSubmit() {
@@ -2101,6 +2111,7 @@
 
       // Auto-grade all objective questions AND free-response questions with sub_questions
       let wrongCollected = 0;
+      let wrongCount = 0;
       let hasManualFree = false;
       for (const entry of this.flatItems) {
         const q = entry.question;
@@ -2110,8 +2121,8 @@
             const graded = scoreFreeSubQuestions(entry.subQuestions, prev.sub_selected || {}, entry.points);
             this.currentSession.item_results[q.id] = { ...prev, ...graded };
             if (graded.score < entry.points) {
-              this.autoCollectMistake(q);
-              wrongCollected += 1;
+              wrongCount += 1;
+              if (this.autoCollectMistake(q)) wrongCollected += 1;
             }
           } else {
             hasManualFree = true;
@@ -2127,8 +2138,8 @@
           const graded = scoreObjectiveQuestion(q, prev.selected || [], entry.points);
           this.currentSession.item_results[q.id] = graded;
           if (graded.score < entry.points) {
-            this.autoCollectMistake(q);
-            wrongCollected += 1;
+            wrongCount += 1;
+            if (this.autoCollectMistake(q)) wrongCollected += 1;
           }
         }
       }
@@ -2153,12 +2164,16 @@
         this.showToast(
           wrongCollected > 0
             ? `交卷完成！本次總分 ${totalStr} 分，${wrongCollected} 題錯題已收進錯題本`
+            : wrongCount > 0
+            ? `交卷完成！本次總分 ${totalStr} 分，試寫題答錯不收進錯題本`
             : `交卷完成！恭喜拿下滿分 ${totalStr} 分！`
         );
       } else {
         this.showToast(
           wrongCollected > 0
             ? `交卷完成！選擇題得 ${formatScoreNum(this.currentSession.objective_score)} 分，${wrongCollected} 題錯題已收進錯題本`
+            : wrongCount > 0
+            ? `交卷完成！選擇題得 ${formatScoreNum(this.currentSession.objective_score)} 分，試寫題答錯不收進錯題本`
             : `交卷完成！選擇題滿分 ${formatScoreNum(this.currentSession.objective_score)} 分，請繼續對照非選題詳解自評`
         );
       }
