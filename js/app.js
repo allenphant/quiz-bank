@@ -2466,12 +2466,20 @@
     card.addEventListener("click", () => {
       window.withButtonLoading(card, () => vocabPage?.open());
     });
-    strip.appendChild(card);
+    strip.prepend(card);
   }
   async function refreshVocabEntry() {
     if (!sync?.user || !window.VocabPage) return;
     const res = await sync.loadVocabList(window.VocabPage.LIST_ID);
-    if (res.offline || res.error) return;
+    if (res.offline || res.error) {
+      // 剛開 App 登入還沒好時可能讀不到：過幾秒再試一次
+      if (!refreshVocabEntry.retried) {
+        refreshVocabEntry.retried = true;
+        setTimeout(() => { refreshVocabEntry().catch(() => {}); }, 4000);
+      }
+      return;
+    }
+    refreshVocabEntry.retried = false;
     vocabEntry.missing = !!res.missing;
     vocabEntry.open = !!res.open;
     document.getElementById("subVocabCard")?.remove();

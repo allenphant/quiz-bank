@@ -2672,9 +2672,8 @@
     // 每日單字（supabase/migrations/20261219_vocab_daily.sql）。資料表還沒建時安靜地回傳 missing。
     // ------------------------------------------------------------------------
     _vocabMissingErr(error) {
-      const msg = `${error?.code || ""} ${error?.message || ""}`;
-      return /PGRST202|PGRST205|42883|42P01|vocab_/.test(msg)
-        && !/還沒開放|找不到|選項不對|停用|請先登入|只有老師|過了一天/.test(msg);
+      // 只有「資料表或函式不存在」才算還沒建好；其他錯誤（權限、連線）不要把入口永遠藏起來
+      return /^(PGRST202|PGRST205|42883|42P01)$/.test(String(error?.code || ""));
     }
 
     async _vocabRpc(fn, args, fallback) {
@@ -2735,7 +2734,7 @@
         ]);
         const err = rem.error || subs.error;
         if (err) {
-          if (/PGRST205|42P01|vocab_reminders|push_subscriptions/.test(`${err.code || ""} ${err.message || ""}`)) {
+          if (/^(PGRST205|42P01)$/.test(String(err.code || ""))) {
             this._vocabPushMissing = true;
             return { missing: true };
           }
@@ -2754,7 +2753,7 @@
       try {
         const { data, error } = await this.client.rpc("vocab_push_public_key");
         if (error) {
-          if (/PGRST202|42883|vocab_push_public_key/.test(`${error.code || ""} ${error.message || ""}`)) this._vocabPushMissing = true;
+          if (/^(PGRST202|42883)$/.test(String(error.code || ""))) this._vocabPushMissing = true;
           return { missing: true };
         }
         return data ? { key: String(data) } : { missing: true };
