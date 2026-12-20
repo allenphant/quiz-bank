@@ -222,7 +222,7 @@
   UI.alert = queued("alert");
 
   // ---------------------------------------------------------------------------
-  // UI.coachmark(steps, { onDone }): a short guided look at parts of the page.
+  // UI.coachmark(steps, { onDone, doneText, skipOnLast, skipText }): a short guided look at parts of the page.
   // steps = [{ target: Element | selector | [Element...], title, text }]. Each step dims
   // the page around its target and shows a card next to it. Steps whose target isn't on
   // screen are skipped. Resolves true when the last step is read, false when skipped.
@@ -310,7 +310,8 @@
         card.querySelector(".ui-coach-text").textContent = step.text || "";
         const last = index === live.length - 1;
         nextBtn.textContent = last ? (opts.doneText || "知道了") : "下一步";
-        skipBtn.classList.toggle("hidden", last);
+        skipBtn.classList.toggle("hidden", last && !opts.skipOnLast);
+        skipBtn.textContent = last && opts.skipText ? opts.skipText : "略過";
         place();
         nextBtn.focus({ preventScroll: true });
       };

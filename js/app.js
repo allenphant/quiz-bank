@@ -2467,6 +2467,29 @@
       window.withButtonLoading(card, () => vocabPage?.open());
     });
     strip.prepend(card);
+    maybeShowVocabTour();
+  }
+
+  // 第一次看到每日單字入口：引導點進去設定提醒時間（每個帳號在每台裝置只出現一次）
+  function vocabTourKey() {
+    return `quiz_vocab_tour_seen_v1::${sync?.user?.id || ""}`;
+  }
+  function maybeShowVocabTour() {
+    if (!window.UI?.coachmark || !vocabPage?.openWithReminderTour || sync.isViewingStudent()) return;
+    try { if (localStorage.getItem(vocabTourKey())) return; } catch (_) { return; }
+    setTimeout(async () => {
+      const card = document.getElementById("subVocabCard");
+      if (state.view !== "subjects" || !card || document.querySelector(".ui-dialog-layer, .ui-coach-layer")) return;
+      try { localStorage.setItem(vocabTourKey(), String(Date.now())); } catch (_) { return; }
+      card.scrollIntoView?.({ block: "center", behavior: "smooth" });
+      await sleep(350);
+      const go = await window.UI.coachmark([{
+        target: card,
+        title: "新功能：每日單字",
+        text: "每天 5 題英文單字，答對一題 1 代幣。接下來帶你設定每天幾點提醒你來做。"
+      }], { doneText: "帶我設定", skipOnLast: true, skipText: "之後再說" });
+      if (go && state.view === "subjects") await vocabPage.openWithReminderTour();
+    }, 900);
   }
   async function refreshVocabEntry() {
     if (!sync?.user || !window.VocabPage) return;

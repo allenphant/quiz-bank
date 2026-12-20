@@ -101,8 +101,31 @@
       this.lastResult = null;
       this.data = null;
       this.render();
-      this.loadReminder();
+      this.remReady = this.loadReminder();
       await this.load();
+    }
+
+    // 第一次：帶著看提醒設定（app.js 的首頁引導點進來時呼叫）
+    async openWithReminderTour() {
+      await this.open();
+      try { await this.remReady; } catch (_) {}
+      const r = this.rem;
+      if (!r || !window.UI?.coachmark || this.message || this.importing) return;
+      r.open = true;
+      r.note = "";
+      this.render();
+      const support = pushSupport();
+      const deviceText = support === "ok"
+        ? "按這裡，手機或 iPad 問要不要允許通知時按「允許」。每台裝置要各按一次。"
+        : support === "need_home"
+          ? "iPad 要先用 Safari 的「分享 → 加入主畫面」，從主畫面打開 App 後再回來按這裡。"
+          : "這個瀏覽器收不到通知，換到手機或 iPad 的主畫面 App 再設定。";
+      await new Promise((res) => setTimeout(res, 120));
+      window.UI.coachmark([
+        { target: "#vcRemTime", title: "選每天幾點提醒", text: "選一個你通常有空的時間。到了這個時間，如果今天的 5 題還沒做完，就會跳通知提醒你。" },
+        { target: ".vc-rem-device", title: "在這台裝置收通知", text: deviceText },
+        { target: "[data-vc='rem-toggle']", title: "隨時可以關掉", text: "不想被提醒時把這裡關掉。之後點上方的「設定」可以再改時間。" }
+      ]);
     }
 
     async loadReminder() {
