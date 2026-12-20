@@ -158,6 +158,18 @@
         try {
           const text = await file.text();
           const bundle = JSON.parse(text);
+          const check = this.mathCheckLines(Array.isArray(bundle?.questions) ? bundle.questions : []);
+          if (check.lines.length && !await UI.confirm({
+            title: `${check.qCount} 題有公式排不出來`,
+            message: `這份 JSON 有 ${check.lines.length} 個公式排版失敗，匯入後學生會看到紅字：\n\n`
+              + check.lines.slice(0, 8).join("\n")
+              + (check.lines.length > 8 ? `\n…還有 ${check.lines.length - 8} 個` : "")
+              + "\n\n建議先修好再匯入。",
+            okText: "仍要匯入",
+            cancelText: "先不要匯入",
+            copyText: check.lines.join("\n"),
+            copyLabel: "複製清單"
+          })) return;
           const res = await this.sync.importSeedBundle(bundle);
           let removedMsg = "";
           const stale = res.staleQuestionIds || [];
@@ -1660,6 +1672,7 @@
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button type="button" class="btn sm" id="importSeedBtn">匯入題庫 JSON</button>
               <button type="button" class="btn sm" id="exportSeedBtn">匯出備份 JSON</button>
+              <button type="button" class="btn sm" id="qbMathCheckBtn">檢查公式顯示</button>
             </div>
           </div>
 
@@ -1754,6 +1767,41 @@
       `;
     }
 
+    // Formulas KaTeX cannot typeset, in the given questions: one line each.
+    mathCheckLines(questions) {
+      const lines = [];
+      let qCount = 0;
+      for (const q of questions) {
+        const errs = F.questionMathErrors(q);
+        if (!errs.length) continue;
+        qCount += 1;
+        const place = this.sync.questionPlace?.(q)?.full || q.label || "";
+        for (const e of errs) {
+          lines.push(`${q.id}${place ? `（${place}）` : ""} ${e.field}：${e.message}｜${e.expr}`);
+        }
+      }
+      return { lines, qCount };
+    }
+
+    // 檢查公式顯示: typesets every formula of the questions in scope (this subject or
+    // all), drafts and archived ones included, and lists the ones that fail.
+    async showMathCheck() {
+      const qs = this.getScopedQuestions();
+      const { lines, qCount } = this.mathCheckLines(qs);
+      if (!lines.length) {
+        await UI.alert({ title: "公式都能正常顯示", message: `檢查了 ${qs.length} 題，每個公式都排得出來。` });
+        return;
+      }
+      const shown = lines.slice(0, 12).join("\n");
+      const more = lines.length > 12 ? `\n…還有 ${lines.length - 12} 個，按「複製」可以拿到完整清單。` : "";
+      await UI.alert({
+        title: `${qCount} 題有公式排不出來`,
+        message: `檢查了 ${qs.length} 題，${lines.length} 個公式排版失敗（學生會看到紅字）：\n\n${shown}${more}`,
+        copyText: lines.join("\n"),
+        copyLabel: "複製"
+      });
+    }
+
     bindQuestionsEvents() {
       document.getElementById("importSeedBtn")?.addEventListener("click", () => {
         document.getElementById("seedImportFileInput").click();
@@ -1769,6 +1817,8 @@
         URL.revokeObjectURL(url);
         this.showToast("已匯出完整題庫備份 JSON");
       });
+
+      document.getElementById("qbMathCheckBtn")?.addEventListener("click", () => this.showMathCheck());
 
       document.getElementById("qbChapterSel")?.addEventListener("change", (e) => {
         this.qFilter.chapterId = e.target.value;
