@@ -15,6 +15,12 @@
   const TYPE_NAME = { en_zh: "英選中", zh_en: "中選英", fill: "例句填空" };
   const TYPE_ASK = { en_zh: "這個字的意思是？", zh_en: "哪個英文字是這個意思？", fill: "哪個字放進空格最通順？" };
   const LETTERS = ["A", "B", "C", "D"];
+  const RATINGS = [
+    { key: "hard", label: "太難" },
+    { key: "ok", label: "剛剛好" },
+    { key: "easy", label: "太簡單" }
+  ];
+  const RATING_NAME = { hard: "太難", ok: "剛剛好", easy: "太簡單" };
 
   // 提醒時間的選項：06:00 到 22:45，每 15 分鐘（寄通知的排程每 15 分鐘跑一次）
   const TIMES = [];
@@ -348,6 +354,7 @@
         this.message = "";
         this.render();
         if (this.tab === "book") this.loadNotebook();
+        if (this.tab === "class") this.loadClass();
       } else if (act === "pick") {
         this.answer(Number(t.dataset.i), t);
       } else if (act === "next") {
@@ -366,10 +373,51 @@
         this.turnOnHere();
       } else if (act === "rem-here-off") {
         this.turnOffHere();
+      } else if (act === "rate") {
+        this.rate(t.dataset.rating);
       } else if (act === "retry") {
         this.message = "";
         if (this.tab === "book" && this.data) { this.notebook = null; this.render(); this.loadNotebook(); } else this.load();
       }
+    }
+
+    async rate(rating) {
+      const d = this.data;
+      if (!d || this.busy || !RATING_NAME[rating]) return;
+      this.busy = true;
+      const res = await this.sync.vocabFeedback(rating, LIST_ID);
+      this.busy = false;
+      if (!res.ok) { toast(res.message || "沒有存到"); return; }
+      d.feedback = res.rating;
+      d.level = res.level;
+      d.rateNote = res.level > res.level_before
+        ? `好，明天的新字從第 ${res.level} 級開始。`
+        : res.level < res.level_before
+          ? `好，明天的新字改從第 ${res.level} 級開始。`
+          : `好，明天的新字維持第 ${res.level} 級。`;
+      this.render();
+    }
+
+    async loadClass() {
+      const res = await this.sync.loadVocabClass(LIST_ID);
+      this.classRows = res.rows || [];
+      if (!res.rows) this.message = res.message || "讀不到";
+      if (this.tab === "class") this.render();
+    }
+
+    classHtml() {
+      if (!this.classRows) return `<div class="vc-empty"><div class="vc-spin"></div><p>正在讀…</p></div>`;
+      if (!this.classRows.length) return `<div class="vc-empty"><p>還沒有學生。</p></div>`;
+      const start = Number(this.data?.list?.start_level) || 3;
+      const rows = this.classRows.map((r) => `
+        <tr>
+          <td>${esc(r.name)}</td>
+          <td>第 ${r.level ?? start} 級${r.level === null ? "（還沒選過）" : ""}</td>
+          <td>${r.last ? `${esc(RATING_NAME[r.last.rating] || "")}・${esc(String(r.last.day).slice(5).replace("-", "/"))}` : "—"}</td>
+          <td>${r.notebook}</td>
+        </tr>`).join("");
+      return `<p class="vc-muted vc-book-tip">只有管理員看得到這一頁。級數是每個人明天新字從第幾級開始。</p>
+        <div class="vc-class-wrap"><table class="vc-class"><thead><tr><th>學生</th><th>新字級數</th><th>最近一次選擇</th><th>單字本</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     }
 
     async answer(choice, btn) {
@@ -407,11 +455,14 @@
       if (!body) return;
       const d = this.data;
       const nb = d ? Number(d.notebook_count || 0) : null;
-      this.el("vocabSub").textContent = d ? `已學過 ${d.seen_count || 0} / ${d.word_count || 0} 字` : "每天 5 題，答對一題 1 代幣";
+      this.el("vocabSub").textContent = d
+        ? `已學過 ${d.seen_count || 0} / ${d.word_count || 0} 字${d.level !== undefined ? `・新字第 ${d.level} 級` : ""}`
+        : "每天 5 題，答對一題 1 代幣";
       const tabs = `
         <div class="vc-tabs" role="tablist">
           <button type="button" class="vc-tab ${this.tab === "today" ? "active" : ""}" data-vc="tab" data-tab="today" role="tab">今天的 5 題</button>
           <button type="button" class="vc-tab ${this.tab === "book" ? "active" : ""}" data-vc="tab" data-tab="book" role="tab">我的單字本${nb !== null ? `<span class="vc-tab-count">${nb}</span>` : ""}</button>
+          ${this.sync.isTeacher() && d && d.level !== undefined ? `<button type="button" class="vc-tab ${this.tab === "class" ? "active" : ""}" data-vc="tab" data-tab="class" role="tab">學生</button>` : ""}
         </div>`;
       let main = "";
       if (this.importing) {
@@ -423,6 +474,8 @@
         main = `<div class="vc-empty"><div class="vc-spin"></div><p>正在準備今天的題目…</p></div>`;
       } else if (this.tab === "book") {
         main = this.bookHtml();
+      } else if (this.tab === "class") {
+        main = this.classHtml();
       } else {
         main = this.todayHtml();
       }
@@ -527,8 +580,18 @@
             <div><strong>${Number(this.data.notebook_count || 0)}</strong><span>單字本</span></div>
           </div>
           <ul class="vc-sum-list">${rows}</ul>
+          ${this.rateHtml()}
           <p class="vc-muted">明天會有新的 5 題。</p>
         </div>`;
+    }
+
+    // 做完 5 題後：今天的單字對你來說？（資料庫還沒加這個功能時 level 是 undefined，就不顯示）
+    rateHtml() {
+      const d = this.data;
+      if (!d || d.level === undefined) return "";
+      const btns = RATINGS.map((r) => `<button type="button" class="vc-rate ${d.feedback === r.key ? "on" : ""}" data-vc="rate" data-rating="${r.key}">${r.label}</button>`).join("");
+      const note = d.rateNote || (d.feedback ? `你選了「${RATING_NAME[d.feedback]}」，明天的新字從第 ${d.level} 級開始，想改可以再按一次。` : "選了之後，明天的新字會跟著調整難度。");
+      return `<div class="vc-rate-box"><div class="vc-rate-q">今天的單字對你來說？</div><div class="vc-rate-row">${btns}</div><p class="vc-muted">${esc(note)}</p></div>`;
     }
 
     bookHtml() {
