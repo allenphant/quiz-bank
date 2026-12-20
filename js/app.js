@@ -1001,6 +1001,8 @@
   let _wasInspectingStudent = false;
   function updateTeacherBanners() {
     const isTeacher = sync.isTeacher();
+    // Teacher-only marks in rendered content (e.g. css .math-render-error).
+    document.body.classList.toggle("is-teacher", Boolean(isTeacher));
     document.querySelectorAll(".admin-entry-btn").forEach((btn) => {
       btn.classList.toggle("hidden", !isTeacher);
     });
