@@ -42,6 +42,24 @@
     return window.navigator.standalone === true || Boolean(window.matchMedia?.("(display-mode: standalone)")?.matches);
   }
 
+  function isAndroid() {
+    return /Android/i.test(navigator.userAgent || "");
+  }
+
+  // 通知被封鎖時，照裝置說要去哪裡打開（只顯示這一段，不另外再跳一行）
+  function deniedHelp() {
+    if (isIOS()) {
+      return "通知被關掉了：到 iPad 的「設定 → 通知」找到這個 App，把「允許通知」打開，再回來按「再試一次」。";
+    }
+    if (isAndroid() && isStandalone()) {
+      return "通知被關掉了：長按主畫面上這個 App 的圖示 →「應用程式資訊」→「通知」，把通知打開，再回來按「再試一次」。如果那裡找不到，打開 Chrome，點右上角「⋮」→「設定」→「網站設定」→「通知」，找到這個網站改成「允許」。";
+    }
+    if (isAndroid()) {
+      return "通知被關掉了：點網址列左邊的小圖示 →「權限」或「網站設定」→「通知」，改成「允許」，再回來按「再試一次」。如果還是不行，到手機的「設定 → 應用程式 → Chrome → 通知」把通知打開。";
+    }
+    return "通知被關掉了：到瀏覽器的網站設定，把這個網站的「通知」改成允許，再回來按「再試一次」。";
+  }
+
   // 這台裝置能不能收推播：ok / need_home（iPad 要先加到主畫面）/ unsupported
   function pushSupport() {
     const has = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -197,7 +215,8 @@
         const perm = await Notification.requestPermission();
         r.perm = perm;
         if (perm !== "granted") {
-          r.note = "通知被拒絕了，要到 iPad 的「設定 → 通知」找到這個 App 打開。";
+          // denied：下面那段 deniedHelp() 已經說怎麼打開，不再重複一行
+          r.note = perm === "denied" ? "" : "剛剛沒有選「允許」。再按一次「在這台裝置收通知」，跳出詢問時選「允許」。";
           return;
         }
         const reg = await navigator.serviceWorker.ready;
@@ -262,7 +281,7 @@
       } else if (support === "unsupported") {
         device = `<p class="vc-muted">這個瀏覽器不支援通知。</p>`;
       } else if (r.perm === "denied") {
-        device = `<p class="vc-muted">通知被關掉了：到 iPad 的「設定 → 通知」找到這個 App，把「允許通知」打開，再回來按一次。</p>
+        device = `<p class="vc-muted">${esc(deniedHelp())}</p>
           <button type="button" class="btn sm" data-vc="rem-here-on" ${r.busy ? "disabled" : ""}>再試一次</button>`;
       } else if (on) {
         device = `<div class="vc-rem-row"><span>這台裝置會收到通知</span><button type="button" class="btn sm" data-vc="rem-here-off" ${r.busy ? "disabled" : ""}>這台不要收</button></div>`;
