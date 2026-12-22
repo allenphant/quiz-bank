@@ -2780,6 +2780,23 @@
       return this._vocabRpc("push_subscription_delete", { p_endpoint: endpoint }, "沒有取消成功，等一下再試");
     }
 
+    // 每日單字提醒：請伺服器（Edge Function vocab-reminder 測試模式）寄一則測試通知到自己登記過的裝置
+    async sendTestPush() {
+      if (this.mockMode || !this.client || !this.user) return { ok: false, message: "要先登入才能測試" };
+      if (!this.checkOnline()) return { ok: false, message: "目前離線，連上網路再試" };
+      try {
+        const { data, error } = await this.client.functions.invoke("vocab-reminder", { body: { test: true } });
+        if (error) {
+          let msg = "";
+          try { msg = (await error.context?.json?.())?.error || ""; } catch (_) {}
+          return { ok: false, message: `伺服器沒有寄出（${msg || error.message || "錯誤"}）` };
+        }
+        return { ok: true, ...(data || {}) };
+      } catch (err) {
+        return { ok: false, message: `連不到伺服器（${String(err?.message || err).slice(0, 60)}）` };
+      }
+    }
+
     vocabFeedback(rating, listId) {
       return this._vocabRpc("vocab_feedback_save", { p_rating: rating, p_list: listId }, "沒有存到，等一下再試");
     }
