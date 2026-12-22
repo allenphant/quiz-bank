@@ -52,7 +52,7 @@
       return "通知被關掉了：到 iPad 的「設定 → 通知」找到這個 App，把「允許通知」打開，再回來按「再試一次」。";
     }
     if (isAndroid() && isStandalone()) {
-      return "通知被關掉了：長按主畫面上這個 App 的圖示 →「應用程式資訊」→「通知」，把通知打開，再回來按「再試一次」。如果那裡找不到，打開 Chrome，點右上角「⋮」→「設定」→「網站設定」→「通知」，找到這個網站改成「允許」。";
+      return "通知被關掉了：長按主畫面上這個 App 的圖示 →「應用程式資訊」→「通知」，把通知打開，再回來按「再試一次」。如果手機那邊的通知已經是開的，這裡還寫「封鎖」，是 Chrome 裡這個網站被封鎖了：打開 Chrome，點右上角「⋮」→「設定」→「網站設定」→「通知」，找到 allenphant.github.io 改成「允許」。";
     }
     if (isAndroid()) {
       return "通知被關掉了：點網址列左邊的小圖示 →「權限」或「網站設定」→「通知」，改成「允許」，再回來按「再試一次」。如果還是不行，到手機的「設定 → 應用程式 → Chrome → 通知」把通知打開。";
@@ -226,7 +226,7 @@
       if (!r || r.busy) return;
       if (pushSupport() !== "ok") { this.render(); return; }
       r.busy = true;
-      r.note = "";
+      r.note = `${clockNow()} 檢查中…`;
       r.warn = false;
       this.render();
       try {
@@ -249,7 +249,15 @@
           return;
         }
         let sub = await reg.pushManager.getSubscription();
-        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(this.vapid) });
+        if (!sub) {
+          try {
+            sub = await withTimeout(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(this.vapid) }), 20000);
+          } catch (e) {
+            r.warn = true;
+            r.note = `${clockNow()} 手機的推播服務沒有回應（${String(e?.name || e?.message || e).slice(0, 40)}）。確認有網路、Chrome 是最新版，把 App 完全關掉再打開，再按一次。`;
+            return;
+          }
+        }
         const res = await this.sync.savePushSubscription(sub);
         if (!res.ok) { r.warn = true; r.note = res.message || "這台裝置沒有登記成功，等一下再試一次。"; return; }
         if (!r.saved) {
@@ -266,6 +274,7 @@
       } finally {
         r.busy = false;
         this.render();
+        this.loadDiag().catch(() => {});
       }
     }
 
@@ -299,12 +308,45 @@
       this.render();
     }
 
+    // 診斷：權限、背景程式、推播功能、這台有沒有登記，給 Allen 截圖用
+    async loadDiag() {
+      const r = this.rem;
+      if (!r) return;
+      const parts = [];
+      const ver = window.CHEM_CONFIG?.APP_VERSION ? `v.${String(window.CHEM_CONFIG.APP_VERSION).split(".").pop()}` : "v.?";
+      parts.push(ver);
+      parts.push(`權限 ${"Notification" in window ? permLabel(Notification.permission) : "沒有"}`);
+      parts.push(`推播 ${"PushManager" in window ? "有" : "沒有"}`);
+      parts.push(isStandalone() ? "主畫面 App" : "瀏覽器分頁");
+      let sw = "沒有";
+      let sub = "?";
+      try {
+        if ("serviceWorker" in navigator) {
+          sw = navigator.serviceWorker.controller ? "運作中" : "沒接上";
+          const reg = await withTimeout(navigator.serviceWorker.getRegistration(), 4000);
+          if (!reg) sw = "沒裝";
+          else if (reg.pushManager) {
+            const s0 = await withTimeout(reg.pushManager.getSubscription(), 4000);
+            sub = s0 ? (r.endpoints.includes(s0.endpoint) ? "已登記" : "手機有、資料庫沒有") : "沒有";
+          }
+        }
+      } catch (e) {
+        sub = `查不到（${String(e?.name || e?.message || e).slice(0, 20)}）`;
+      }
+      parts.push(`背景程式 ${sw}`);
+      parts.push(`這台訂閱 ${sub}`);
+      parts.push(`資料庫登記 ${r.endpoints.length} 台`);
+      r.diag = parts.join("・");
+      this.render();
+    }
+
     // 從手機設定回來時，重新看一次通知權限
     refreshPerm() {
       const r = this.rem;
       if (!r || !("Notification" in window)) return;
       const p = Notification.permission;
       if (p !== r.perm) { r.perm = p; r.note = ""; r.warn = false; this.render(); }
+      if (r.open) this.loadDiag().catch(() => {});
     }
 
     async turnOffHere() {
@@ -375,6 +417,7 @@
           </div>
           <div class="vc-rem-device">${device}</div>
           ${r.note ? `<p class="vc-rem-note ${r.warn ? "warn" : ""}" role="status">${esc(r.note)}</p>` : ""}
+          ${r.diag ? `<p class="vc-rem-diag">${esc(r.diag)}</p>` : ""}
         </div>`;
     }
 
@@ -437,6 +480,20 @@
     }
 
     onClick(e) {
+      try {
+        this.handleClick(e);
+      } catch (err) {
+        if (this.rem) {
+          this.rem.busy = false;
+          this.rem.warn = true;
+          this.rem.note = `${clockNow()} 出錯了：${String(err?.message || err).slice(0, 80)}`;
+          this.render();
+        }
+        try { console.warn("[vocab]", err); } catch (_) {}
+      }
+    }
+
+    handleClick(e) {
       const t = e.target.closest("[data-vc]");
       if (!t || !this.el("viewVocab").contains(t)) return;
       const act = t.dataset.vc;
@@ -457,7 +514,10 @@
       } else if (act === "row") {
         t.closest(".vc-book-row")?.classList.toggle("open");
       } else if (act === "rem-open" || act === "rem-close") {
-        if (this.rem) { this.rem.open = act === "rem-open"; this.rem.note = ""; this.render(); }
+        if (this.rem) {
+          this.rem.open = act === "rem-open"; this.rem.note = ""; this.render();
+          if (this.rem.open) this.loadDiag().catch(() => {});
+        }
       } else if (act === "rem-toggle") {
         if (this.rem) this.saveTime(this.rem.time, !this.rem.enabled);
       } else if (act === "rem-test") {
