@@ -52,10 +52,10 @@
       return "通知被關掉了：到 iPad 的「設定 → 通知」找到這個 App，把「允許通知」打開，再回來按「再試一次」。";
     }
     if (isAndroid() && isStandalone()) {
-      return "通知被關掉了：長按主畫面上這個 App 的圖示 →「應用程式資訊」→「通知」，把通知打開，再回來按「再試一次」。如果手機那邊的通知已經是開的，這裡還寫「封鎖」，是 Chrome 裡這個網站被封鎖了：打開 Chrome，點右上角「⋮」→「設定」→「網站設定」→「通知」，找到 allenphant.github.io 改成「允許」。";
+      return "通知被關掉了：長按主畫面上這個 App 的圖示 →「應用程式資訊」→「通知」，把通知打開，再回來按「再試一次」。如果手機那邊的通知已經是開的，這裡還寫「封鎖」，是 Chrome 裡這個網站被封鎖了：打開 Chrome，點右上角「⋮」→「設定」→「網站設定」→「所有網站」，找到 allenphant.github.io 點進去 →「通知」改成「允許」。";
     }
     if (isAndroid()) {
-      return "通知被關掉了：點網址列左邊的小圖示 →「權限」或「網站設定」→「通知」，改成「允許」，再回來按「再試一次」。如果還是不行，到手機的「設定 → 應用程式 → Chrome → 通知」把通知打開。";
+      return "通知被關掉了：打開 Chrome，點右上角「⋮」→「設定」→「網站設定」→「所有網站」，找到 allenphant.github.io 點進去 →「通知」改成「允許」，再回來按「再試一次」。如果還是不行，到手機的「設定 → 應用程式 → Chrome → 通知」把通知打開。";
     }
     return "通知被關掉了：到瀏覽器的網站設定，把這個網站的「通知」改成允許，再回來按「再試一次」。";
   }
@@ -81,7 +81,7 @@
   // 按了卻沒跳出「允許通知」詢問時的說明（安卓主畫面 App 常見）
   function noPromptHelp() {
     if (isAndroid()) {
-      return "手機沒有跳出「允許通知」的詢問。可以改用 Chrome（不是主畫面的 App）打開這個網站，按網址列左邊的小圖示 →「權限」→「通知」改成「允許」；或在 Chrome「⋮」→「設定」→「網站設定」→「通知」把 allenphant.github.io 改成「允許」（有「使用較不干擾的訊息」也先關掉）。改好回到這裡，會自動接著登記。";
+      return "手機沒有跳出「允許通知」的詢問。Chrome 在詢問被略過幾次之後，會暫停跳出詢問一陣子，這時只能自己打開：打開 Chrome，點右上角「⋮」→「設定」→「網站設定」→「所有網站」，找到 allenphant.github.io 點進去 →「通知」改成「允許」。改好回到這裡，會自動接著登記。";
     }
     return "沒有跳出「允許通知」的詢問。到瀏覽器的網站設定把這個網站的通知改成「允許」，回到這裡會自動接著登記。";
   }
@@ -254,6 +254,14 @@
           ask.then(() => this.refreshPerm()).catch(() => {});
           r.warn = true;
           r.note = `${clockNow()} 等了 60 秒。${noPromptHelp()}`;
+          return;
+        }
+        // Chrome 暫停詢問時會直接回「封鎖」，但權限其實還是「還沒選」：當成沒跳出詢問，不說封鎖
+        const now = "Notification" in window ? Notification.permission : perm;
+        if (perm === "denied" && now === "default") {
+          r.perm = "default";
+          r.warn = true;
+          r.note = `${clockNow()} ${noPromptHelp()}`;
           return;
         }
         r.perm = perm;
