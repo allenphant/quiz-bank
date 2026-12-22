@@ -68,6 +68,20 @@
     return "unsupported";
   }
 
+  // navigator.serviceWorker.ready 在背景程式沒裝好時會一直等，按了像沒反應
+  function withTimeout(promise, ms) {
+    return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
+  }
+
+  function clockNow() {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
+  }
+
+  function permLabel(p) {
+    return p === "granted" ? "允許" : p === "denied" ? "封鎖" : "還沒選";
+  }
+
   function toast(msg) {
     if (window.UI?.toastError) window.UI.toastError(msg);
   }
@@ -90,6 +104,9 @@
       this.sync = opts.sync;
       this.showView = opts.showView;
       this.onBack = opts.onBack;
+      // 去手機設定打開通知再回來時，畫面要跟著變
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) this.refreshPerm(); });
+      window.addEventListener("focus", () => this.refreshPerm());
       this.celebrate = opts.celebrate;
       this.tab = "today";
       this.data = null;
@@ -210,20 +227,31 @@
       if (pushSupport() !== "ok") { this.render(); return; }
       r.busy = true;
       r.note = "";
+      r.warn = false;
       this.render();
       try {
         const perm = await Notification.requestPermission();
         r.perm = perm;
         if (perm !== "granted") {
-          // denied：下面那段 deniedHelp() 已經說怎麼打開，不再重複一行
-          r.note = perm === "denied" ? "" : "剛剛沒有選「允許」。再按一次「在這台裝置收通知」，跳出詢問時選「允許」。";
+          // 封鎖時手機不會再跳詢問，所以每按一次都寫出檢查的時間，看得出有按到
+          r.warn = true;
+          r.note = perm === "denied"
+            ? `${clockNow()} 查過：這台裝置還是封鎖通知，手機沒有跳出詢問。照上面的步驟打開後，再按一次「再試一次」。`
+            : "剛剛沒有選「允許」。再按一次「在這台裝置收通知」，跳出詢問時選「允許」。";
           return;
         }
-        const reg = await navigator.serviceWorker.ready;
+        let reg;
+        try {
+          reg = await withTimeout(navigator.serviceWorker.ready, 8000);
+        } catch (_) {
+          r.warn = true;
+          r.note = "App 的背景程式還沒準備好。把 App 完全關掉再打開，再按一次。";
+          return;
+        }
         let sub = await reg.pushManager.getSubscription();
         if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(this.vapid) });
         const res = await this.sync.savePushSubscription(sub);
-        if (!res.ok) { toast(res.message || "這台裝置沒有登記成功"); return; }
+        if (!res.ok) { r.warn = true; r.note = res.message || "這台裝置沒有登記成功，等一下再試一次。"; return; }
         if (!r.saved) {
           const s = await this.sync.saveVocabReminder(true, r.time);
           if (s.ok) { r.saved = true; r.enabled = true; }
@@ -232,12 +260,51 @@
         if (!r.endpoints.includes(sub.endpoint)) r.endpoints.push(sub.endpoint);
         r.note = r.enabled ? `好了，這台裝置每天 ${r.time} 會收到提醒（今天做完就不會跳）。` : "這台裝置登記好了，記得把「每天提醒」打開。";
       } catch (err) {
-        r.note = "這台裝置沒辦法開通知，等一下再試一次。";
+        r.warn = true;
+        r.note = `這台裝置沒辦法開通知（${String(err?.message || err).slice(0, 60)}），等一下再試一次。`;
         try { console.warn("[vocab push]", err); } catch (_) {}
       } finally {
         r.busy = false;
         this.render();
       }
+    }
+
+    // 只在這台裝置跳一則測試通知（不經過伺服器），看手機能不能顯示通知
+    async testHere() {
+      const r = this.rem;
+      if (!r || r.busy) return;
+      r.warn = false;
+      const perm = "Notification" in window ? Notification.permission : "default";
+      r.perm = perm;
+      if (perm !== "granted") {
+        r.warn = true;
+        r.note = perm === "denied"
+          ? `${clockNow()} 測試：通知被封鎖，跳不出來。照上面的步驟打開後再試。`
+          : "還沒允許通知：先按「在這台裝置收通知」，跳出詢問時選「允許」。";
+        this.render();
+        return;
+      }
+      try {
+        const reg = await withTimeout(navigator.serviceWorker.ready, 8000);
+        await reg.showNotification("每日單字（測試）", {
+          body: "看得到這則，就代表這台裝置可以跳通知。點一下會打開每日單字。",
+          tag: "vocab-test",
+          data: { url: "./?open=vocab" }
+        });
+        r.note = `${clockNow()} 已經跳出測試通知。沒看到的話，往下拉通知欄看看，或檢查手機的勿擾模式。`;
+      } catch (err) {
+        r.warn = true;
+        r.note = `測試通知跳不出來（${String(err?.message || err).slice(0, 60)}）。把 App 完全關掉再打開，再試一次。`;
+      }
+      this.render();
+    }
+
+    // 從手機設定回來時，重新看一次通知權限
+    refreshPerm() {
+      const r = this.rem;
+      if (!r || !("Notification" in window)) return;
+      const p = Notification.permission;
+      if (p !== r.perm) { r.perm = p; r.note = ""; r.warn = false; this.render(); }
     }
 
     async turnOffHere() {
@@ -288,6 +355,11 @@
       } else {
         device = `<button type="button" class="btn primary sm" data-vc="rem-here-on" ${r.busy ? "disabled" : ""}>在這台裝置收通知</button>`;
       }
+      if (support === "ok") {
+        const p = "Notification" in window ? Notification.permission : "default";
+        device += `<div class="vc-rem-row vc-rem-test"><span class="vc-muted">這台的通知權限：${permLabel(p)}</span>
+          <button type="button" class="btn sm" data-vc="rem-test" ${r.busy ? "disabled" : ""}>跳測試通知</button></div>`;
+      }
       const opts = TIMES.concat(TIMES.includes(r.time) ? [] : [r.time]).map((t) => `<option value="${t}" ${t === r.time ? "selected" : ""}>${t}</option>`).join("");
       return `
         <div class="vc-rem-card">
@@ -302,7 +374,7 @@
             <button type="button" class="vc-switch ${r.enabled ? "on" : ""}" role="switch" aria-checked="${r.enabled}" data-vc="rem-toggle" ${r.busy ? "disabled" : ""}><span></span></button>
           </div>
           <div class="vc-rem-device">${device}</div>
-          ${r.note ? `<p class="vc-rem-note">${esc(r.note)}</p>` : ""}
+          ${r.note ? `<p class="vc-rem-note ${r.warn ? "warn" : ""}" role="status">${esc(r.note)}</p>` : ""}
         </div>`;
     }
 
@@ -388,6 +460,8 @@
         if (this.rem) { this.rem.open = act === "rem-open"; this.rem.note = ""; this.render(); }
       } else if (act === "rem-toggle") {
         if (this.rem) this.saveTime(this.rem.time, !this.rem.enabled);
+      } else if (act === "rem-test") {
+        this.testHere();
       } else if (act === "rem-here-on") {
         this.turnOnHere();
       } else if (act === "rem-here-off") {
