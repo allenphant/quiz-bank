@@ -78,6 +78,14 @@
     return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
   }
 
+  // 按了卻沒跳出「允許通知」詢問時的說明（安卓主畫面 App 常見）
+  function noPromptHelp() {
+    if (isAndroid()) {
+      return "手機沒有跳出「允許通知」的詢問。可以改用 Chrome（不是主畫面的 App）打開這個網站，按網址列左邊的小圖示 →「權限」→「通知」改成「允許」；或在 Chrome「⋮」→「設定」→「網站設定」→「通知」把 allenphant.github.io 改成「允許」（有「使用較不干擾的訊息」也先關掉）。改好回到這裡，會自動接著登記。";
+    }
+    return "沒有跳出「允許通知」的詢問。到瀏覽器的網站設定把這個網站的通知改成「允許」，回到這裡會自動接著登記。";
+  }
+
   function permLabel(p) {
     return p === "granted" ? "允許" : p === "denied" ? "封鎖" : "還沒選";
   }
@@ -107,6 +115,12 @@
       // 去手機設定打開通知再回來時，畫面要跟著變
       document.addEventListener("visibilitychange", () => { if (!document.hidden) this.refreshPerm(); });
       window.addEventListener("focus", () => this.refreshPerm());
+      // 安卓的詢問會自己消失、晚一點才答，或去設定改：權限一變就跟上
+      try {
+        navigator.permissions?.query?.({ name: "notifications" })
+          .then((st) => { st.onchange = () => this.refreshPerm(); })
+          .catch(() => {});
+      } catch (_) {}
       this.celebrate = opts.celebrate;
       this.tab = "today";
       this.data = null;
@@ -225,19 +239,30 @@
       const r = this.rem;
       if (!r || r.busy) return;
       if (pushSupport() !== "ok") { this.render(); return; }
+      r.wantOn = true; // 之後權限變成允許，就自動接著登記
       r.busy = true;
       r.note = `${clockNow()} 檢查中…`;
       r.warn = false;
       this.render();
       try {
-        const perm = await Notification.requestPermission();
+        // 有些安卓手機不會跳出詢問，Promise 也不回來：最多等 60 秒（夠時間看完再按），之後寫出來
+        const ask = Notification.requestPermission();
+        let perm;
+        try {
+          perm = await withTimeout(ask, 60000);
+        } catch (_) {
+          ask.then(() => this.refreshPerm()).catch(() => {});
+          r.warn = true;
+          r.note = `${clockNow()} 等了 60 秒。${noPromptHelp()}`;
+          return;
+        }
         r.perm = perm;
         if (perm !== "granted") {
           // 封鎖時手機不會再跳詢問，所以每按一次都寫出檢查的時間，看得出有按到
           r.warn = true;
           r.note = perm === "denied"
             ? `${clockNow()} 查過：這台裝置還是封鎖通知，手機沒有跳出詢問。照上面的步驟打開後，再按一次「再試一次」。`
-            : "剛剛沒有選「允許」。再按一次「在這台裝置收通知」，跳出詢問時選「允許」。";
+            : `${clockNow()} ${noPromptHelp()}`;
           return;
         }
         let reg;
@@ -308,6 +333,38 @@
       this.render();
     }
 
+    // 請伺服器寄測試通知（走每天提醒同一條路），只寄到自己登記過的裝置，60 秒一次
+    async serverTest() {
+      const r = this.rem;
+      if (!r || r.busy) return;
+      r.busy = true;
+      r.warn = false;
+      r.note = `${clockNow()} 請伺服器寄測試通知…`;
+      this.render();
+      try {
+        const res = await this.sync.sendTestPush();
+        if (!res.ok && res.reason === "no_device") {
+          r.warn = true;
+          r.note = "伺服器找不到你登記過的裝置，所以沒有寄。先按「在這台裝置收通知」登記這台，再按一次。";
+        } else if (!res.ok && res.reason === "too_soon") {
+          r.warn = true;
+          r.note = `剛剛才寄過，${res.wait || 60} 秒後再按。`;
+        } else if (!res.ok && res.message) {
+          r.warn = true;
+          r.note = res.message;
+        } else if (res.sent > 0) {
+          r.note = `${clockNow()} 伺服器已經寄給 ${res.sent} 台裝置${res.failed ? `（${res.failed} 台沒寄成功）` : ""}。幾秒到一分鐘內會跳出「每日單字（伺服器測試）」。`;
+        } else {
+          r.warn = true;
+          r.note = `${clockNow()} 伺服器寄了但沒有成功${res.gone ? `：${res.gone} 台裝置已經失效被拿掉，再按「在這台裝置收通知」重新登記` : res.codes?.length ? `（推播服務回 ${res.codes.join("、")}）` : ""}。`;
+        }
+      } finally {
+        r.busy = false;
+        this.render();
+        this.loadDiag().catch(() => {});
+      }
+    }
+
     // 診斷：權限、背景程式、推播功能、這台有沒有登記，給 Allen 截圖用
     async loadDiag() {
       const r = this.rem;
@@ -346,6 +403,11 @@
       if (!r || !("Notification" in window)) return;
       const p = Notification.permission;
       if (p !== r.perm) { r.perm = p; r.note = ""; r.warn = false; this.render(); }
+      if (p === "granted" && r.wantOn && !r.busy && !this.hereOn()) {
+        r.wantOn = false;
+        this.turnOnHere();
+        return;
+      }
       if (r.open) this.loadDiag().catch(() => {});
     }
 
@@ -400,7 +462,9 @@
       if (support === "ok") {
         const p = "Notification" in window ? Notification.permission : "default";
         device += `<div class="vc-rem-row vc-rem-test"><span class="vc-muted">這台的通知權限：${permLabel(p)}</span>
-          <button type="button" class="btn sm" data-vc="rem-test" ${r.busy ? "disabled" : ""}>跳測試通知</button></div>`;
+          <button type="button" class="btn sm" data-vc="rem-test" ${r.busy ? "disabled" : ""}>跳測試通知</button></div>
+          <div class="vc-rem-row vc-rem-test"><span class="vc-muted">從伺服器寄一則，跟每天提醒走同一條路</span>
+          <button type="button" class="btn sm" data-vc="rem-server-test" ${r.busy ? "disabled" : ""}>從伺服器寄測試通知</button></div>`;
       }
       const opts = TIMES.concat(TIMES.includes(r.time) ? [] : [r.time]).map((t) => `<option value="${t}" ${t === r.time ? "selected" : ""}>${t}</option>`).join("");
       return `
@@ -520,6 +584,8 @@
         }
       } else if (act === "rem-toggle") {
         if (this.rem) this.saveTime(this.rem.time, !this.rem.enabled);
+      } else if (act === "rem-server-test") {
+        this.serverTest();
       } else if (act === "rem-test") {
         this.testHere();
       } else if (act === "rem-here-on") {
