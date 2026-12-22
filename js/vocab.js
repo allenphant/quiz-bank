@@ -256,6 +256,7 @@
           r.note = `${clockNow()} 等了 60 秒。${noPromptHelp()}`;
           return;
         }
+        r.lastAsk = { perm, now: "Notification" in window ? Notification.permission : "", at: clockNow() };
         // Chrome 暫停詢問時會直接回「封鎖」，但權限其實還是「還沒選」：當成沒跳出詢問，不說封鎖
         const now = "Notification" in window ? Notification.permission : perm;
         if (perm === "denied" && now === "default") {
@@ -381,6 +382,7 @@
       const ver = window.CHEM_CONFIG?.APP_VERSION ? `v.${String(window.CHEM_CONFIG.APP_VERSION).split(".").pop()}` : "v.?";
       parts.push(ver);
       parts.push(`權限 ${"Notification" in window ? permLabel(Notification.permission) : "沒有"}`);
+      if (r.lastAsk) parts.push(`上次詢問 ${r.lastAsk.at} 回答 ${r.lastAsk.perm}／當下權限 ${r.lastAsk.now}`);
       parts.push(`推播 ${"PushManager" in window ? "有" : "沒有"}`);
       parts.push(isStandalone() ? "主畫面 App" : "瀏覽器分頁");
       let sw = "沒有";
