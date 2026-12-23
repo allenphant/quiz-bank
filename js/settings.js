@@ -830,11 +830,12 @@
     button: "手掌擋下按鈕",
     "pen-stuck": "筆的狀態卡住，已自動放開",
     stale: "上一個手勢沒收尾，已自動結束",
-    freeze: "畫面忙碌，暫時沒反應"
+    freeze: "畫面忙碌，暫時沒反應",
+    zoom: "雙指縮放被擋"
   };
   const TOUCH_WHY_TEXT = {
     big: "接觸面太大", many: "三點以上", close: "兩點太近", jump: "接觸點跳動",
-    pen: "剛寫完字", "after-palm": "剛放開手掌", hand: "手還在螢幕上", moved: "手指有滑動", "pen-move": "筆有滑動"
+    pen: "剛寫完字", "after-palm": "剛放開手掌", hand: "手還在螢幕上", moved: "手指有滑動", "pen-move": "筆有滑動", still: "兩指沒有拉開或合起", "pen-glass": "筆壓在螢幕上"
   };
   function renderTouchLog(box) {
     const guard = window.QBPalmGuard;

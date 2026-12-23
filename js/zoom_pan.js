@@ -41,10 +41,20 @@
   const PALM = {
     radius: 40,        // contact radius at or above this is a palm, not a fingertip
     minPinchDist: 45,  // two fingertips can't start closer than this; a palm's patches can
-    jumpPx: 150,       // one contact moving this far between two touch events (pinch)
+    jumpPx: 200,       // one contact moving this far between two touch events (pinch)
     panJumpPx: 240,    // the same while panning a zoomed card, where real flicks are fast
     maxStepRatio: 1.18, // zoom change allowed per touch event
-    afterMs: 350       // a touch landing this soon after a palm lifted is the same hand
+    afterMs: 350,      // a touch landing this soon after a palm lifted is the same hand
+    // Two fingers down are not judged by size or spacing: how they move decides.
+    // A pinch is the gap between them opening or closing (more than the pair sliding
+    // along together); a palm's patches stay put, slide together or jump.
+    pinchDecidePx: 14,     // the gap must change this much before it counts as a pinch
+    pinchVsSlide: 0.8,     // ...and by at least this share of how far the pair slid
+    pinchDecideMs: 900,    // still undecided after this long: a resting hand
+    pinchJumpPx: 110,      // a contact jumping this far before the pinch is decided
+    pinchPalmRadius: 60,   // a contact this big is a palm even in a two-finger press
+    pinchMinDist: 60       // zoom is measured from at least this gap, so a pinch that
+                           // starts with the fingers almost touching zooms smoothly
   };
 
   // Small log of times the touch screen was ignored or the page stalled, newest last,
@@ -238,14 +248,15 @@
     }
 
     cancelForPen() {
-      this.enterPalm();
+      this.enterPalm("pen-glass");
     }
 
     // The touches on the screen are a hand: undo whatever pinch or pan they started
     // and ignore them until every finger has lifted.
-    enterPalm() {
+    enterPalm(why = "") {
       const g = this.gesture;
       if (g && g.type === "palm") return;
+      if (g && (g.type === "pinch" || g.type === "pinch_pending")) touchLog("zoom", why || "hand");
       if (g && g.type === "pinch") {
         this.scale = g.startScale;
         this.tx = g.startTx;
@@ -259,7 +270,51 @@
         window.scrollTo(0, Math.max(0, g.startScrollY));
         this.scheduleSettle();
       }
-      this.gesture = { type: "palm", evidence: false };
+      this.gesture = { type: "palm", evidence: false, at: Date.now(), why };
+    }
+
+    // Two fingers just touched down: may they try a pinch? Not while the pen is on the
+    // glass. A "hand" that started only a moment ago (the first finger landed flat or
+    // right after a palm or after writing) still gets the chance; one that was three
+    // or more contacts, a jump, or the pen, does not.
+    canTryPinch() {
+      const Q = window.QuestionInkController;
+      if (Q && typeof Q.penBusy === "function") Q.penBusy(); // lets a stuck "pen down" release itself
+      if (Q && Q._penDown) return false;
+      const g = this.gesture;
+      if (!g || g.type === "pan" || g.type === "pinch_ending") return true;
+      if (g.type === "palm") {
+        return Date.now() - (g.at || 0) < 400 && !["many", "jump", "pen-glass"].includes(g.why);
+      }
+      return false;
+    }
+
+    // baseDist: the gap when the fingers landed, so the zoom follows the whole spread
+    // and not only what came after the pinch was recognised.
+    beginPinch(t1, t2, baseDist = null) {
+      const now = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1;
+      const dist = baseDist !== null ? Math.max(1, baseDist) : now;
+      const midX = (t1.clientX + t2.clientX) / 2;
+      const midY = (t1.clientY + t2.clientY) / 2;
+      // Snapshot layout coordinates ONCE at pinch start; touchmove stays 100% pure GPU!
+      const hostRect = this.hostEl.getBoundingClientRect();
+      const bounds = this.getBounds(this.scale);
+      this.gesture = {
+        type: "pinch",
+        startDist: Math.max(dist, PALM.pinchMinDist),
+        distOffset: Math.max(0, PALM.pinchMinDist - dist),
+        startScale: this.scale,
+        startTx: this.tx,
+        startTy: this.ty,
+        startHostLeft: hostRect.left,
+        startHostTop: hostRect.top,
+        startBaseLeft: bounds.baseLeft,
+        startBaseW: bounds.baseW,
+        startViewW: bounds.viewW,
+        lastMidY: midY,
+        contentX: ((midX - hostRect.left) - bounds.baseLeft - this.tx) / this.scale,
+        contentY: ((midY - hostRect.top) - this.ty) / this.scale
+      };
     }
 
     // Close a gesture whose touch end never arrived, keeping where the cards are now.
@@ -602,12 +657,29 @@
         // reached here). Close it instead of carrying a "hand" into this touch.
         const fresh = (e.touches?.length || 0) === (e.changedTouches?.length || 0);
         if (fresh && this.gesture) this.dropStaleGesture();
+        if (fingers.length === 2 && this.canTryPinch()) {
+          // Maybe a pinch: decide from how the two fingers move (touchmove). A finger
+          // that landed on a button keeps its tap if the pair never moves.
+          if (e.cancelable && !isLoneButtonTap(e)) e.preventDefault();
+          const [a, b] = fingers;
+          this.gesture = {
+            type: "pinch_pending",
+            ids: [a.identifier, b.identifier],
+            d0: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY),
+            mx0: (a.clientX + b.clientX) / 2,
+            my0: (a.clientY + b.clientY) / 2,
+            t0: Date.now(),
+            prev: this.gesture
+          };
+          return;
+        }
         const shape = fingers.length > 0 ? palmReason(fingers) : "";
         const recentPalm = Date.now() - (this.palmLiftedAt || 0) < PALM.afterMs;
         if (fingers.length > 0 && (penBusy() || recentPalm || this.gesture?.type === "palm" || shape)) {
           // A hand on the screen (while writing, or a palm by its shape): no zoom, no
           // pan, and no page scroll either.
-          this.enterPalm();
+          const Qc = window.QuestionInkController;
+          this.enterPalm(shape || (Qc && Qc._penDown ? "pen-glass" : penBusy() ? "pen" : recentPalm ? "after-palm" : "hand"));
           if (shape) this.gesture.evidence = true;
           // ...but a lone fingertip on a button still gets its tap.
           if (isLoneButtonTap(e)) return;
@@ -618,29 +690,10 @@
           return;
         }
         if (fingers.length === 2) {
-          e.preventDefault();
-          const [t1, t2] = fingers;
-          const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1;
-          const midX = (t1.clientX + t2.clientX) / 2;
-          const midY = (t1.clientY + t2.clientY) / 2;
-          // Snapshot layout coordinates ONCE at pinch start; touchmove stays 100% pure GPU!
-          const hostRect = this.hostEl.getBoundingClientRect();
-          const bounds = this.getBounds(this.scale);
-          this.gesture = {
-            type: "pinch",
-            startDist: dist,
-            startScale: this.scale,
-            startTx: this.tx,
-            startTy: this.ty,
-            startHostLeft: hostRect.left,
-            startHostTop: hostRect.top,
-            startBaseLeft: bounds.baseLeft,
-            startBaseW: bounds.baseW,
-            startViewW: bounds.viewW,
-            lastMidY: midY,
-            contentX: ((midX - hostRect.left) - bounds.baseLeft - this.tx) / this.scale,
-            contentY: ((midY - hostRect.top) - this.ty) / this.scale
-          };
+          // Two fingers that may not try a pinch (pen on the glass): no zoom, no scroll.
+          if (e.cancelable) e.preventDefault();
+          this.enterPalm("pen-glass");
+          touchLog("zoom", "pen-glass");
           return;
         }
 
@@ -665,15 +718,49 @@
         const fingers = getFingerTouches(e.touches);
         if (fingers.length === 0) return;
         const far = this.trackJump(fingers);
-        const gt = this.gesture?.type;
+        let gt = this.gesture?.type;
+
+        if (gt === "pinch_pending") {
+          if (e.cancelable) e.preventDefault();
+          const g = this.gesture;
+          const pick = (id) => fingers.find((t) => t.identifier === id);
+          const a = pick(g.ids[0]);
+          const b = pick(g.ids[1]);
+          let why = "";
+          if (fingers.length >= 3) why = "many";
+          else if (far >= PALM.pinchJumpPx) why = "jump";
+          else if (a && b && Math.max(touchRadius(a), touchRadius(b)) >= PALM.pinchPalmRadius) why = "big";
+          if (!why && a && b) {
+            const d = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
+            const slide = Math.hypot((a.clientX + b.clientX) / 2 - g.mx0, (a.clientY + b.clientY) / 2 - g.my0);
+            const opened = Math.abs(d - g.d0);
+            if (opened >= PALM.pinchDecidePx && opened >= PALM.pinchVsSlide * slide) {
+              this.beginPinch(a, b, g.d0);
+              gt = "pinch"; // fall through: this move already zooms
+            } else if (Date.now() - g.t0 > PALM.pinchDecideMs) {
+              why = "still";
+            }
+          }
+          if (why) {
+            this.enterPalm(why);
+            this.gesture.evidence = why !== "still";
+            return;
+          }
+          if (this.gesture.type === "pinch_pending") return;
+        }
+
         const jumped = (gt === "pinch" && far >= PALM.jumpPx) || (gt === "pan" && far >= PALM.panJumpPx);
+        const inPinch = gt === "pinch" || gt === "pinch_ending";
 
         // A palm patch grows as the hand settles, and its patches jump about: switch to
-        // "hand" the moment that shows, even mid-pinch or mid-scroll.
-        if (gt !== "palm" && (palmReason(fingers) === "big" || fingers.length >= 3 || jumped)) {
-          this.enterPalm();
+        // "hand" the moment that shows, even mid-scroll. A pinch already under way is
+        // not stopped for contact size (a thumb lies flat), only for a third contact
+        // or a jump.
+        if (gt !== "palm" && ((!inPinch && palmReason(fingers) === "big") || fingers.length >= 3 || jumped)) {
+          const why = jumped ? "jump" : fingers.length >= 3 ? "many" : "big";
+          this.enterPalm(why);
           this.gesture.evidence = true;
-          touchLog("palm", jumped ? "jump" : fingers.length >= 3 ? "many" : "big");
+          touchLog("palm", why);
         } else if (gt === "palm" && !this.gesture.evidence && palmReason(fingers)) {
           this.gesture.evidence = true;
         }
@@ -702,7 +789,7 @@
 
           // Follow the fingers, but never more than a small step per event: a real pinch
           // stays within it, a palm's patches jumping apart would not.
-          const wanted = g.startScale * (dist / g.startDist);
+          const wanted = g.startScale * ((dist + (g.distOffset || 0)) / g.startDist);
           const stepped = clamp(wanted, this.scale / PALM.maxStepRatio, this.scale * PALM.maxStepRatio);
           const nextScale = clamp(stepped, MIN_SCALE * this.fit, MAX_SCALE * this.fit);
           const scaledW = g.startBaseW * nextScale;
@@ -759,6 +846,11 @@
         this.trackJump(fingers);
         if (!this.gesture) return;
         const prevGesture = this.gesture;
+
+        if (prevGesture.type === "pinch_pending") {
+          if (fingers.length < 2) this.gesture = null;
+          return;
+        }
 
         if (prevGesture.type === "palm") {
           if (fingers.length === 0) {
