@@ -1776,8 +1776,10 @@
 
       // Option buttons (interactive during in_progress)
       if (!isSubmitted && !this.readOnlyMode) {
+        // Picks on a quick tap's lift (see QBQuickTap in js/zoom_pan.js), not the delayed click.
+        const onOptionTap = window.QBQuickTap || ((el, fn) => el.addEventListener("click", fn));
         slideEl.querySelectorAll(".opt-btn:not([data-subq-id])").forEach((btn) => {
-          btn.addEventListener("click", () => {
+          onOptionTap(btn, () => {
             const letter = btn.dataset.letter;
             const prev = this.currentSession.item_results[q.id] || { selected: [] };
             let nextSel = Array.isArray(prev.selected) ? [...prev.selected] : [];
@@ -1798,7 +1800,7 @@
         });
 
         slideEl.querySelectorAll(".opt-btn[data-subq-id]").forEach((btn) => {
-          btn.addEventListener("click", () => {
+          onOptionTap(btn, () => {
             const sqId = String(btn.dataset.subqId);
             const letter = btn.dataset.letter;
             const prev = this.currentSession.item_results[q.id] || {};

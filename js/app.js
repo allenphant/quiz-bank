@@ -4138,8 +4138,10 @@
     });
 
     // Option selection
+    // Picks on a quick tap's lift (see QBQuickTap in js/zoom_pan.js), not the delayed click.
+    const onOptionTap = window.QBQuickTap || ((el, fn) => el.addEventListener("click", fn));
     slideEl.querySelectorAll(".opt-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      onOptionTap(btn, () => {
         if (sync.isViewingStudent() || isQuestionRevisionPreview(q.id)) return;
         if (att.is_revealed && canAutoMark(q) && typeof att.is_correct === "boolean") {
           showToast("這題已經核對過答案。想重新作答，請按「開新空白重練」");
