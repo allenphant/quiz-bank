@@ -44,8 +44,55 @@
     jumpPx: 150,       // one contact moving this far between two touch events (pinch)
     panJumpPx: 240,    // the same while panning a zoomed card, where real flicks are fast
     maxStepRatio: 1.18, // zoom change allowed per touch event
-    afterMs: 350       // a touch landing this soon after a palm lifted is the same hand
+    afterMs: 350,      // a touch landing this soon after a palm lifted is the same hand
+    loneTapPx: 120     // a fingertip this far from every other touch is its own finger
   };
+
+  // Small log of times the touch screen was ignored or the page stalled, newest last,
+  // kept on this device so 設定 → 手掌偵測 can show what happened when "nothing
+  // responded". Kinds: palm (hand blocked a touch), button (a tap on a button was
+  // eaten), pen-stuck (pen state had to be released by itself), stale (a gesture whose
+  // touch end never arrived), freeze (the page itself was busy).
+  const LOG_KEY = "qb_touch_log";
+  const LOG_MAX = 40;
+  let lastLogKey = "";
+  let lastLogAt = 0;
+  function touchLog(kind, detail = "") {
+    const now = Date.now();
+    const key = kind + "|" + detail;
+    if (key === lastLogKey && now - lastLogAt < 1500) return; // one line per burst
+    lastLogKey = key;
+    lastLogAt = now;
+    try {
+      const list = JSON.parse(localStorage.getItem(LOG_KEY) || "[]");
+      list.push({ t: now, kind, detail: String(detail).slice(0, 80) });
+      while (list.length > LOG_MAX) list.shift();
+      localStorage.setItem(LOG_KEY, JSON.stringify(list));
+    } catch (_) { /* private mode or full storage: skip */ }
+  }
+  function readTouchLog() {
+    try { return JSON.parse(localStorage.getItem(LOG_KEY) || "[]"); } catch (_) { return []; }
+  }
+  function clearTouchLog() {
+    try { localStorage.removeItem(LOG_KEY); } catch (_) {}
+  }
+
+  // The page being too busy to answer for a moment looks the same as a blocked touch.
+  // A cheap timer notices when it ran far later than asked (only while on screen).
+  (function watchFreeze() {
+    if (typeof setInterval !== "function" || typeof document === "undefined") return;
+    let last = Date.now();
+    setInterval(() => {
+      const now = Date.now();
+      const late = now - last - 250;
+      last = now;
+      if (late >= 900 && document.visibilityState === "visible") {
+        touchLog("freeze", `${(late / 1000).toFixed(1)} 秒`);
+      }
+    }, 250);
+  })();
+
+  const INTERACTIVE = "button, a, input, textarea, select, label, summary, details, [role=button], .lasso-menu";
 
   function touchRadius(t) {
     if (!t) return 0;
@@ -71,7 +118,31 @@
     return "";
   }
 
-  window.QBPalmGuard = { settings: PALM, touchRadius, isPalmTouch, palmReason };
+  // A single fingertip tapping a button, away from the resting hand: let its click
+  // through even while the hand is on the screen (it still can't zoom or scroll).
+  // Not while the pen itself is on the glass, where a "tap" is the writing hand.
+  function isLoneButtonTap(e) {
+    const Q = window.QuestionInkController;
+    if (Q && Q._penDown) return false;
+    const changed = e.changedTouches || [];
+    if (changed.length !== 1) return false;
+    const t = changed[0];
+    if (t.touchType === "stylus" || isPalmTouch(t)) return false;
+    const target = t.target && t.target.closest ? t.target : e.target;
+    if (!target || !target.closest || !target.closest(INTERACTIVE)) return false;
+    const all = e.touches || [];
+    for (let i = 0; i < all.length; i++) {
+      const o = all[i];
+      if (o.identifier === t.identifier) continue;
+      if (Math.hypot(o.clientX - t.clientX, o.clientY - t.clientY) < PALM.loneTapPx) return false;
+    }
+    return true;
+  }
+
+  window.QBPalmGuard = {
+    settings: PALM, touchRadius, isPalmTouch, palmReason, isLoneButtonTap,
+    log: touchLog, readLog: readTouchLog, clearLog: clearTouchLog
+  };
 
   function getFingerTouches(touchList) {
     const out = [];
@@ -138,7 +209,21 @@
         window.scrollTo(0, Math.max(0, g.startScrollY));
         this.scheduleSettle();
       }
-      this.gesture = { type: "palm" };
+      this.gesture = { type: "palm", evidence: false };
+    }
+
+    // Close a gesture whose touch end never arrived, keeping where the cards are now.
+    dropStaleGesture() {
+      const g = this.gesture;
+      if (!g) return;
+      touchLog("stale", g.type);
+      this.gesture = null;
+      if (g.type === "pinch" || g.type === "pinch_ending") {
+        if (this.getZoom() < 1.06) this.resetZoom({ animate: false });
+        else { this.commitVerticalOffset(); this.scheduleSettle(); }
+      } else if (g.type === "pan" && g.moved) {
+        this.finishPan();
+      }
     }
 
     // Remember where each finger was, and return the farthest any finger moved since
@@ -462,12 +547,24 @@
         if (!this.hostEl || !this.contentEl) return;
         const fingers = getFingerTouches(e.touches);
         this.trackJump(fingers);
+        // Every touch on the screen just landed: whatever gesture is still open lost
+        // its touch end (the touched part of the page was redrawn and the end never
+        // reached here). Close it instead of carrying a "hand" into this touch.
+        const fresh = (e.touches?.length || 0) === (e.changedTouches?.length || 0);
+        if (fresh && this.gesture) this.dropStaleGesture();
+        const shape = fingers.length > 0 ? palmReason(fingers) : "";
         const recentPalm = Date.now() - (this.palmLiftedAt || 0) < PALM.afterMs;
-        if (fingers.length > 0 && (penBusy() || recentPalm || this.gesture?.type === "palm" || palmReason(fingers))) {
+        if (fingers.length > 0 && (penBusy() || recentPalm || this.gesture?.type === "palm" || shape)) {
           // A hand on the screen (while writing, or a palm by its shape): no zoom, no
           // pan, and no page scroll either.
           this.enterPalm();
+          if (shape) this.gesture.evidence = true;
+          // ...but a lone fingertip on a button still gets its tap.
+          if (isLoneButtonTap(e)) return;
           if (e.cancelable) e.preventDefault();
+          const tgt = e.changedTouches?.[0]?.target || e.target;
+          const why = shape || (penBusy() ? "pen" : recentPalm ? "after-palm" : "hand");
+          touchLog(tgt && tgt.closest && tgt.closest(INTERACTIVE) ? "button" : "palm", why);
           return;
         }
         if (fingers.length === 2) {
@@ -525,6 +622,10 @@
         // "hand" the moment that shows, even mid-pinch or mid-scroll.
         if (gt !== "palm" && (palmReason(fingers) === "big" || fingers.length >= 3 || jumped)) {
           this.enterPalm();
+          this.gesture.evidence = true;
+          touchLog("palm", jumped ? "jump" : fingers.length >= 3 ? "many" : "big");
+        } else if (gt === "palm" && !this.gesture.evidence && palmReason(fingers)) {
+          this.gesture.evidence = true;
         }
 
         if (!this.gesture) return;
@@ -612,7 +713,10 @@
         if (prevGesture.type === "palm") {
           if (fingers.length === 0) {
             this.gesture = null;
-            this.palmLiftedAt = Date.now();
+            // Only a touch that looked like a palm keeps the next moment blocked: a
+            // touch blocked only for being soon after writing or after a palm must not
+            // start the wait again, or quick taps would keep the screen dead.
+            if (prevGesture.evidence) this.palmLiftedAt = Date.now();
           }
           return;
         }
