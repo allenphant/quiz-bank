@@ -4235,6 +4235,14 @@ body.settings-open { overflow: hidden; }
   color: var(--fg-muted);
   pointer-events: none;
 }
+.touch-log {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--fg-muted);
+  padding: 2px 0 8px;
+}
+.touch-log-row { display: flex; gap: 10px; }
+.touch-log-row span:first-child { font-variant-numeric: tabular-nums; flex: none; }
 .settings-card h3 + .settings-row,
 .settings-card h3 + .settings-note + .settings-row { border-top: 0; padding-top: 2px; }
 .settings-row > label { font-size: 14px; font-weight: 600; display: flex; flex-direction: column; gap: 2px; }

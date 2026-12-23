@@ -730,6 +730,11 @@
         <div class="palm-test-pad" data-palm-test="1">
           <div class="palm-test-out">把手指或手掌放上來</div>
         </div>
+        <div class="settings-row">
+          <label>最近沒反應的紀錄<span class="settings-hint">按鈕或滑動突然沒反應時，回來這裡看是被當成手掌，還是畫面在忙</span></label>
+          <button type="button" class="btn sm" data-touch-log-clear="1">清除</button>
+        </div>
+        <div class="touch-log" data-touch-log="1"></div>
       </section>
 
       <section class="settings-card">
@@ -820,8 +825,42 @@
       pad.addEventListener(t, show, { passive: false }));
   }
 
+  const TOUCH_LOG_TEXT = {
+    palm: "手掌擋下觸控",
+    button: "手掌擋下按鈕",
+    "pen-stuck": "筆的狀態卡住，已自動放開",
+    stale: "上一個手勢沒收尾，已自動結束",
+    freeze: "畫面忙碌，暫時沒反應"
+  };
+  const TOUCH_WHY_TEXT = {
+    big: "接觸面太大", many: "三點以上", close: "兩點太近", jump: "接觸點跳動",
+    pen: "剛寫完字", "after-palm": "剛放開手掌", hand: "手還在螢幕上"
+  };
+  function renderTouchLog(box) {
+    const guard = window.QBPalmGuard;
+    if (!box || !guard) return;
+    const list = guard.readLog().slice(-12).reverse();
+    if (!list.length) {
+      box.textContent = "目前沒有紀錄";
+      return;
+    }
+    box.innerHTML = list.map((it) => {
+      const d = new Date(it.t);
+      const when = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
+      const what = TOUCH_LOG_TEXT[it.kind] || it.kind;
+      const why = TOUCH_WHY_TEXT[it.detail] || it.detail || "";
+      return `<div class="touch-log-row"><span>${esc(when)}</span><span>${esc(what)}${why ? "・" + esc(why) : ""}</span></div>`;
+    }).join("");
+  }
+
   function bindPage(body) {
     bindPalmTest(body.querySelector("[data-palm-test]"));
+    const logBox = body.querySelector("[data-touch-log]");
+    renderTouchLog(logBox);
+    body.querySelector("[data-touch-log-clear]")?.addEventListener("click", () => {
+      window.QBPalmGuard?.clearLog();
+      renderTouchLog(logBox);
+    });
     const siteBox = body.querySelector(".settings-site-url");
     body.querySelector("[data-copy-site-url]")?.addEventListener("click", () => copySiteUrl(siteBox));
     body.querySelector("[data-replay-tour]")?.addEventListener("click", () => {
