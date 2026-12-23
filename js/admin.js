@@ -160,8 +160,8 @@
           const bundle = JSON.parse(text);
           const check = this.mathCheckLines(Array.isArray(bundle?.questions) ? bundle.questions : []);
           if (check.lines.length && !await UI.confirm({
-            title: `${check.qCount} 題有公式排不出來`,
-            message: `這份 JSON 有 ${check.lines.length} 個公式排版失敗，匯入後學生會看到紅字：\n\n`
+            title: `${check.qCount} 題的公式顯示有問題`,
+            message: `這份 JSON 有 ${check.lines.length} 個公式問題，匯入後學生會看到紅字或沒排版的原始寫法：\n\n`
               + check.lines.slice(0, 8).join("\n")
               + (check.lines.length > 8 ? `\n…還有 ${check.lines.length - 8} 個` : "")
               + "\n\n建議先修好再匯入。",
@@ -1789,14 +1789,14 @@
       const qs = this.getScopedQuestions();
       const { lines, qCount } = this.mathCheckLines(qs);
       if (!lines.length) {
-        await UI.alert({ title: "公式都能正常顯示", message: `檢查了 ${qs.length} 題，每個公式都排得出來。` });
+        await UI.alert({ title: "公式都能正常顯示", message: `檢查了 ${qs.length} 題，每個公式都排得出來，也沒有漏寫 $ 的公式。` });
         return;
       }
       const shown = lines.slice(0, 12).join("\n");
       const more = lines.length > 12 ? `\n…還有 ${lines.length - 12} 個，按「複製」可以拿到完整清單。` : "";
       await UI.alert({
-        title: `${qCount} 題有公式排不出來`,
-        message: `檢查了 ${qs.length} 題，${lines.length} 個公式排版失敗（學生會看到紅字）：\n\n${shown}${more}`,
+        title: `${qCount} 題的公式顯示有問題`,
+        message: `檢查了 ${qs.length} 題，${lines.length} 個公式問題（學生會看到紅字，或沒排版的 T_f、\\frac 這類原始寫法）：\n\n${shown}${more}`,
         copyText: lines.join("\n"),
         copyLabel: "複製"
       });

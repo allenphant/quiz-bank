@@ -204,43 +204,85 @@
       .replace(/&amp;/g, "&");
   }
 
-  // Every formula in one rich-text field that KaTeX cannot typeset, found the same way
-  // formatRichText finds them: [{ expr, message }]. Used by the teacher's 檢查公式 scan,
-  // the JSON import check and verify/render_check.
+  // Math-looking text left outside $...$ after the formulas are taken out. KaTeX never
+  // sees it, so it shows as raw text ("T_f", "\frac{1}{2}", a lone "$"). Each hit is
+  // [{ expr, message }]. URLs and tags are ignored; ids like ch3_solution_q01 or
+  // single_choice do not match (a subscript needs 1-3 letters right before "_").
+  function findUnrenderedMath(rest) {
+    const found = [];
+    let text = String(rest || "")
+      .replace(/<[A-Za-z\/!][^>]*>/g, " ")
+      .replace(/https?:\/\/\S+/g, " ");
+    text = decodeMathEntities(text);
+    const seen = new Set();
+    const add = (expr, message) => {
+      const key = `${message}|${expr}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      found.push({ expr, message });
+    };
+    // A LaTeX command written as text: \frac{1}{2}, \Delta, \text{...}
+    for (const m of text.matchAll(/\\[A-Za-z]+(?:\{[^{}\n]*\})*/g)) {
+      add(m[0], "公式沒有用 $ 包住（LaTeX 指令會照原樣顯示）");
+    }
+    // A "$" with no partner: "$K_f" or "K_f$"
+    if (text.indexOf("$") !== -1) {
+      const i = text.indexOf("$");
+      add(text.slice(Math.max(0, i - 8), i + 12).trim(), "有一個 $ 沒有配對，後面的公式不會排版");
+    }
+    // Subscript written as text: T_f, P_ext, n_{y}, ΔT_b
+    for (const m of text.matchAll(/(^|[^A-Za-z0-9_\\])((?:Δ|\u0394)?[A-Za-z]{1,3}_(?:\{[^{}\n]*\}|[A-Za-z0-9]{1,4}))(?![A-Za-z0-9_])/g)) {
+      add(m[2], "下標沒有用 $ 包住（底線會照原樣顯示）");
+    }
+    // Power written as text: x^2, 10^{-3}, cm^3
+    for (const m of text.matchAll(/[A-Za-z0-9.)\]}]{1,6}\^(?:\{[^{}\n]*\}|[-+\u2212]?[0-9A-Za-z]+)/g)) {
+      add(m[0], "次方沒有用 $ 包住（^ 會照原樣顯示）");
+    }
+    return found;
+  }
+
+  // Every formula problem in one rich-text field, found the same way formatRichText
+  // finds formulas: [{ expr, message }]. Two kinds: a formula KaTeX cannot typeset (red
+  // in the app), and math-looking text outside $...$ that is never typeset at all.
+  // Used by the teacher's 檢查公式 scan, the JSON import check and verify/render_check.
   function findMathErrors(raw) {
     const found = [];
     if (!raw) return found;
     const check = (expr) => {
       const message = mathError(expr);
       if (message) found.push({ expr: decodeMathEntities(expr).trim(), message });
-      return "@@MATH@@";
+      return " @@MATH@@ ";
     };
-    let out = sanitizeHtml(String(raw)).replace(/\\\$/g, "@@ESC_DOLLAR@@");
+    let out = sanitizeHtml(String(raw)).replace(/\\\$/g, " @@ESC_DOLLAR@@ ");
     out = out.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => check(expr));
     out = out.replace(/\$([^$\n]+?)\$/g, (_, expr) => check(expr));
-    out.replace(/\[\[\s*((?:<[^>]*>|[^[\]/<])+?)\s*\/\s*([^[\]]+?)\s*\]\]/g, (m, num, den) => {
+    out = out.replace(/\[\[\s*((?:<[^>]*>|[^[\]/<])+?)\s*\/\s*([^[\]]+?)\s*\]\]/g, (m, num, den) => {
       if (!/@@MATH@@/.test(num) && !/@@MATH@@/.test(den)) {
-        check(`\\dfrac{${legacySubToLatex(num.trim())}}{${legacySubToLatex(den.trim())}}`);
+        return check(`\\dfrac{${legacySubToLatex(num.trim())}}{${legacySubToLatex(den.trim())}}`);
       }
       return m;
     });
+    const rest = out.replace(/@@MATH@@|@@ESC_DOLLAR@@/g, " ");
+    for (const e of findUnrenderedMath(rest)) found.push(e);
     return found;
   }
 
-  // The same check over a whole question: stem, given, options, answer and every text
-  // in the solution. [{ field, expr, message }], empty when every formula typesets.
+  // The same check over a whole question, only on what the app shows: stem, given,
+  // options, the answer (answer_text only when there is no solution.final_answer, as
+  // in the solution view) and every text in the solution. svg and the figure's "at"
+  // and quality_tier are not text. [{ field, expr, message }], empty when all is fine.
   function questionMathErrors(q) {
     const out = [];
     if (!q) return out;
+    const SKIP = new Set(["svg", "svg_markup", "at", "quality_tier", "id", "strategy_index"]);
     const walk = (value, field) => {
       if (typeof value === "string") {
-        if (value.indexOf("$") === -1 && value.indexOf("[[") === -1) return;
         for (const e of findMathErrors(value)) out.push({ field, ...e });
       } else if (Array.isArray(value)) {
         value.forEach((v, i) => walk(v, `${field}[${i}]`));
       } else if (value && typeof value === "object") {
         for (const [k, v] of Object.entries(value)) {
-          if (k === "svg" || k === "svg_markup") continue;
+          if (SKIP.has(k) || /_id$/.test(k)) continue;
           // core_formulas[].latex and cues[].formula are bare LaTeX, typeset whole.
           if ((k === "latex" || k === "formula") && typeof v === "string") {
             const message = mathError(v);
@@ -251,12 +293,18 @@
         }
       }
     };
+    const parsed = {};
     for (const key of ["stem_html", "given_text", "options", "answer_text", "solution"]) {
       let v = q[key];
       if (typeof v === "string" && (key === "options" || key === "solution") && /^\s*[[{]/.test(v)) {
         try { v = JSON.parse(v); } catch (_) { /* keep the string */ }
       }
-      walk(v, key);
+      parsed[key] = v;
+    }
+    const hasFinal = Boolean(parsed.solution && typeof parsed.solution === "object" && String(parsed.solution.final_answer || "").trim());
+    for (const key of ["stem_html", "given_text", "options", "answer_text", "solution"]) {
+      if (key === "answer_text" && hasFinal) continue;
+      walk(parsed[key], key);
     }
     return out;
   }
@@ -418,6 +466,7 @@
     renderKatex,
     formatRichText,
     findMathErrors,
+    findUnrenderedMath,
     questionMathErrors,
     sanitizeSvg,
     formatSeconds,
