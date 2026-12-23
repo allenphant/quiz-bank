@@ -44,8 +44,7 @@
     jumpPx: 150,       // one contact moving this far between two touch events (pinch)
     panJumpPx: 240,    // the same while panning a zoomed card, where real flicks are fast
     maxStepRatio: 1.18, // zoom change allowed per touch event
-    afterMs: 350,      // a touch landing this soon after a palm lifted is the same hand
-    loneTapPx: 120     // a fingertip this far from every other touch is its own finger
+    afterMs: 350       // a touch landing this soon after a palm lifted is the same hand
   };
 
   // Small log of times the touch screen was ignored or the page stalled, newest last,
@@ -118,26 +117,21 @@
     return "";
   }
 
-  // A single fingertip tapping a button, away from the resting hand: let its click
-  // through even while the hand is on the screen (it still can't zoom or scroll).
-  // Not while the pen itself is on the glass, where a "tap" is the writing hand.
+  // A finger on a button gets its tap, whatever the palm rules say: they only stop
+  // zoom and scroll. Not while the pen itself is on the glass, where a touch is the
+  // writing hand, and not for a touch that lands together with others.
   function isLoneButtonTap(e) {
     const Q = window.QuestionInkController;
+    if (Q && typeof Q.penBusy === "function") Q.penBusy(); // lets a stuck "pen down" release itself
     if (Q && Q._penDown) return false;
     const changed = e.changedTouches || [];
     if (changed.length !== 1) return false;
     const t = changed[0];
-    if (t.touchType === "stylus" || isPalmTouch(t)) return false;
+    if (t.touchType === "stylus") return false;
     const target = t.target && t.target.closest ? t.target : e.target;
-    if (!target || !target.closest || !target.closest(INTERACTIVE)) return false;
-    const all = e.touches || [];
-    for (let i = 0; i < all.length; i++) {
-      const o = all[i];
-      if (o.identifier === t.identifier) continue;
-      if (Math.hypot(o.clientX - t.clientX, o.clientY - t.clientY) < PALM.loneTapPx) return false;
-    }
-    return true;
+    return Boolean(target && target.closest && target.closest(INTERACTIVE));
   }
+
 
   // A tap that answers at once: an option picks as soon as the press lifts, however
   // short or long, instead of waiting for the browser's click (which iPad can hold
