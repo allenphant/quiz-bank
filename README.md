@@ -28,7 +28,7 @@
 
 ## 公式顯示檢查（寫題、匯入前必跑）
 
-`verify/render_check/check.js` 用 App 自己的 `js/formatter.js` 和同版本 KaTeX 把每個公式排一次，有排不出來（學生會看到紅字）就列出來並失敗：
+`verify/render_check/check.js` 用 App 自己的 `js/formatter.js` 和同版本 KaTeX 把每個公式排一次，有排不出來（學生會看到紅字），或公式寫法留在 `$` 外面沒被排版（`T_f`、`\frac{1}{2}`、落單的 `$`、`x^2`），就列出來並失敗。只用在題目的 JSON 或 SQL，SQL 函式本體不檢查：
 
 ```
 cd verify/render_check && npm install

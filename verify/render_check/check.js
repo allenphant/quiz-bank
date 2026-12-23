@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /*
  * 公式顯示檢查：把題目裡每個公式用 App 自己的 js/formatter.js 和同版本的 KaTeX 排一次，
- * 有任何一個排不出來（學生會看到紅字）就列出來並以 exit code 1 結束。
+ * 有任何一個排不出來（學生會看到紅字），或有公式寫法留在 $ 外面根本沒被排版
+ * （例如 T_f、\frac{1}{2}、落單的 $、x^2），就列出來並以 exit code 1 結束。
  *
  * 寫題、改題、匯入前一定要跑：
  *   cd verify/render_check && npm install   # 第一次
@@ -44,7 +45,11 @@ function checkJson(value, where, out) {
   if (Array.isArray(value)) {
     value.forEach((v, i) => checkJson(v, `${where}[${i}]`, out));
   } else if (value && typeof value === "object") {
-    for (const [k, v] of Object.entries(value)) checkJson(v, where ? `${where}.${k}` : k, out);
+    for (const [k, v] of Object.entries(value)) {
+      // ids, svg and the like are not text the app shows
+      if (/^(id|svg|svg_markup|at|quality_tier|url|href|src)$|_id$/.test(k)) continue;
+      checkJson(v, where ? `${where}.${k}` : k, out);
+    }
   } else if (typeof value === "string") {
     for (const e of F.findMathErrors(value)) out.push({ where, field: "", ...e });
   }
@@ -74,7 +79,10 @@ function sqlLiterals(sql) {
         const tag = m[0];
         const end = sql.indexOf(tag, i + tag.length);
         if (end > 0) {
-          lits.push({ text: sql.slice(i + tag.length, end), line: sql.slice(0, i).split("\n").length });
+          const body = sql.slice(i + tag.length, end);
+          // a dollar-quoted function or DO body is SQL code, not question text
+          const isCode = /;/.test(body) && /\b(begin|declare|return|returns|select|insert|update|perform)\b/i.test(body);
+          if (!isCode) lits.push({ text: body, line: sql.slice(0, i).split("\n").length });
           i = end + tag.length;
           continue;
         }
@@ -89,6 +97,8 @@ function checkSql(sql, file, out) {
   for (const { text, line } of sqlLiterals(sql)) {
     const where = `${file}:${line}`;
     const t = text.trim();
+    // SVG markup (svg_markup column) is a picture, not text with formulas
+    if (/^(<\?xml|<svg\b)/i.test(t)) continue;
     if ((t.startsWith("{") || t.startsWith("[")) && t.length > 1) {
       try {
         const parsed = JSON.parse(t);
@@ -115,11 +125,11 @@ for (const a of args) {
   else checkJson(JSON.parse(text), a === "-" ? "" : "", problems);
 }
 if (!problems.length) {
-  console.log(`OK：${args.join(", ")} 的公式都排得出來（KaTeX ${katex.version}）`);
+  console.log(`OK：${args.join(", ")} 的公式都排得出來，也沒有漏寫 $ 的公式（KaTeX ${katex.version}）`);
   process.exit(0);
 }
 for (const p of problems) {
   console.log(`✗ ${p.where}${p.field ? ` ${p.field}` : ""}：${p.message}\n    ${p.expr}`);
 }
-console.log(`\n共 ${problems.length} 個公式排不出來，修好再匯入。`);
+console.log(`\n共 ${problems.length} 個公式問題，修好再匯入。`);
 process.exit(1);
