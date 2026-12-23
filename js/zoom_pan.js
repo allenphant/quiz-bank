@@ -139,57 +139,34 @@
     return true;
   }
 
-  // Touch contacts on the screen right now (any element), for telling a fingertip tap
-  // from the patches of a hand landing together.
-  const activeTouches = new Map();
-  if (typeof window !== "undefined" && window.addEventListener) {
-    const onDown = (e) => {
-      if (e.pointerType !== "touch") return;
-      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY, t: Date.now() });
-    };
-    const onUp = (e) => { if (e.pointerType === "touch") activeTouches.delete(e.pointerId); };
-    window.addEventListener("pointerdown", onDown, { capture: true, passive: true });
-    window.addEventListener("pointerup", onUp, { capture: true, passive: true });
-    window.addEventListener("pointercancel", onUp, { capture: true, passive: true });
-  }
-
-  // A tap that answers at once: an option picks as soon as a short, still tap lifts,
-  // instead of waiting for the browser's click (which iPad can hold back after the pen,
-  // drop for a tap that drifts a little, or lose to the palm guard). Kept out:
-  // a press that moves (a scroll or a stroke starting there), a contact as big as a
-  // palm, a touch while the pen is on the glass, a touch landing together with or
-  // right beside other touches (a hand), and long presses (left to the browser).
-  // The browser's own click after a handled press is swallowed, so a multiple-choice
-  // option never toggles twice; a click with no press seen (mouse, keyboard) still works.
-  const QUICK_TAP = { slopTouch: 12, slopPen: 8, maxMsTouch: 600, maxMsPen: 800, togetherMs: 120, eatClickMs: 800 };
+  // A tap that answers at once: an option picks as soon as the press lifts, however
+  // short or long, instead of waiting for the browser's click (which iPad can hold
+  // back after the pen, drop for a tap that drifts a little, or lose to the palm
+  // guard). The palm rules only stop zoom and scroll; here only two things keep a
+  // press from picking: it moved (a scroll or a stroke starting there, or the
+  // browser took it over for scrolling), or it is a finger while the pen is on
+  // the glass (the writing hand). The browser's own click after a press is
+  // swallowed, so a multiple-choice option never toggles twice; a click with no
+  // press seen (mouse, keyboard) still works.
+  const QUICK_TAP = { slopTouch: 14, slopPen: 10, eatClickMs: 1000 };
   function bindQuickTap(el, handler) {
     if (!el) return;
     let down = null;
     let decidedAt = 0;
-    const big = (e) => e.pointerType === "touch" &&
-      Math.max(e.width || 0, e.height || 0) >= 2 * PALM.radius;
-    const handLike = (id, x, y, t0) => {
-      for (const [pid, o] of activeTouches) {
-        if (pid === id) continue;
-        if (Math.abs(o.t - t0) <= QUICK_TAP.togetherMs) return true;
-        if (Math.hypot(o.x - x, o.y - y) < PALM.minPinchDist) return true;
-      }
-      return activeTouches.size >= 4;
-    };
     el.addEventListener("pointerdown", (e) => {
       if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
       if (typeof e.button === "number" && e.button > 0) return;
-      const t0 = Date.now();
+      const Q = window.QuestionInkController;
+      if (Q && typeof Q.penBusy === "function") Q.penBusy(); // lets a stuck "pen down" release itself
       down = {
-        id: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, t: t0,
-        reject: big(e) || (e.pointerType === "touch" &&
-          (Boolean(window.QuestionInkController?._penDown) || handLike(e.pointerId, e.clientX, e.clientY, t0)))
+        id: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY,
+        reject: e.pointerType === "touch" && Boolean(Q && Q._penDown)
       };
     });
     el.addEventListener("pointermove", (e) => {
       if (!down || e.pointerId !== down.id) return;
       const slop = down.type === "pen" ? QUICK_TAP.slopPen : QUICK_TAP.slopTouch;
-      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > slop || big(e)) down.reject = true;
+      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > slop) down.reject = true;
     });
     el.addEventListener("pointercancel", (e) => {
       if (down && e.pointerId === down.id) { down = null; decidedAt = Date.now(); }
@@ -198,22 +175,11 @@
       if (!down || e.pointerId !== down.id) return;
       const d = down;
       down = null;
-      const slop = d.type === "pen" ? QUICK_TAP.slopPen : QUICK_TAP.slopTouch;
-      const held = Date.now() - d.t;
-      if (held > (d.type === "pen" ? QUICK_TAP.maxMsPen : QUICK_TAP.maxMsTouch)) return; // long press: browser decides
       decidedAt = Date.now();
-      if (d.reject || Math.hypot(e.clientX - d.x, e.clientY - d.y) > slop || big(e)) {
-        touchLog("button", d.type === "pen" ? "pen-move" : "hand");
+      const slop = d.type === "pen" ? QUICK_TAP.slopPen : QUICK_TAP.slopTouch;
+      if (d.reject || Math.hypot(e.clientX - d.x, e.clientY - d.y) > slop) {
+        touchLog("button", d.type === "pen" ? "pen-move" : "moved");
         return;
-      }
-      if (d.type === "touch") {
-        // A second contact that landed together with this one (checked again at lift).
-        for (const [pid, o] of activeTouches) {
-          if (pid !== e.pointerId && Math.abs(o.t - d.t) <= QUICK_TAP.togetherMs) {
-            touchLog("button", "hand");
-            return;
-          }
-        }
       }
       handler(e);
     });

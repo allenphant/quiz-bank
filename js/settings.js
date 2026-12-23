@@ -834,7 +834,7 @@
   };
   const TOUCH_WHY_TEXT = {
     big: "接觸面太大", many: "三點以上", close: "兩點太近", jump: "接觸點跳動",
-    pen: "剛寫完字", "after-palm": "剛放開手掌", hand: "手還在螢幕上"
+    pen: "剛寫完字", "after-palm": "剛放開手掌", hand: "手還在螢幕上", moved: "手指有滑動", "pen-move": "筆有滑動"
   };
   function renderTouchLog(box) {
     const guard = window.QBPalmGuard;
