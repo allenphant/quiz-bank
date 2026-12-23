@@ -997,19 +997,21 @@
       // (so strokes drawn over 基礎觀念 / 解題思路 buttons can be erased without accidentally clicking them!)
       const eraseOverButton = tool.mode === "eraser" && this.strokes.length > 0;
 
+      // The eraser over a button waits: a light tap presses the button, and only a
+      // drag that starts there erases ("defer", picked up in handlePointerMove).
+      const overButton = this.isInteractiveTarget(e.target);
       if (e.pointerType === "pen") {
-        if (!eraseOverButton && !isLaser && this.ignoreButtonsForPen && this.isInteractiveTarget(e.target)) return false;
-        if (isLaser && this.ignoreButtonsForPen && this.isInteractiveTarget(e.target)) return false;
+        if (overButton && this.ignoreButtonsForPen) return eraseOverButton ? "defer" : false;
         return true;
       }
       if (e.pointerType === "touch") {
         if (!tool.fingerDraw) return false;
-        if (!eraseOverButton && this.isInteractiveTarget(e.target)) return false;
+        if (overButton) return eraseOverButton ? "defer" : false;
         return true;
       }
       if (e.pointerType === "mouse") {
         if (e.button !== 0) return false;
-        if (!eraseOverButton && this.isInteractiveTarget(e.target)) return false;
+        if (overButton) return eraseOverButton ? "defer" : false;
         return true;
       }
       return false;
@@ -1070,7 +1072,21 @@
           }
         }
 
-        if (!this.shouldCapturePointer(e)) return;
+        const capture = this.shouldCapturePointer(e);
+        if (!capture) return;
+        if (capture === "defer") {
+          this._pendingErase = { id: e.pointerId, x: e.clientX, y: e.clientY, down: e };
+          return;
+        }
+        this.startPointer(e);
+      }, { passive: false });
+      this.bindMoreEvents();
+    }
+
+    // A pen (or mouse / finger-draw) press this area takes: start the stroke, eraser,
+    // lasso or laser it begins.
+    startPointer(e) {
+        const tool = this.getToolState();
         this.restoreOffscreen();
         QuestionInkController.beginGesture();
         if (e.pointerType === "pen") QuestionInkController.notePenDown();
@@ -1169,8 +1185,9 @@
           this._lastLiveEmitAt = performance.now();
           this.onLiveStroke(this.stageKey, this.currentStroke);
         }
-      }, { passive: false });
+    }
 
+    bindMoreEvents() {
       this.stageEl.addEventListener("pointermove", (e) => this.handlePointerMove(e), { passive: false });
 
       this.stageEl.addEventListener("pointerleave", () => {
@@ -1246,6 +1263,11 @@
       };
 
       this.stageEl.addEventListener("pointerup", endStroke);
+      const dropPending = (e) => {
+        if (this._pendingErase && this._pendingErase.id === e.pointerId) this._pendingErase = null;
+      };
+      this.stageEl.addEventListener("pointerup", dropPending);
+      this.stageEl.addEventListener("pointercancel", dropPending);
       this.stageEl.addEventListener("pointercancel", endStroke);
 
       // Suppress accidental button click right after erasing/drawing over an interactive button
@@ -1264,7 +1286,7 @@
       // scroll the page nor tap buttons.
       const blockPalm = (e) => {
         if (!QuestionInkController.penBusy()) return false;
-        // A lone fingertip on a button, away from the hand, still gets its tap.
+        // A finger on a button gets its tap; the palm rules only stop scrolling.
         if (e.type === "touchstart" && window.QBPalmGuard?.isLoneButtonTap(e)) return false;
         const list = e.changedTouches || e.touches || [];
         for (let i = 0; i < list.length; i++) {
@@ -1275,7 +1297,14 @@
         }
         return false;
       };
-      this.stageEl.addEventListener("touchmove", (e) => { blockPalm(e); }, { passive: false });
+      this.stageEl.addEventListener("touchmove", (e) => {
+        if (blockPalm(e)) return;
+        // The eraser pressed on a button and now dragging: erase, don't scroll.
+        if (this._pendingErase && e.cancelable) {
+          const t = e.touches && e.touches[0];
+          if (t && t.touchType === "stylus") e.preventDefault();
+        }
+      }, { passive: false });
 
       this.stageEl.addEventListener("touchstart", (e) => {
         if (blockPalm(e)) return;
@@ -1284,8 +1313,8 @@
         if (!isLaser && (this.previewMode || this.isReadOnly())) return;
         const t = e.touches && e.touches[0];
         if (t && t.touchType === "stylus") {
-          const eraseOverButton = tool.mode === "eraser" && this.strokes.length > 0;
-          if (!eraseOverButton && this.ignoreButtonsForPen && this.isInteractiveTarget(e.target)) return;
+          // On a button the pen's tap must reach it (the eraser only erases once it drags).
+          if (this.ignoreButtonsForPen && this.isInteractiveTarget(e.target)) return;
           e.preventDefault();
         }
       }, { passive: false });
@@ -1293,6 +1322,18 @@
 
     handlePointerMove(e) {
       const tool = this.getToolState();
+
+      // Eraser pressed on a button: still a tap until the pen drags away from it.
+      const pend = this._pendingErase;
+      if (pend && pend.id === e.pointerId && this.activePointerId === null) {
+        if (Math.hypot(e.clientX - pend.x, e.clientY - pend.y) > 10) {
+          this._pendingErase = null;
+          this._suppressNextClick = Date.now();
+          this.startPointer(pend.down);
+        } else {
+          return;
+        }
+      }
 
       // Live Eraser Radius Hover Indicator (Apple Pencil Hover + Mouse Hover!)
       if (tool.mode === "eraser" && !this.previewMode && !this.isReadOnly() && (e.pointerType === "mouse" || e.pointerType === "pen")) {
