@@ -1264,6 +1264,8 @@
       // scroll the page nor tap buttons.
       const blockPalm = (e) => {
         if (!QuestionInkController.penBusy()) return false;
+        // A lone fingertip on a button, away from the hand, still gets its tap.
+        if (e.type === "touchstart" && window.QBPalmGuard?.isLoneButtonTap(e)) return false;
         const list = e.changedTouches || e.touches || [];
         for (let i = 0; i < list.length; i++) {
           if (list[i].touchType !== "stylus") {
@@ -2676,8 +2678,14 @@
   const PALM_GRACE_MS = 500;
   QuestionInkController._penDown = false;
   QuestionInkController._penUpAt = 0;
+  // If the pen's lift is never seen (the area it wrote in was redrawn mid-stroke),
+  // "pen down" must not stay on and turn every finger into a palm: a pen that sends
+  // nothing for this long has left the screen.
+  const PEN_SILENT_MS = 2500;
+  QuestionInkController._penLastAt = 0;
   QuestionInkController.notePenDown = function () {
     QuestionInkController._penDown = true;
+    QuestionInkController._penLastAt = Date.now();
     try { window.dispatchEvent(new CustomEvent("qb-pen-down")); } catch (_) {}
   };
   QuestionInkController.notePenUp = function () {
@@ -2685,8 +2693,26 @@
     QuestionInkController._penUpAt = Date.now();
   };
   QuestionInkController.penBusy = function () {
+    if (QuestionInkController._penDown && Date.now() - QuestionInkController._penLastAt > PEN_SILENT_MS) {
+      QuestionInkController._penDown = false;
+      QuestionInkController._penUpAt = QuestionInkController._penLastAt;
+      try { window.QBPalmGuard?.log("pen-stuck"); } catch (_) {}
+    }
     return QuestionInkController._penDown || Date.now() - QuestionInkController._penUpAt < PALM_GRACE_MS;
   };
+  // Watch the pen on the whole page, so its lift counts wherever it lands.
+  if (typeof window !== "undefined" && window.addEventListener) {
+    const onPenAny = (e) => {
+      if (e.pointerType !== "pen") return;
+      if (e.type === "pointerup" || e.type === "pointercancel") {
+        if (QuestionInkController._penDown) QuestionInkController.notePenUp();
+      } else if (QuestionInkController._penDown) {
+        QuestionInkController._penLastAt = Date.now();
+      }
+    };
+    ["pointermove", "pointerup", "pointercancel"].forEach((t) =>
+      window.addEventListener(t, onPenAny, { capture: true, passive: true }));
+  }
 
   QuestionInkController.newGroupId = function () {
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
