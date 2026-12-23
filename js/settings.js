@@ -725,7 +725,7 @@
       <section class="settings-card">
         <h3>手掌偵測<span class="settings-tag">這台裝置</span></h3>
         <div class="settings-row">
-          <label>測試區<span class="settings-hint">用指尖、兩指、平放的手掌分別按下面的框，看本站把它當成手指還是手掌。手掌不會放大、捲動或按到按鈕</span></label>
+          <label>測試區<span class="settings-hint">用指尖、兩指、平放的手掌分別按下面的框，看本站把它當成手指還是手掌。被當成手掌時不能放大或捲動題目卡，按鈕照樣按得到</span></label>
         </div>
         <div class="palm-test-pad" data-palm-test="1">
           <div class="palm-test-out">把手指或手掌放上來</div>
@@ -815,7 +815,7 @@
       const why = guard.palmReason(fingers);
       if (why) verdict = { big: "接觸面太大", many: "三點以上同時接觸", close: "兩點靠太近" }[why] || why;
       if (fingers.length === 0) {
-        out.textContent = `這次最大半徑 ${maxR.toFixed(1)} px（${guard.settings.radius} px 以上算手掌）・${verdict ? `判定：手掌，${verdict}` : "判定：手指"}`;
+        out.textContent = `這次最大半徑 ${maxR.toFixed(1)} px（捲動、縮放 ${guard.settings.radius} px 以上算手掌；手指寫字 ${guard.settings.drawRadius || 40} px 以上不畫線）・${verdict ? `判定：手掌，${verdict}` : "判定：手指"}`;
         return;
       }
       lines.push(verdict ? `判定：手掌，${verdict}` : "判定：手指");

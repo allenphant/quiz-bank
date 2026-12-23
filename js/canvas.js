@@ -976,7 +976,7 @@
       // A contact as big as a palm never writes with finger drawing on (pointer width is
       // the contact's diameter; see the palm guard in js/zoom_pan.js).
       if (e.pointerType === "touch" && window.QBPalmGuard &&
-          Math.max(e.width || 0, e.height || 0) >= 2 * window.QBPalmGuard.settings.radius) return false;
+          Math.max(e.width || 0, e.height || 0) >= 2 * (window.QBPalmGuard.settings.drawRadius || 40)) return false;
       const tool = this.getToolState();
       const isLaser = tool.mode === "laser";
 
@@ -2716,7 +2716,8 @@
     primary.positionLassoMenu();
   };
   // Pen state for palm rejection (also read by the zoom/pan controller).
-  const PALM_GRACE_MS = 500;
+  // After the pen lifts, touches stay "the writing hand" this long (Allen's trial, Dec 23: 0.05 s).
+  const PALM_GRACE_MS = 50;
   QuestionInkController._penDown = false;
   QuestionInkController._penUpAt = 0;
   // If the pen's lift is never seen (the area it wrote in was redrawn mid-stroke),
