@@ -5348,38 +5348,90 @@
         banner.textContent = "更新中…";
       }
     };
+    // Before the reload, let the service worker download the whole new version into its own
+    // cache (sw.js install) and take over. The old copy is no longer deleted first: with it gone,
+    // a Wi-Fi that connects but never answers left the reloaded page waiting forever, and only
+    // closing the app helped. With the new copy in place the reload needs no network at all.
+    // An automatic update to the same version is tried once per stretch of time: if the reload
+    // came back to the old version (very slow network), it must not reload again and again.
+    const UPDATE_TRY_KEY = "quiz_bank_update_try";
+    const triedUpdateLately = (ver, ms) => {
+      try {
+        const t = JSON.parse(sessionStorage.getItem(UPDATE_TRY_KEY) || "null");
+        return Boolean(t && t.ver === ver && Date.now() - (t.at || 0) < ms);
+      } catch (_) { return false; }
+    };
+    const noteUpdateTry = (ver) => {
+      try { sessionStorage.setItem(UPDATE_TRY_KEY, JSON.stringify({ ver, at: Date.now() })); } catch (_) {}
+    };
+    let requiredUpdating = false;
+    const setUpdateStatus = (text) => {
+      const banner = document.getElementById("updateBannerReloadBtn");
+      if (banner && hardReloading) banner.textContent = text;
+      const status = document.getElementById("forceUpdateStatus");
+      if (status && requiredUpdating) status.textContent = text;
+    };
+    const waitForWorker = (worker, ms) => new Promise((resolve) => {
+      if (!worker || worker.state === "activated" || worker.state === "redundant") return resolve();
+      const timer = setTimeout(resolve, ms);
+      worker.addEventListener("statechange", () => {
+        if (worker.state === "activated" || worker.state === "redundant") {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+    });
+    const prepareNewVersion = async () => {
+      if (!("serviceWorker" in navigator)) return;
+      const reg = await Promise.race([
+        navigator.serviceWorker.getRegistration().catch(() => null),
+        new Promise((r) => setTimeout(() => r(null), 3000))
+      ]);
+      if (!reg) return;
+      await settleWithin(() => reg.update(), 8000);
+      const worker = reg.installing || reg.waiting;
+      if (!worker) return;
+      setUpdateStatus("下載新版中…");
+      reg.waiting?.postMessage({ type: "SKIP_WAITING" });
+      await waitForWorker(worker, 25000);
+    };
     const performHardReload = async () => {
       if (hardReloading) return;
       hardReloading = true;
       markUpdateButtonsBusy();
+      document.getElementById("forceUpdateRetryBtn")?.classList.add("hidden");
       // Come back to the same chapter page or question after the reload.
       try { rememberViewForReload(); } catch (_) {}
       const url = new URL(window.location.href);
       url.searchParams.set("r", String(Date.now()));
       const go = () => window.location.replace(url.toString());
-      // Last resort: if anything below still hangs, reload anyway.
-      const fallback = setTimeout(go, 8000);
       try { timeTracker?.flush(); } catch (_) {}
       // Save what was just written (it also stays in this device's queue if this runs out).
       await settleWithin(() => sync?.flushAllPending(), 4000);
-      await settleWithin(async () => {
-        if ("caches" in window) {
-          const keys = await caches.keys();
-          await Promise.all(keys.filter((k) => k.startsWith("quiz-bank-shell-")).map((k) => caches.delete(k)));
-        }
-      }, 1500);
-      await settleWithin(async () => {
-        if ("serviceWorker" in navigator) {
-          const reg = await navigator.serviceWorker.getRegistration();
-          if (reg) {
-            await settleWithin(() => reg.update(), 2500);
-            reg.waiting?.postMessage({ type: "SKIP_WAITING" });
-          }
-        }
-      }, 3000);
-      clearTimeout(fallback);
+      await settleWithin(() => prepareNewVersion(), 35000);
+      setUpdateStatus("重新開啟中…");
       go();
+      // Still here: the new page has not arrived. Ask once more, then stop waiting and let the
+      // student try again with a tap (the app keeps working on the old version meanwhile).
+      setTimeout(go, 15000);
+      setTimeout(() => {
+        hardReloading = false;
+        const banner = document.getElementById("updateBannerReloadBtn");
+        if (banner) {
+          banner.disabled = false;
+          banner.textContent = "再試一次";
+        }
+        document.getElementById("forceUpdateRetryBtn")?.classList.remove("hidden");
+        const status = document.getElementById("forceUpdateStatus");
+        if (status && requiredUpdating) status.textContent = "網路太慢，新版還沒下載好。你寫的都存在這台平板上。";
+        if (!requiredUpdating) {
+          updateBannerDismissed = false;
+          document.getElementById("updateBanner")?.classList.add("show");
+          showToast("網路太慢，更新沒有完成，等一下再按「再試一次」", null, { error: true });
+        }
+      }, 35000);
     };
+    window.__PERFORM_HARD_RELOAD__ = performHardReload;
 
     const syncPopUpdateBtn = document.getElementById("syncPopUpdateBtn");
     syncPopUpdateBtn?.addEventListener("click", () => {
@@ -5415,7 +5467,6 @@
 
     // 必要更新: stop new writing, let the stroke in progress finish, keep everything on this
     // device (sync.uploadsHeld: no upload from this old copy), then reload into the new version.
-    let requiredUpdating = false;
     const penIsDown = () => {
       let down = false;
       const look = (c) => { if (c && (c.currentStroke || (c.activePointerId !== null && c.activePointerId !== undefined))) down = true; };
@@ -5436,9 +5487,21 @@
       const until = Date.now() + 5000;
       while (penIsDown() && Date.now() < until) await new Promise((r) => setTimeout(r, 120));
       await new Promise((r) => setTimeout(r, 300));
+      const target = versionInfoCache?.version || "required";
+      if (triedUpdateLately(target, 2 * 60000)) {
+        // Came back on the old version right after an update: wait for a tap instead of looping.
+        if (status) status.textContent = "已存好。網路太慢，新版還沒下載好，按下面的按鈕再試一次。";
+        document.getElementById("forceUpdateRetryBtn")?.classList.remove("hidden");
+        return;
+      }
+      noteUpdateTry(target);
       if (status) status.textContent = "已存好，正在更新到新版…";
       performHardReload();
     };
+    document.getElementById("forceUpdateRetryBtn")?.addEventListener("click", () => {
+      noteUpdateTry(versionInfoCache?.version || "required");
+      performHardReload();
+    });
     window.__START_REQUIRED_UPDATE__ = startRequiredUpdate;
 
     // Offline work waits for the version check before it uploads (js/supabase_sync.js).
@@ -5529,7 +5592,8 @@
       if (info?.version && localVer && info.version !== localVer) {
         if (isRequiredUpdate(info)) {
           startRequiredUpdate();
-        } else if (safeToAutoUpdate()) {
+        } else if (safeToAutoUpdate() && !triedUpdateLately(info.version, 10 * 60000)) {
+          noteUpdateTry(info.version);
           showToast("有新版本，正在自動更新…");
           performHardReload();
         } else {
@@ -5669,7 +5733,9 @@
       // Admins land on the same answering view as students (Allen, Dec 12);
       // the back office is one tap away in the left menu or the 管理後台 button.
       await openSubjectHub();
-      await restoreViewAfterReload();
+      // Going back to the page from before an update may need the network; on a very slow one
+      // stop waiting after 8 s so the loading screen closes (the page opens when it arrives).
+      await Promise.race([restoreViewAfterReload(), new Promise((r) => setTimeout(r, 8000))]);
       try { await openVocabFromLink(); } catch (_) {}
       if (isOfflineBoot) {
         showToast("已啟用離線模式，可正常作答並在連網後自動同步");
@@ -6076,6 +6142,8 @@
       if (!sync?.user) showView("login");
     } finally {
       setAppLoader(false);
+      // The start-up check in index.html stops here (or removes its 重新載入 card).
+      try { window.__QB_BOOT_DONE__?.(); } catch (_) {}
     }
   }
 
