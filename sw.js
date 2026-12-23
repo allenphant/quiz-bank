@@ -57,6 +57,42 @@ const CDN_PRECACHE_ASSETS = [
   SUPABASE_SDK_URL
 ];
 
+// No request may wait forever: on a Wi-Fi that connects but never answers, the page used
+// to sit there until the app was closed. fetchWithin gives up after ms and cancels the request.
+const NET_WAIT_MS = 20000;   // a file nothing else can stand in for (no copy on this device)
+const INSTALL_WAIT_MS = 20000;
+function fetchWithin(input, ms, init = {}) {
+  const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = setTimeout(() => ctrl?.abort(), ms);
+  const p = fetch(input, ctrl ? { ...init, signal: ctrl.signal } : init);
+  return p.then(
+    (res) => { clearTimeout(timer); return res; },
+    (err) => { clearTimeout(timer); throw err; }
+  );
+}
+
+// Shown instead of a blank or "Offline" page when the app's page itself could not be loaded
+// and this device has no copy. One tap tries again; it never reloads by itself.
+function recoveryPage() {
+  const html = `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>練習題庫</title>
+<style>
+html,body{margin:0;height:100%;font-family:-apple-system,"Noto Sans TC",sans-serif;background:#fff;color:#18181b}
+@media (prefers-color-scheme: dark){html,body{background:#09090b;color:#fafafa}}
+.box{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;box-sizing:border-box;text-align:center}
+h1{font-size:20px;margin:0}p{margin:0;font-size:15px;opacity:.75;max-width:420px;line-height:1.6}
+button{font:inherit;font-size:16px;padding:12px 28px;border-radius:10px;border:0;background:#18181b;color:#fff}
+@media (prefers-color-scheme: dark){button{background:#fafafa;color:#09090b}}
+</style></head><body><div class="box">
+<h1>網路太慢，App 沒有開起來</h1>
+<p>你寫過的作答和筆跡都還在這台裝置上，不會不見。網路順了以後按下面的按鈕再試一次。</p>
+<button type="button" onclick="var u=new URL(location.href);u.searchParams.set('r',Date.now());location.replace(u.toString())">重新載入</button>
+</div></body></html>`;
+  return new Response(html, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const shell = await caches.open(SHELL_CACHE);
@@ -64,7 +100,7 @@ self.addEventListener("install", (event) => {
       LOCAL_SHELL_ASSETS.map(async (url) => {
         // Scripts and styles are kept under the versioned address index.html uses.
         const versioned = /\.(js|css)$/.test(url) ? `${url}?v=${ASSET_V}` : url;
-        const res = await fetch(new Request(versioned, { cache: "reload" }));
+        const res = await fetchWithin(new Request(versioned, { cache: "reload" }), INSTALL_WAIT_MS);
         if (res && res.ok) await shell.put(shellKey(new URL(versioned, self.location.href)), res);
       })
     );
@@ -76,7 +112,7 @@ self.addEventListener("install", (event) => {
         const existing = await cdn.match(url);
         if (existing) return;
         try {
-          const res = await fetch(url, { mode: "cors" });
+          const res = await fetchWithin(url, INSTALL_WAIT_MS, { mode: "cors" });
           if (res && res.ok) {
             await cdn.put(url, res);
             return;
@@ -99,11 +135,13 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(
-      keys
-        .filter((k) => k.startsWith("quiz-bank-shell-") && k !== SHELL_CACHE)
-        .map((k) => caches.delete(k))
-    );
+    // Keep the version just before this one: a page that was still opening on it when this
+    // worker took over can finish loading its own files (see shellExact) instead of waiting
+    // on the network. Anything older is deleted.
+    const older = keys
+      .filter((k) => k.startsWith("quiz-bank-shell-") && k !== SHELL_CACHE)
+      .sort((a, b) => compareShellNames(b, a));
+    await Promise.all(older.slice(1).map((k) => caches.delete(k)));
     // Drop older CDN caches (e.g. the unpinned supabase-js@2 copy) once the new one holds the SDK,
     // so an offline update never leaves the app without its libraries.
     const cdn = await caches.open(CDN_CACHE);
@@ -133,6 +171,29 @@ function shellKey(url) {
   return key.toString();
 }
 
+function compareShellNames(a, b) {
+  const pa = a.replace("quiz-bank-shell-", "").split(".").map(Number);
+  const pb = b.replace("quiz-bank-shell-", "").split(".").map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+// The exact file asked for. A versioned script or style (?v=) may also come from the kept
+// older version's cache: it is that very version's file, so nothing gets mixed.
+async function shellExact(shell, key, versioned) {
+  const hit = await shell.match(key);
+  if (hit || !versioned) return hit;
+  for (const name of await caches.keys()) {
+    if (!name.startsWith("quiz-bank-shell-") || name === SHELL_CACHE) continue;
+    const old = await (await caches.open(name)).match(key);
+    if (old) return old;
+  }
+  return undefined;
+}
+
 function isCdnAsset(url) {
   return (
     url.hostname === "cdn.jsdelivr.net"
@@ -159,7 +220,7 @@ self.addEventListener("fetch", (event) => {
       const cached = await cdn.match(req, { ignoreSearch: false });
       if (cached) return cached;
       try {
-        const res = await fetch(req);
+        const res = await fetchWithin(req, NET_WAIT_MS);
         if (res && (res.ok || res.type === "opaque")) {
           cdn.put(req, res.clone());
         }
@@ -179,14 +240,14 @@ self.addEventListener("fetch", (event) => {
       const shell = await caches.open(SHELL_CACHE);
       const key = shellKey(url);
       const versioned = url.searchParams.has("v");
-      const exact = await shell.match(key);
+      const exact = await shellExact(shell, key, versioned);
       // Any older copy of the same file, used only when the network fails.
       const loose = exact ? null : (
         (await shell.match(req, { ignoreSearch: true }))
         || (req.mode === "navigate" ? await shell.match(new URL("./index.html", self.location.href).toString()) : null)
       );
 
-      const netPromise = fetch(req, { cache: "no-cache" }).then((res) => {
+      const netPromise = fetchWithin(req, NET_WAIT_MS, { cache: "no-cache" }).then((res) => {
         if (res && res.ok) {
           shell.put(key, res.clone());
           if (req.mode === "navigate") {
@@ -203,6 +264,8 @@ self.addEventListener("fetch", (event) => {
         try {
           return await netPromise;
         } catch (_) {
+          // Offline or no answer within NET_WAIT_MS: an older copy if there is one, otherwise an
+          // error, so the page's start-up check (index.html) can offer 重新載入 instead of waiting.
           return loose || new Response("Offline", { status: 503, statusText: "Offline" });
         }
       }
@@ -222,6 +285,7 @@ self.addEventListener("fetch", (event) => {
       try {
         return await netPromise;
       } catch (_) {
+        if (req.mode === "navigate") return recoveryPage();
         return new Response("Offline", { status: 503, statusText: "Offline" });
       }
     })());

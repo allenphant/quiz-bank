@@ -2377,6 +2377,18 @@ code { overflow-wrap: anywhere; }
 .force-update-title { font-size: 17px; font-weight: 700; }
 .force-update-text { margin: 0; font-size: 14px; line-height: 1.6; color: var(--fg-muted); }
 .force-update-status { margin: 0; font-size: 13px; font-weight: 600; }
+.force-update-retry {
+  margin-top: 4px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 10px 24px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--primary);
+  color: var(--primary-fg);
+  cursor: pointer;
+}
 
 /* Background Update Prompt Banner (Plan B) */
 .update-banner {
