@@ -5487,7 +5487,7 @@
       const until = Date.now() + 5000;
       while (penIsDown() && Date.now() < until) await new Promise((r) => setTimeout(r, 120));
       await new Promise((r) => setTimeout(r, 300));
-      const target = versionInfoCache?.version || "required";
+      const target = `required:${versionInfoCache?.version || ""}`;
       if (triedUpdateLately(target, 2 * 60000)) {
         // Came back on the old version right after an update: wait for a tap instead of looping.
         if (status) status.textContent = "已存好。網路太慢，新版還沒下載好，按下面的按鈕再試一次。";
@@ -5499,7 +5499,7 @@
       performHardReload();
     };
     document.getElementById("forceUpdateRetryBtn")?.addEventListener("click", () => {
-      noteUpdateTry(versionInfoCache?.version || "required");
+      noteUpdateTry(`required:${versionInfoCache?.version || ""}`);
       performHardReload();
     });
     window.__START_REQUIRED_UPDATE__ = startRequiredUpdate;
