@@ -39,12 +39,17 @@
   // "hand", not "pinch" or "pan", even when the Pencil is not down yet.
   // Safari reports Touch.radiusX/radiusY in CSS px (iPadOS majorRadius).
   const PALM = {
-    radius: 40,        // contact radius at or above this is a palm, not a fingertip
+    // Contact radius (CSS px) at or above which a touch counts as a palm for scrolling
+    // and zooming. Allen's trial value (Dec 23): 200, so a thumb lying flat still
+    // scrolls; at this size the rule almost never applies.
+    radius: 200,
+    // Finger drawing keeps its own, smaller limit: a palm must not draw a line.
+    drawRadius: 40,
     minPinchDist: 45,  // two fingertips can't start closer than this; a palm's patches can
     jumpPx: 200,       // one contact moving this far between two touch events (pinch)
     panJumpPx: 240,    // the same while panning a zoomed card, where real flicks are fast
     maxStepRatio: 1.18, // zoom change allowed per touch event
-    afterMs: 350,      // a touch landing this soon after a palm lifted is the same hand
+    afterMs: 50,       // a touch landing this soon after a palm lifted is the same hand (Allen's trial: 0.05 s)
     // Two fingers down are not judged by size or spacing: how they move decides.
     // A pinch is the gap between them opening or closing (more than the pair sliding
     // along together); a palm's patches stay put, slide together or jump.
@@ -52,7 +57,7 @@
     pinchVsSlide: 0.8,     // ...and by at least this share of how far the pair slid
     pinchDecideMs: 900,    // still undecided after this long: a resting hand
     pinchJumpPx: 110,      // a contact jumping this far before the pinch is decided
-    pinchPalmRadius: 60,   // a contact this big is a palm even in a two-finger press
+    pinchPalmRadius: 200,  // a contact this big is a palm even in a two-finger press
     pinchMinDist: 60       // zoom is measured from at least this gap, so a pinch that
                            // starts with the fingers almost touching zooms smoothly
   };
