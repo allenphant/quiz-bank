@@ -59,6 +59,15 @@
     const db = new PGlite(name, { relaxedDurability: true });
     const seeded = (await db.query("select to_regclass('public.vocab_words') is not null ok")).rows[0].ok;
     const be = await makeBackend(db, seeded ? {} : await seedJson(), { onLog: (x) => note("db refused", x) });
+    // Only 700 of the 5862 words are in the seed: give each word distractors that are here too,
+    // or the options list comes out short and the answer's position is wrong (a stand-in fault, not the app's).
+    const short = "exists (select 1 from unnest(v.mean_d) d where not exists (select 1 from vocab_words x where x.id = d))";
+    if ((await db.query(`select count(*)::int n from vocab_words v where ${short}`)).rows[0].n) {
+      await db.exec(`update vocab_words v set mean_d = (select array_agg(id) from (select x.id from vocab_words x where x.id <> v.id and x.pos = v.pos and x.zh <> v.zh order by md5(x.id || v.id) limit 3) t)
+        where ${short} and (select count(*) from vocab_words x where x.id <> v.id and x.pos = v.pos and x.zh <> v.zh) >= 3;
+        update vocab_words v set is_active = false, mean_d = array[v.id,v.id,v.id] where ${short};
+        delete from vocab_daily; delete from vocab_progress;`);
+    }
     window.__DRY_DB__ = be;
     return be;
   })().catch((e) => { note("stand-in failed", String(e?.stack || e)); throw e; }));
