@@ -439,6 +439,17 @@
     return String(html || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   }
 
+  // One line of a stem for a list: no figures, tables or line breaks, formulas typeset.
+  function stemPreviewHtml(html) {
+    const flat = String(html || "")
+      .replace(/<(svg|figure|table)\b[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<\/?(?:br|p|div|span|ul|ol|li|strong|b|i|em|u|img|h[1-6]|hr|small|a|code)(?:\s[^<>]*)?\/?>/gi, " ")
+      .replace(/\$\$/g, "$")
+      .replace(/\s+/g, " ")
+      .trim();
+    return formatRichText(flat);
+  }
+
   function visibleTextLength(raw) {
     const plain = stripHtml(raw)
       .replace(/\$\$?/g, "")
@@ -491,6 +502,7 @@
     formatShortDate,
     formatMonthDay,
     stripHtml,
+    stemPreviewHtml,
     visibleTextLength,
     optionsBelowPad,
     getTypeLabel,
