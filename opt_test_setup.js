@@ -1,5 +1,6 @@
 (function(){
   var F=window.ChemFormat, uid="00000000-0000-4000-8000-000000000001", stu="00000000-0000-4000-8000-000000000002";
+  try{localStorage.setItem("quiz_bank_device_settings_v1",JSON.stringify({themeMode:"light"}));localStorage.setItem("quiz_dock_tour_seen_v1","1")}catch(e){} document.documentElement.setAttribute("data-theme","light");
   var H=location.hash.slice(1), P=new URLSearchParams(location.search);
   window.__OLDGEO__={};
   function Q(id,type,stem,opts,keys,extra){ return Object.assign({id:id,subject_id:"sub",chapter_id:"ch",row_id:"r1",variant_label:"例",label:id,sort_order:1,question_type:type,tags:[],stem_html:stem,given_text:"",svg_markup:"",options:opts,answer_text:"",answer_keys:keys,solution:{final_answer:"(C)",steps:[{title:"Step 1",body:"$1+1=2$"}],prerequisite_concepts:["觀念"],thinking_strategy:["想一想"]},is_active:true,is_exam_only:false,review_status:"published",version:1},extra||{}); }
@@ -35,7 +36,7 @@
   var G=window.__OLDGEO__;
   function inkFor(id){ var g=G[id],p=g.pad; 
     if(id==="t1") return [line([[g.stem[0],g.stem[1]+26],[g.stem[0]+200,g.stem[1]+26]],"#2563eb"),ring(g.opts[2],"#2563eb"),line([[g.opts[4][0]+6,g.opts[4][1]+6],[g.opts[4][0]+30,g.opts[4][1]+30]],"#2563eb"),box([p[0]+10,p[1]+30,p[0]+60,p[1]+80],"#0d9488")].concat(word(p[0]+90,p[1]+40,8));
-    if(id==="t2") return word(300,g.opts[2][1]+8,6).concat(word(300,g.opts[4][1]+4,6),word(300,p[1]+6,6),word(300,p[1]+50,6));
+    if(id==="t2") return word(300,g.opts[3][1]+20,6).concat(word(300,g.opts[4][1]+8,6),word(420,g.opts[4][1]+36,6),word(300,p[1]+6,6),word(300,p[1]+50,6));
     if(id==="t3") return [ring(g.opts[1],"#2563eb"),box([p[0]+10,p[1]+30,p[0]+60,p[1]+80],"#0d9488")];
     if(id==="t5") return [line([[g.opts[0][0]+20,g.opts[0][1]+8],[g.opts[0][0]+30,g.opts[0][3]-6],[g.opts[0][0]+60,g.opts[0][1]+4]],"#2563eb")];
     return word(p[0]+30,p[1]+40,5); }
