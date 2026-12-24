@@ -3829,6 +3829,21 @@ body.app-is-offline [data-action="save-note"] {
 }
 
 
+/* iPad held upright: the drawing tools keep their words, the other buttons are icons, so it all
+   fits on one row and no button moves when the tool changes. Below 800px (iPad mini) icons only. */
+@media (min-width: 641px) and (max-width: 1000px) {
+  .pencil-dock { flex-wrap: nowrap; justify-content: flex-start; gap: 3px; padding: 5px 6px; border-radius: 999px; }
+  .pencil-dock .dock-group { flex-wrap: nowrap; gap: 2px; }
+  .pencil-dock .dock-group[aria-label="筆色"] { gap: 4px; }
+  .pencil-dock .dock-btn { padding: 5px 6px; gap: 3px; }
+  .pencil-dock .dock-btn:not([data-tool]):not(#dockFinger):not(#examDockFinger) { padding: 5px 7.5px; }
+  .pencil-dock .dock-btn:not([data-tool]):not(#dockFinger):not(#examDockFinger) .dock-text { display: none; }
+}
+@media (min-width: 641px) and (max-width: 800px) {
+  .pencil-dock .dock-btn[data-tool] { padding: 5px 9px; }
+  .pencil-dock .dock-btn[data-tool] .dock-text { display: none; }
+}
+
 /* 條件 → 公式 arrows (js/cue_arrows.js). The overlay covers the card in its own layout
    pixels, takes no touches (the pen writes through it) and shows only while 解題思路 is open. */
 .q-card.cue-host { position: relative; }
