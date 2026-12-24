@@ -181,23 +181,56 @@
     }
 
     // ---------------------------------------------------------------- numbers
+    // 每一題最近一次的對錯，練習和模擬考都算。模擬考答對的題目不會留下練習紀錄
+    // （只有答錯的才收進錯題本），只看練習紀錄的話，考卷就只剩下答錯的。
+    // Returns Map: question id -> true / false.
+    verdicts() {
+      const { attempts, activity, sessions } = this.data;
+      const byId = this.sync.catalog.byQuestionId;
+      const time = (v) => new Date(v || 0).getTime() || 0;
+      // When the practice answer was marked. The record's own time also moves with a star or a few
+      // seconds of reading, so it is only used when the answer log can't be read (offline).
+      const marked = new Map();
+      for (const e of activity?.events || []) {
+        if (e.source !== "practice") continue;
+        marked.set(e.question_id, Math.max(marked.get(e.question_id) || 0, time(e.answered_at)));
+      }
+      const last = new Map();
+      const put = (qid, ok, at) => {
+        if (typeof ok !== "boolean" || !byId?.get(qid)) return;
+        const cur = last.get(qid);
+        if (!cur || at >= cur.at) last.set(qid, { ok, at });
+      };
+      for (const att of Object.values(attempts)) {
+        if (!att?.question_id) continue;
+        put(att.question_id, att.is_correct, activity
+          ? marked.get(att.question_id) || 0
+          : time(att.student_updated_at || att.updated_at));
+      }
+      for (const x of sessions) {
+        const at = time(x.submitted_at || x.updated_at);
+        for (const [qid, r] of Object.entries(x.item_results || {})) put(qid, r?.is_correct, at);
+      }
+      return new Map([...last].map(([qid, v]) => [qid, v.ok]));
+    }
+
     stats() {
       const { attempts, tokens, activity } = this.data;
       const s = this.sync;
-      const done = [];
+      const verdicts = this.verdicts();
+      const done = new Set(verdicts.keys());
       for (const att of Object.values(attempts)) {
         if (!att?.question_id || !s.catalog.byQuestionId?.get(att.question_id)) continue;
-        if (this.d.isAttemptDone(att)) done.push(att);
+        if (this.d.isAttemptDone(att)) done.add(att.question_id);
       }
-      const judged = done.filter((a) => typeof a.is_correct === "boolean");
-      const correct = judged.filter((a) => a.is_correct).length;
+      const correct = [...verdicts.values()].filter(Boolean).length;
       const days = new Set((activity?.events || []).map((e) => e.answered_on));
       return {
         balance: tokens ? this.d.tokenBalance(tokens) : null,
-        doneCount: done.length,
-        judgedCount: judged.length,
+        doneCount: done.size,
+        judgedCount: verdicts.size,
         correctCount: correct,
-        accuracy: judged.length ? Math.round((correct / judged.length) * 100) : null,
+        accuracy: verdicts.size ? Math.round((correct / verdicts.size) * 100) : null,
         practiceDays: activity ? days.size : null
       };
     }
@@ -403,18 +436,16 @@ ${settingsBtn}
       return this.chartShell("代幣累積", body, `現在有 ${bal} 代幣。點圓點看那天的數字。`);
     }
 
-    // 各章答對率：已經判定對錯的題目裡答對幾成（每題算最近一次）
+    // 各章答對率：已經判定對錯的題目裡答對幾成（每題算最近一次，模擬考也算）
     chapterChartHtml() {
       const s = this.sync;
       const byCh = new Map();
-      for (const att of Object.values(this.data.attempts)) {
-        if (typeof att?.is_correct !== "boolean") continue;
-        const q = s.catalog.byQuestionId?.get(att.question_id);
-        if (!q) continue;
+      for (const [qid, ok] of this.verdicts()) {
+        const q = s.catalog.byQuestionId.get(qid);
         const key = q.chapter_id;
         const cur = byCh.get(key) || { n: 0, ok: 0 };
         cur.n += 1;
-        if (att.is_correct) cur.ok += 1;
+        if (ok) cur.ok += 1;
         byCh.set(key, cur);
       }
       if (!byCh.size) return this.chartShell("各章答對率", `<div class="pf-chart-empty">寫完題目、對過答案之後，這裡會列出每一章答對幾成。</div>`, "", "wide");
@@ -434,7 +465,7 @@ ${settingsBtn}
           <div class="pf-hbar-track"><span class="pf-hbar-fill" style="width:${Math.max(r.pct, r.pct ? 2 : 0)}%"></span></div>
           <div class="pf-hbar-val"><strong>${r.pct}%</strong><span>${r.ok}/${r.n} 題</span></div>
         </div>`).join("")}</div>`;
-      return this.chartShell("各章答對率", body, "每一題算最近一次作答。", "wide");
+      return this.chartShell("各章答對率", body, "每一題算最近一次作答，模擬考也算在內。", "wide");
     }
 
     chartShell(title, body, cap, extra = "") {
