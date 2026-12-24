@@ -29,7 +29,7 @@ const list = [
     document.getElementById("g").appendChild(box);
     const f = box.querySelector("iframe");
     const lines = await new Promise((done) => {
-      const on = (e) => { if (e.source === f.contentWindow && e.data.calcCheck) { removeEventListener("message", on); done(e.data.calcCheck); } };
+      const on = (e) => { if (e.source === f.contentWindow && e.data && e.data.calcCheck) { removeEventListener("message", on); done(e.data.calcCheck); } };
       addEventListener("message", on);
       setTimeout(() => done(["FAIL 40 秒沒有回應"]), 40000);
       f.src = `preview.html?check=1${s}${page}`;
