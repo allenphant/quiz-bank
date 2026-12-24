@@ -32,7 +32,7 @@ const list = [
       const on = (e) => { if (e.source === f.contentWindow && e.data && e.data.calcCheck) { removeEventListener("message", on); done(e.data.calcCheck); } };
       addEventListener("message", on);
       setTimeout(() => done(["FAIL 40 秒沒有回應"]), 40000);
-      f.src = `preview.html?check=1${s}${page}`;
+      f.src = `preview.html?check=1${s}${page}&t=${Date.now()}`; // t: past the 10-minute copy GitHub Pages lets browsers keep
     });
     bad += lines.filter((l) => l.startsWith("FAIL")).length;
     good += lines.filter((l) => l.startsWith("ok")).length;
