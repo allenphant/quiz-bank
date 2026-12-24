@@ -20,7 +20,12 @@
   window.addEventListener("error", (e) => note("js error", (e.message || "resource") + " " + (e.filename || e.target?.src || "") + ":" + (e.lineno || "")), true);
   window.addEventListener("unhandledrejection", (e) => note("unhandled", String(e.reason?.stack || e.reason).slice(0, 400)));
   for (const k of ["error", "warn"]) { const o = console[k]; console[k] = (...a) => { note("console." + k, a.map((x) => x?.message || (typeof x === "string" ? x : JSON.stringify(x))).join(" ").slice(0, 300)); o.apply(console, a); }; }
-  try { navigator.serviceWorker.register = () => Promise.reject(new Error("off in the dry run")); } catch (_) {}
+  // No service worker here (offline start is tested by verify/sw_hang); a reminder card still needs one that is "ready".
+  try {
+    const reg = { pushManager: { getSubscription: async () => null, subscribe: async () => { throw new Error("no push in the dry run"); } }, showNotification: async () => {}, addEventListener() {}, update: async () => {} };
+    navigator.serviceWorker.register = () => Promise.reject(new Error("off in the dry run"));
+    Object.defineProperty(navigator.serviceWorker, "ready", { value: Promise.resolve(reg) });
+  } catch (_) {}
 
   const b64 = (s) => btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const signIn = () => {
