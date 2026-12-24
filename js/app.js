@@ -62,7 +62,11 @@
   };
 
   function forEachInkController(fn) {
-    state.inkControllers.forEach((c) => c && fn(c));
+    state.inkControllers.forEach((c) => {
+      if (!c) return;
+      fn(c);
+      if (c.optPeer) fn(c.optPeer);
+    });
     state.solInkControllers.forEach((c) => c && fn(c));
     state.assistInkControllers.forEach((group) => {
       if (!group) return;
@@ -3547,6 +3551,8 @@
         }).join("")}</div>`
       : "";
 
+    const optsBelow = F.optionsBelowPad(q);
+
     const svgClean = F.sanitizeSvg(q.svg_markup);
     const statusMeta = getQuestionStatusMeta(att, q);
     const hasHistoryInitially = (att.attempt_count || 1) > 1;
@@ -3650,12 +3656,17 @@
                   </div>
                   ${svgClean ? `<div class="q-svg-box">${svgClean}</div>` : ""}
                 </div>
-                ${optionsHtml}
+                ${optsBelow ? "" : optionsHtml}
               </div>
               <div class="q-pad" style="height:${att.pad_height || 260}px;">
                 <span class="q-pad-label">手寫作答與筆記區（支援 Apple Pencil 直接書寫）</span>
               </div>
             </div>
+            ${optsBelow ? `
+            <div class="opt-ink-stage" data-opt-ink>
+              <canvas class="q-canvas"></canvas>
+              ${optionsHtml}
+            </div>` : ""}
           </div>
         </div>
 
@@ -3898,7 +3909,7 @@
     inkNotReadyQids.add(q.id);
     slideEl.addEventListener("pointerdown", (e) => {
       if (e.pointerType !== "pen" && !(e.pointerType === "touch" && state.tool.fingerDraw)) return;
-      if (!inkNotReadyQids.has(q.id) || !e.target.closest(".q-stage, .assist-section, .sol-ink-stage")) return;
+      if (!inkNotReadyQids.has(q.id) || !e.target.closest(".q-stage, .opt-ink-stage, .assist-section, .sol-ink-stage")) return;
       const now = Date.now();
       if (now - (bindQuestionCard._lastWaitToast || 0) < 2500) return;
       bindQuestionCard._lastWaitToast = now;
@@ -3908,6 +3919,7 @@
     const sizerEl = slideEl.querySelector(".q-stage-sizer");
     const canvasEl = stageEl?.querySelector(".q-canvas");
     const padEl = stageEl?.querySelector(".q-pad");
+    const optStageEl = slideEl.querySelector("[data-opt-ink]");
 
     let solInk = null;
     let assistBarInk = null;
@@ -4008,7 +4020,7 @@
       },
       onChange: () => commitCombinedStrokes(),
       // Let one pen stroke run across the question, the guide bar/panels and the solution notes.
-      getHandoffTargets: () => [ink, assistBarInk, conceptInk, hintInk, solInk].filter(Boolean)
+      getHandoffTargets: () => [ink, ink.optPeer, assistBarInk, conceptInk, hintInk, solInk].filter(Boolean)
     };
 
     const ink = new window.QuestionInkController({
@@ -4018,9 +4030,14 @@
       sizerEl,
       canvasEl,
       padEl,
+      optionStageEl: optStageEl,
+      optionCanvasEl: optStageEl?.querySelector(".q-canvas"),
+      // While an answer can still be picked, a pen tap on an option picks it.
+      penTapsOptions: () => !sync.isViewingStudent() && !(att.is_revealed && canAutoMark(q)),
       ...sharedInkHooks
     });
     ink.setFingerDrawMode(state.tool.fingerDraw);
+    ink.optPeer?.setFingerDrawMode(state.tool.fingerDraw);
     state.inkControllers.set(q.id, ink);
 
     // Mount dedicated Ink Layers for Assist Bar (collapsed/always-visible) + Concept + Hint Panels
@@ -4523,6 +4540,7 @@
     // Never clobber strokes that the user ALREADY drew on this card while async hydration was in flight!
     const liveStrokeCount =
       (ink?.strokes?.length || 0)
+      + (ink?.optPeer?.strokes?.length || 0)
       + (solInk?.strokes?.length || 0)
       + (assistGroup.bar?.strokes?.length || 0)
       + (assistGroup.concept?.strokes?.length || 0)
@@ -5277,6 +5295,7 @@
       const ag = state.assistInkControllers.get(activeQ.id) || {};
       const fallbacks = [
         state.inkControllers.get(activeQ.id),
+        state.inkControllers.get(activeQ.id)?.optPeer,
         ag.bar,
         ag.concept,
         ag.hint,
