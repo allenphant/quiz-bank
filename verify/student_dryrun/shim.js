@@ -4,6 +4,7 @@
   called: the address below does not exist, and anything else that looks like Supabase is refused.
     #k=<key>                 opens the packed questions (seed.enc.json)
     ?as=1|3|9                student 1 (化學), 3 (化學 + 物理) or the made-up teacher;  ?reset=1 starts over
+    ?big=5000                adds that many copied 試寫 questions in made-up subjects (big.js)
     ?run=six                 walks the app by itself and prints what it saw (rounds.js)
   Keys: F8 = check this screen, F9 = sign in as the made-up student (from the sign-in page).
 */
@@ -69,6 +70,8 @@
         update vocab_words v set is_active = false, mean_d = array[v.id,v.id,v.id] where ${short};
         delete from vocab_daily; delete from vocab_progress;`);
     }
+    const big = Number(qs.get("big")) || 0;
+    if (big) note("stand-in", "big bank made in " + (await window.__DRY_BIG__(db, big)) + " ms");
     window.__DRY_DB__ = be;
     return be;
   })().catch((e) => { note("stand-in failed", String(e?.stack || e)); throw e; }));

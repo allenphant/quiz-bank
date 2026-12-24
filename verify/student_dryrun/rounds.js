@@ -132,6 +132,77 @@
       ok("答對率把模擬考也算進去", kpi.includes(`${judged + pr} 題裡對 ${right + prOk} 題`), kpi);
       ok("各章答對率也算", bars.includes(`${right}/${judged} 題`), bars);
     }
+    ,
+    // The made-up teacher with a big bank: ?as=9&big=5000&run=big
+    async big() {
+      const S = window.__SYNC__;
+      const painted = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+      const ms = async (label, max, fn) => {
+        const t = performance.now(), r = await fn();
+        await painted();
+        const took = Math.round(performance.now() - t);
+        ok(`${label}：${took} ms`, took < max, `上限 ${max}`);
+        return r;
+      };
+      await until(() => window.__SYNC__?.user && cat()?.questions?.length && view(), "the app", 280000);
+      const sync = window.__SYNC__;
+      const real = window.fetch;
+      let bytes = 0, calls = 0;
+      window.fetch = async (...a) => {
+        const r = await real(...a);
+        if (String(a[0]?.url || a[0]).includes("/rest/v1/questions")) { calls += 1; bytes += (await r.clone().text()).length; }
+        return r;
+      };
+      await sync._catalogSaving;
+      await nap(1500);
+      const raw = sync._catalogRaw;
+      say(`     題庫 ${cat().questions.length} 題，${(JSON.stringify(raw.questions).length / 1048576).toFixed(1)} MB，角色 ${sync.profile.role}`);
+      await ms("再看一次有沒有新題目（都沒有變）", 30000, () => sync.loadCatalog(true));
+      await sync._catalogSaving;
+      say(`     只收了 ${(bytes / 1024).toFixed(0)} KB，問 ${calls} 次（一次下載整份是上面的大小）`);
+      const copy = await ms("從這台裝置讀出整份題庫", 4000, () => sync.readCatalogCopy());
+      ok("離線那份題數一樣", copy.questions.length === cat().questions.length, copy.questions.length);
+      await ms("整理題庫（每次開 App 都要做）", 1500, async () => sync.hydrateCatalog(copy));
+      if (performance.memory) say(`     瀏覽器記憶體 ${(performance.memory.usedJSHeapSize / 1048576).toFixed(0)} MB`);
+      const later = byText("button", "之後再說")();
+      if (later) later.click();
+      if (view() !== "viewSubjects") say("     打開的畫面是 " + view());
+      const row = () => $("#filterResultsList .filter-item");
+      await ms("打開跨科篩選", 2500, async () => { await press(byText("#viewSubjects button", "跨科篩選")); await inView("viewFilter"); await until(row, "list"); });
+      const shape = () => `${$("#filterMatchCount").textContent}，畫面 ${$$("#filterResultsList .filter-item").length} 列，條件 ${$$("#filterPanel .chip").length} 個，條件區高 ${$("#filterPanel").offsetHeight}`;
+      say("     " + shape());
+      await stopAt("filter");
+      await ms("選一個科目", 1500, async () => byText('#filterPanel [data-fg="subjects"]', "模擬科目 3")().click());
+      say("     " + shape());
+      await stopAt("subject");
+      await ms("開始連續練習", 6000, async () => { $("#startFilteredPracticeBtn").click(); await inView("viewWorkspace"); await until(() => vis($("#wsNextSet")), "the next-part card"); });
+      ok("一批 20 題", $$("#questionDocStack .q-doc-item").length === 20, $("#wsSub").textContent);
+      await nap(1000);
+      const skip = byText("button", "略過")();
+      if (skip) skip.click();
+      await ms("下一批", 6000, async () => {
+        const first = $("#questionDocStack .q-doc-item").dataset.qid;
+        byText("#wsNextSet button", "下一批")().click();
+        await until(() => $("#questionDocStack .q-doc-item")?.dataset.qid !== first && vis($("#wsNextSet")), "the next part");
+      });
+      ok("題號接著算", $("#wsSub").textContent.includes("（21 /"), $("#wsSub").textContent);
+      await stopAt("part");
+      await press("#wsBackBtn"); await inView("viewFilter");
+      await press("#filterBackBtn"); await inView("viewSubjects");
+      await press("[aria-label='開啟選單']", "menu");
+      await press('[data-go="admin"]', "管理後台");
+      await inView("viewAdmin");
+      if (!vis($('[data-tab="questions"]'))) await press("#mobileMenuBtn", "admin menu");
+      await press('[data-tab="questions"]', "題庫");
+      await until(() => $("#qbSearchInput"), "question manager", 40000);
+      await nap(500);
+      ok("題庫管理一次 50 列", $$(".qb-edit-btn").length === 50, $$(".qb-edit-btn").length);
+      await ms("題庫管理搜尋「bigq_04321」", 3000, async () => {
+        const inp = $("#qbSearchInput"); inp.value = "bigq_04321"; inp.dispatchEvent(new Event("input"));
+        await until(() => $$(".qb-edit-btn").length === 1, "one result");
+      });
+      await stopAt("manager");
+    }
   };
   window.addEventListener("load", async () => {
     const t0 = Date.now();
