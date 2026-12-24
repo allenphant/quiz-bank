@@ -354,6 +354,89 @@
         const first = $("#questionDocStack .q-doc-item")?.dataset.qid; n.click(); await until(() => $("#questionDocStack .q-doc-item")?.dataset.qid !== first, "next set"); await nap(900);
       }
     },
+    // A walk through every screen. ?hold=1 waits at each step for F10 (for a picture); &theme=dark for the dark colours.
+    async tour() {
+      const S = window.__SYNC__, par = new URLSearchParams(location.search), hold = par.get("hold") === "1", from = Number(par.get("from")) || 0;
+      const rgb = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c); if (!m) return [0, 0, 0, 0]; const p = m[1].split(/[ ,\/]+/).map(Number); return [p[0], p[1], p[2], p[3] ?? 1]; };
+      const lum = (c) => { const f = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; };
+      const over = (t, b) => [0, 1, 2].map((i) => t[i] * t[3] + b[i] * (1 - t[3])).concat(1);
+      function weak() {
+        const out = new Set(), w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+        while ((n = w.nextNode()) && out.size < 14) {
+          const e = n.parentElement; if (!n.data.trim() || !vis(e) || e.closest("svg,.katex,#dryOut,script,style,[disabled],option")) continue;
+          const stack = []; let p = e, pic = false, op = 1;
+          while (p) { const cs = getComputedStyle(p); op *= Number(cs.opacity); if (cs.backgroundImage !== "none") pic = true; const c = rgb(cs.backgroundColor); if (c[3]) stack.push(c); if (c[3] === 1) break; p = p.parentElement; }
+          if (pic || op < 0.3) continue;
+          let bg = [255, 255, 255, 1]; for (const c of stack.reverse()) bg = over(c, bg);
+          const t = rgb(getComputedStyle(e).color); t[3] *= op; const fg = over(t, bg);
+          const a = lum(fg), b = lum(bg), r = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          if (r < 3.2) out.add(`${r.toFixed(1)} 「${n.data.trim().slice(0, 18)}」 ${e.className.toString().slice(0, 30)}`);
+        }
+        return [...out];
+      }
+      let k = 0, skipTo = from;
+      const step = async (label, fn) => {
+        k += 1;
+        try { await fn(); await nap(700); } catch (e) { ok(`${k} ${label}`, false, String(e.message || e).slice(0, 140)); return; }
+        const a = window.__DRY_AUDIT__().filter((l) => /SIDEWAYS|OFF SCREEN|cut text|broken [1-9]|leftover formula source [1-9]/.test(l)).slice(0, 6), c = weak();
+        const errs = (window.__DRY_LOG__ || []).filter((l) => /error|unhandled|refused/i.test(l.kind) && !l.told && !/ResizeObserver/.test(l.x)); errs.forEach((l) => { l.told = 1; });
+        say(`${k} ${label}${a.length || c.length || errs.length ? "" : "：沒有問題"}`);
+        a.forEach((x) => say("     " + x.slice(0, 200))); if (c.length) say("     字太淡：" + c.join("；")); errs.slice(0, 3).forEach((l) => { bad += 1; say(`     ${l.kind}: ${l.x.slice(0, 200)}`); });
+        if (hold && k >= skipTo) { window.__TOUR_AT__ = label; document.title = "TOUR " + k + " " + label; await new Promise((r) => { const h = (e) => { if (e.key === "F10") { e.preventDefault(); window.removeEventListener("keydown", h, true); r(); } }; window.addEventListener("keydown", h, true); }); }
+      };
+      const back = async (v) => { for (let i = 0; i < 6 && view() !== v; i += 1) { const b = $$(`#${view()} .topbar button`).find((x) => vis(x) && !x.classList.contains("app-menu-btn") && /返回|首頁|章節|科目|清單|歷屆/.test(x.innerText + (x.getAttribute("aria-label") || ""))); if (!b) break; b.click(); await nap(900); if (dialog()) { $("[data-ui-ok]")?.click(); await nap(600); } if (vis($("#examPauseOverlay"))) { $("#examPauseExitBtn").click(); await nap(900); } } if (view() !== v) throw new Error("still on " + view()); };
+      const go = async (key, v) => { await press(() => $$(".app-menu-btn").find(vis), "menu"); await nap(300); await press(`#appDrawerNav [data-go="${key}"]`); if (v) await inView(v); };
+      const noTour = async () => { await nap(1300); const s = byText("button", "略過")() || byText("button", "之後再說")(); if (s) s.click(); };
+      await home();
+      if (par.get("theme") === "dark") { localStorage.setItem("quiz_bank_device_settings_v1", JSON.stringify({ ...JSON.parse(localStorage.getItem("quiz_bank_device_settings_v1") || "{}"), themeMode: "dark" })); document.documentElement.setAttribute("data-theme", "dark"); }
+      const cards = () => $$("#questionDocStack .q-doc-item");
+      await step("首頁", async () => {});
+      await step("選單", async () => { await press(() => $$(".app-menu-btn").find(vis)); });
+      await step("空的錯題本", async () => { await press('#appDrawerNav [data-go="mistakes"]'); await inView("viewFilter"); });
+      await step("歷屆試題", async () => { await go("past", "viewPast"); });
+      await step("單字：選單進去", async () => { await go("vocab", "viewVocab"); });
+      await step("空的單字本", async () => { await press('[data-vc="tab"][data-tab="book"]'); });
+      await step("單字答錯", async () => { await press('[data-vc="tab"][data-tab="today"]'); await press('[data-vc="pick"]'); });
+      await step("單字全部寫完", async () => { for (let i = 0; i < 6; i += 1) { const nx = $('[data-vc="next"]'); if (vis(nx)) nx.click(); await nap(500); const p = $('[data-vc="pick"]:not([disabled])'); if (vis(p)) { p.click(); await nap(900); } } });
+      await step("單字本有字", async () => { await press('[data-vc="tab"][data-tab="book"]'); });
+      await step("空的個人資料", async () => { await go("profile", "viewProfile"); });
+      await step("商店", async () => { await go("shop"); });
+      await step("更新公告", async () => { $$("#shopModal button").find((b) => /關閉|✕|×/.test(b.innerText + (b.getAttribute("aria-label") || "")))?.click(); await nap(300); await go("news"); });
+      await step("設定", async () => { $$("#releaseNotesModal button").find((b) => vis(b))?.click(); await nap(300); await press(() => $$(".app-menu-btn").find(vis)); await nap(300); await press("#appDrawer .app-settings-btn"); });
+      await step("設定最下面", async () => { const m = $$("[class*=settings]").filter((e) => vis(e) && e.scrollHeight > e.clientHeight + 40).sort((a, b) => b.scrollHeight - a.scrollHeight)[0]; if (m) m.scrollTop = 1e6; });
+      await step("章節", async () => { const m = $$("[class*=settings] button").find((b) => vis(b) && /關閉|完成|✕|×/.test(b.innerText + (b.getAttribute("aria-label") || ""))); m?.click(); await nap(400); await go("subjects", "viewSubjects"); await chapter("選修化學", "氣體"); });
+      await step("第 2 章第 1 組", async () => { await press(() => $("button.enter-ch-btn", $$("#chapterGrid article").find((a) => /氣體/.test(a.textContent)))); await inView("viewWorkspace"); await until(() => cards().length, "cards"); await noTour(); });
+      await step("解題思路和箭頭", async () => { $('[data-assist-toggle="hint"]', cards()[0]).click(); });
+      await step("選擇題答錯看詳解", async () => { const c = cards().find((x) => $("[data-reveal-confirm]", x)); await answer(c, false); c.scrollIntoView(); });
+      await step("詳解中段", async () => { const p = $$("[data-sol-panel]").find(vis); p.scrollIntoView(); });
+      await step("目錄", async () => { await press(byText("#viewWorkspace button", "目錄")); });
+      await step("第 3 章手寫題", async () => { $("#conceptDrawer .btn.icon-only, #conceptDrawer [aria-label*=關閉]")?.click(); await nap(400); $("#conceptDrawer").classList.remove("open"); await back("viewChapters"); await press(() => $("button.enter-ch-btn", $$("#chapterGrid article").find((a) => /液態/.test(a.textContent)))); await inView("viewWorkspace"); await until(() => cards().length, "cards"); await nap(1200); });
+      await step("手寫題自評答錯", async () => { let c = cards().find((x) => !$("[data-reveal-confirm]", x)); for (let i = 0; !c && i < 8; i += 1) { const f = cards()[0].dataset.qid; byText("#wsNextSet button", "下一組")().click(); await until(() => cards()[0]?.dataset.qid !== f, "next"); await nap(900); c = cards().find((x) => !$("[data-reveal-confirm]", x)); } $('.q-footer [data-action="reveal"]', c).click(); await nap(900); await press(() => $('[data-action="self-grade"][data-result="wrong"]', c)); await nap(1500); });
+      await step("錯題本有題目", async () => { await back("viewSubjects"); await go("mistakes", "viewFilter"); });
+      await step("從錯題本練習", async () => { await press("#startFilteredPracticeBtn"); await inView("viewWorkspace"); await until(() => cards().length, "cards"); await nap(900); });
+      await step("開新空白重練", async () => { await press(() => $$('[data-action="new-retry"]').find(vis)); await nap(1500); if (dialog()) { say("     問的話：" + dialog().innerText.replace(/\s+/g, " ")); $("[data-ui-ok]").click(); await nap(1500); } });
+      await step("重練答對", async () => { const c = cards().find((x) => $("[data-reveal-confirm]", x)); await answer(c, true); c.scrollIntoView(); });
+      await step("標記已攻克之後的錯題本", async () => { await press(() => $$('[data-action="mastered"]').find(vis)); await nap(500); await back("viewFilter"); });
+      await step("篩選沒有結果", async () => { await back("viewSubjects"); await press("#subFilterCard"); await inView("viewFilter"); byText("#filterPanel .chip", "多選題")()?.click(); await nap(200); byText("#filterPanel .chip", "已攻克")()?.click(); await nap(300); });
+      await step("模擬考列表", async () => { await back("viewSubjects"); await go("exams", "viewExams"); });
+      await step("考 B 卷", async () => { await press(() => $("[data-start-exam]", $$("#examsGrid article").find((x) => /模擬卷 B/.test(x.textContent)))); await inView("viewExamPaper"); await noTour(); });
+      await step("暫停", async () => { const slides = $$("#examDocStack .exam-q-slide"); $(".opt-btn", slides[0]).click(); await press(() => $("#examPauseBtn") || $("#examTimerPill") || byText("#viewExamPaper button", "暫停")(), "pause"); });
+      await step("繼續、沒寫完就交卷", async () => { await press("#examResumeBtn"); await nap(400); await press("#examSubmitBtn"); await until(dialog, "question"); say("     問的話：" + dialog().innerText.replace(/\s+/g, " ")); });
+      await step("成績頁", async () => { $("[data-ui-ok]").click(); await until(() => $("#examDocStack .opt-btn.correct, #examDocStack .opt-btn.missed-correct"), "marked", 30000); await nap(1500); });
+      await step("成績頁一題的詳解", async () => { const b = byText("#examDocStack button", "展開詳解")(); b.click(); b.scrollIntoView(); });
+      await step("成績頁最下面", async () => { scrollTo(0, 1e7); });
+      await step("成績頁到錯題本", async () => { scrollTo(0, 0); await press(byText("#viewExamPaper button", "前往錯題本")); await inView("viewFilter"); });
+      await step("有紀錄的考卷列表", async () => { await back("viewSubjects").catch(() => {}); if (view() !== "viewSubjects") await go("subjects", "viewSubjects"); await go("exams", "viewExams"); $$("#examsGrid details").forEach((d) => { d.open = true; }); });
+      await step("有紀錄的個人資料", async () => { await go("profile", "viewProfile"); });
+      await step("個人資料下半", async () => { scrollTo(0, 1e7); });
+      await step("有上次進度的首頁", async () => { scrollTo(0, 0); await go("subjects", "viewSubjects"); });
+      await step("同步狀態", async () => { await press(() => $$(".sync-pill").find(vis)); });
+      await step("斷網的首頁", async () => { document.body.click(); window.__DRY_OFFLINE__ = true; Object.defineProperty(navigator, "onLine", { value: false, configurable: true }); window.dispatchEvent(new Event("offline")); await nap(1500); });
+      await step("斷網開單字", async () => { await go("vocab", "viewVocab"); await nap(1500); });
+      await step("斷網寫題目", async () => { await go("subjects", "viewSubjects"); await chapter("選修化學", "氣體"); await press(() => $("button.enter-ch-btn", $$("#chapterGrid article").find((a) => /氣體/.test(a.textContent)))); await inView("viewWorkspace"); await until(() => cards().length, "cards"); await nap(900); const c = cards().filter((x) => $("[data-reveal-confirm]", x) && !$("[data-sol-panel]:not(.hidden)", x)).pop(); $(".opt-btn", c)?.click(); await nap(1200); });
+      await step("恢復連線", async () => { window.__DRY_OFFLINE__ = false; Object.defineProperty(navigator, "onLine", { value: true, configurable: true }); window.dispatchEvent(new Event("online")); await nap(7000); });
+      await step("登出", async () => { await back("viewSubjects"); await press(() => $$(".app-menu-btn").find(vis)); await nap(300); await press("#appDrawer .logout-btn"); await nap(1500); if (dialog()) { say("     問的話：" + dialog().innerText.replace(/\s+/g, " ")); $("[data-ui-ok]").click(); await nap(2500); } });
+    },
     // The student before anything is published: ?as=1&drafts=1&reset=1&run=closed
     async closed() {
       await home();

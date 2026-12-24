@@ -127,6 +127,7 @@
     out.push("log " + log.length); log.slice(-25).forEach((l) => out.push(`${l.at} ${l.kind}: ${l.x.slice(0, 260)}`));
     return out;
   }
+  window.__DRY_AUDIT__ = audit;
   // How long the page itself is busy (no reading by a test tool counted before it).
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.duration > 600) note("busy", Math.round(e.duration) + " ms, cards " + document.querySelectorAll("#questionDocStack .q-card").length + ", canvases " + document.querySelectorAll("canvas").length); }).observe({ type: "longtask", buffered: true }); } catch (_) {}
   // Keeps the page's text description short: formulas are measured by F8/F6, not read out one letter at a time.
