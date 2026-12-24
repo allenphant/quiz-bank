@@ -5601,3 +5601,8 @@ textarea.ui-dialog-input { min-height: 88px; resize: vertical; }
 .vc-class th, .vc-class td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .vc-class th { color: var(--fg-muted); font-weight: 600; background: var(--surface-muted); }
 .vc-class tr:last-child td { border-bottom: 0; }
+
+/* 目錄: 整單元發行 strip under a unit (teacher only) */
+.toc-review { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: -4px 0 12px; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--warn-bg); border: 1px solid var(--warn-border); }
+.toc-review-text { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; font-size: 12.5px; }
+.toc-review-note { color: var(--fg-muted); }
