@@ -339,6 +339,21 @@
       ok("交卷後，代幣數字在成績頁就變了", badge() > before, `${before} → ${badge()}，${Date.now() - t0} ms，${ses.total_score} 分`);
       ok("成績頁的工具列也是一行", innerWidth <= 640 || dock.offsetHeight < 60, dock.offsetHeight);
     },
+    // Long formulas in the solutions of chapter 3: ?as=1&run=wide&stop=wide
+    async wide() {
+      await home();
+      const a = await chapter("選修化學", "液態與溶液");
+      await press(() => $("button.enter-ch-btn", a)); await inView("viewWorkspace"); await nap(1500);
+      const sk = byText("button", "略過")(); if (sk) sk.click();
+      for (let i = 0; i < 9; i += 1) {
+        $$("[data-sol-panel]").forEach((e) => e.classList.remove("hidden")); await nap(200);
+        const w = $$(".math-block").filter((b) => vis(b) && b.scrollWidth > b.clientWidth + 2).sort((x, y) => y.scrollWidth - x.scrollWidth);
+        say(`     第 ${i + 1} 組：太寬 ${w.length} 個，最寬 ${w[0]?.scrollWidth || 0} / ${w[0]?.clientWidth || 0}`);
+        if (i === 5 && w[0] && stop) { w[0].scrollIntoView({ block: "center" }); await nap(300); await stopAt("wide"); }
+        const n = byText("#wsNextSet button", "下一組")(); if (!n) break;
+        const first = $("#questionDocStack .q-doc-item")?.dataset.qid; n.click(); await until(() => $("#questionDocStack .q-doc-item")?.dataset.qid !== first, "next set"); await nap(900);
+      }
+    },
     // The student before anything is published: ?as=1&drafts=1&reset=1&run=closed
     async closed() {
       await home();
