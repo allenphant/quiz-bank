@@ -20,12 +20,17 @@ const DEFAULTS = {
     opened_concept: false, opened_hint: false, has_strokes: false, stroke_count: 0, strokes: [], pad_height: 260,
     teacher_note: "", teacher_strokes: [], teacher_feedback_at: null, feedback_seen_at: null, student_updated_at: null
   },
+  mock_exam_sessions: {
+    attempt_no: 1, status: "in_progress", submitted_at: null, duration_seconds: 0, overtime_seconds: 0, objective_score: 0, subjective_score: 0,
+    total_score: 0, max_score: 100, item_results: {}, strokes_by_question: {}, teacher_strokes_by_question: {}
+  },
   attempt_revisions: { mode: "practice", selected_options: [], is_correct: null, duration_seconds: 0, strokes: [], pad_height: 260, teacher_strokes: [] }
 };
 
 class Cloud {
   constructor() {
-    this.tables = { question_attempts: [], attempt_revisions: [], profiles: [] };
+    this.tables = { question_attempts: [], attempt_revisions: [], mock_exam_sessions: [], profiles: [] };
+    this.handedIn = []; // what the token trigger sees: the first hand-in of each paper, never again
     this.nextId = 1;
     this.micro = 0;
     this.log = [];
@@ -38,9 +43,17 @@ class Cloud {
   insert(table, row) {
     const full = { id: this.nextId++, ...clone(DEFAULTS[table] || {}), ...jsonb(clone(row)), updated_at: this.now() };
     this.tables[table].push(full);
+    if (full.status === "submitted") this.handedIn.push(clone(full));
     return full;
   }
-  update(row, patch) { Object.assign(row, jsonb(clone(patch)), { updated_at: this.now() }); }
+  update(row, patch) {
+    // supabase/migrations/20261211_keep_submitted_exam.sql
+    const undoes = row.status === "submitted" && patch.status && patch.status !== "submitted";
+    const first = row.status !== "submitted" && patch.status === "submitted";
+    Object.assign(row, undoes ? {} : jsonb(clone(patch)), { updated_at: this.now() });
+    if (first) this.handedIn.push(clone(row));
+  }
+  paper(cid) { return clone(this.tables.mock_exam_sessions.find((r) => !cid || r.client_session_id === cid)) || null; }
   attempt(uid, qid) { return clone(this.tables.question_attempts.find((r) => r.user_id === uid && r.question_id === qid)) || null; }
 }
 
@@ -101,6 +114,21 @@ function makeClient(cloud, net) {
 }
 
 const UID = "u1";
+// A small paper: e1–e3 choice (20 each, key B), e4 written (40, scored by the student).
+const EXAM = { id: "x1", title: "A 卷", time_limit_minutes: 40, total_points: 100, sections: [] };
+function gradePaper(items) {
+  const out = {};
+  let objective = 0, subjective = 0;
+  for (const q of ["e1", "e2", "e3"]) {
+    const selected = items[q]?.selected || [], ok = selected.join() === "B";
+    out[q] = { selected, score: ok ? 20 : 0, max_points: 20, is_correct: ok, diff_count: ok ? 0 : 1 };
+    objective += out[q].score;
+  }
+  const e4 = items.e4 || {};
+  out.e4 = { ...e4, score: e4.self_graded ? e4.score : 0, max_points: 40, self_graded: Boolean(e4.self_graded), is_correct: null };
+  subjective += out.e4.score;
+  return { item_results: out, objective_score: objective, subjective_score: subjective, total_score: objective + subjective };
+}
 // What js/app.js getAttempt() gives for a question this device knows nothing about.
 const blankAttempt = (q) => ({
   question_id: q.id, subject_id: q.subject_id, chapter_id: q.chapter_id, selected_options: [], self_checks: [false, false, false, false],
@@ -136,7 +164,7 @@ class Device {
     };
     win.localStorage = localStorage; win.navigator = ctx.navigator; ctx.globalThis = ctx;
     vm.createContext(ctx);
-    for (const f of ["offline_store.js", "attempt_merge.js", "supabase_sync.js"]) {
+    for (const f of ["offline_store.js", "attempt_merge.js", "exam_merge.js", "supabase_sync.js"]) {
       const p = path.join(this.root, "js", f);
       if (fs.existsSync(p)) vm.runInContext(fs.readFileSync(p, "utf8"), ctx, { filename: f });
     }
@@ -147,6 +175,10 @@ class Device {
     s.isOnline = net.online;
     s.lostNotices = [];
     s.onAttemptReplaced = (qId, info) => s.lostNotices.push({ qId, ...info });
+    s.catalog.byMockExamId.set(EXAM.id, EXAM);
+    s.gradeExamPaper = (examId, items) => gradePaper(items);
+    s.onExamReplaced = (cid, info) => s.lostNotices.push({ cid, ...info });
+    s.onExamSubmittedElsewhere = (cid) => { s.lostNotices.push({ cid, handedIn: true }); this.reopenHandedIn = true; };
     s.fastBoot = fast;
     this.attempts = await s.loadAttemptMetadata();
     if (!fast) await this.syncNow();
@@ -187,6 +219,48 @@ class Device {
     if (res) this.attempts[q.id] = res.attempt;
     return res;
   }
+  // ---- 模擬考 (what js/mock_exam.js does with the sync code) ----
+  startPaper() {
+    this.paper = { client_session_id: "p1", user_id: UID, exam_id: EXAM.id, attempt_no: 1, status: "in_progress", started_at: new Date().toISOString(), submitted_at: null,
+      duration_seconds: 0, overtime_seconds: 0, objective_score: 0, subjective_score: 0, total_score: 0, max_score: 100, item_results: {}, strokes_by_question: {} };
+    this.sync.saveMockExamSession(this.paper, { immediate: true });
+    this.hold(this.paper);
+  }
+  hold(row) {
+    this.paper = { ...row, item_results: { ...row.item_results }, strokes_by_question: { ...row.strokes_by_question } };
+    this.sync.rememberExam?.(this.paper);
+  }
+  async openPaper() { this.hold((await this.sync.loadMockExamSessions()).find((s) => s.exam_id === EXAM.id)); }
+  savePaper(immediate = false) { return this.sync.saveMockExamSession(this.paper, { immediate }); }
+  choose(q, ...letters) { this.paper.item_results[q] = { ...(this.paper.item_results[q] || {}), selected: letters }; this.savePaper(); }
+  chooseSub(q, id, letter) { const p = this.paper.item_results[q] || {}; this.paper.item_results[q] = { ...p, sub_selected: { ...(p.sub_selected || {}), [id]: letter } }; this.savePaper(); }
+  write(q, ...names) {
+    const old = this.paper.strokes_by_question[q]?.strokes || [];
+    this.paper.strokes_by_question[q] = { strokes: [...old, ...names.map(stroke)], pad_height: 220 }; this.savePaper();
+  }
+  // The exam clock: one second at a time, saved every 15.
+  clock(sec) { for (let i = 0; i < sec; i++) if (++this.paper.duration_seconds % 15 === 0) this.savePaper(); }
+  redraw() { this.sync.adoptCloudExam && this.sync.adoptCloudExam(this.paper, undefined, { ink: true }); }
+  leavePaper() { this.savePaper(true); }
+  async handIn({ pull = true } = {}) {
+    if (pull && this.sync.refreshExam && this.net.online) {
+      const r = await this.sync.refreshExam(this.paper);
+      if (r.handedIn) return "already";
+      if (r.changed) this.redraw();
+    }
+    const g = gradePaper(this.paper.item_results);
+    Object.assign(this.paper, g, { status: "submitted", submitted_at: new Date().toISOString() });
+    this.savePaper(true);
+    return "ok";
+  }
+  scoreSelf(q, score) {
+    this.paper.item_results[q] = { ...this.paper.item_results[q], score, max_points: 40, self_graded: true, is_correct: score >= 40 };
+    const sum = Object.values(this.paper.item_results);
+    this.paper.subjective_score = sum.filter((r) => r.self_graded).reduce((a, r) => a + r.score, 0);
+    this.paper.total_score = this.paper.objective_score + this.paper.subjective_score;
+    this.savePaper(true);
+  }
+
   async syncNow() {
     for (let i = 0; i < 6; i++) { await sleep(60); await this.sync.flushAllPending(); await this.sync.replayOfflineQueue(); }
     await sleep(30);
