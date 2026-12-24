@@ -451,6 +451,22 @@
     return plain.length;
   }
 
+  // Where a choice question shows its options. Statement questions (「下列敘述哪些正確」)
+  // are worked out option by option, so the options stay right under the question. In every
+  // other one the student needs the question and the writing area side by side, and the
+  // options come below them. A statement question asks which statement is right or wrong,
+  // or lets several be picked, and its longest option reads as a sentence.
+  const STATEMENT_ASK = /敘述|說法|(哪些|何者|哪一?[項個些])[^，。？]{0,8}(正確|錯誤)|(正確|錯誤)的[^，。？]{0,4}(哪|何)/;
+  const STATEMENT_MIN_HAN = 7;
+  function optionsBelowPad(q) {
+    const options = Array.isArray(q?.options) ? q.options : [];
+    if (!options.length || q.question_type === "free_response") return false;
+    const asksStatements = q.question_type === "multi_choice"
+      || STATEMENT_ASK.test(stripHtml(q.stem_html || ""));
+    const longest = options.reduce((m, o) => Math.max(m, (stripHtml(o).match(/[\u4e00-\u9fff]/g) || []).length), 0);
+    return !(asksStatements && longest >= STATEMENT_MIN_HAN);
+  }
+
   function getTypeLabel(type) {
     return TYPE_LABELS[type] || type || "單選題";
   }
@@ -476,6 +492,7 @@
     formatMonthDay,
     stripHtml,
     visibleTextLength,
+    optionsBelowPad,
     getTypeLabel,
     getReviewLabel
   };

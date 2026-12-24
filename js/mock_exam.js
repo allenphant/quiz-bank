@@ -246,7 +246,11 @@
     }
 
     forEachInkController(fn) {
-      this.inkControllers.forEach((ctrl) => ctrl && fn(ctrl));
+      this.inkControllers.forEach((ctrl) => {
+        if (!ctrl) return;
+        fn(ctrl);
+        if (ctrl.optPeer) fn(ctrl.optPeer);
+      });
       this.solInkControllers.forEach((ctrl) => ctrl && fn(ctrl));
       this.assistInkControllers.forEach((group) => {
         if (!group) return;
@@ -508,7 +512,7 @@
           if (!entry) return;
           const qid = entry.question.id;
           const ag = this.assistInkControllers.get(qid) || {};
-          const fallbacks = [this.inkControllers.get(qid), ag.bar, ag.concept, ag.hint, this.solInkControllers.get(qid)];
+          const fallbacks = [this.inkControllers.get(qid), this.inkControllers.get(qid)?.optPeer, ag.bar, ag.concept, ag.hint, this.solInkControllers.get(qid)];
           for (const c of fallbacks) {
             if (c && c !== this.activeInk && c.undo()) {
               this.redoHistory.push([c]);
@@ -1360,6 +1364,8 @@
           }).join("")}</div>`
         : "";
 
+      const optsBelow = F.optionsBelowPad(q);
+
       // Sub-question answer options for free-response questions (placed right below handwriting pad)
       const subQuestionsHtml = hasSubChoice
         ? `<div class="exam-subq-box" data-exam-subq-box>
@@ -1537,12 +1543,17 @@
                       </div>
                       ${svgClean ? `<div class="q-svg-box">${svgClean}</div>` : ""}
                     </div>
-                    ${optionsHtml}
+                    ${optsBelow ? "" : optionsHtml}
                   </div>
                   <div class="q-pad" style="height:${savedPadHeight}px;">
                     <span class="q-pad-label">${isFree ? "非選作答區（支援 Apple Pencil 書寫）" : "手寫草稿區（支援 Apple Pencil 書寫）"}</span>
                   </div>
                 </div>
+                ${optsBelow ? `
+                <div class="opt-ink-stage" data-opt-ink>
+                  <canvas class="q-canvas"></canvas>
+                  ${optionsHtml}
+                </div>` : ""}
               </div>
             </div>
 
@@ -1630,6 +1641,7 @@
       const sizerEl = slideEl.querySelector(".q-stage-sizer");
       const canvasEl = stageEl?.querySelector(".q-canvas");
       const padEl = stageEl?.querySelector(".q-pad");
+      const optStageEl = slideEl.querySelector("[data-opt-ink]");
 
       let solInk = null;
       let assistBarInk = null;
@@ -1743,7 +1755,7 @@
         },
         onChange: () => commitExamStrokes(),
         // Let one pen stroke run across the question, the guide bar/panels and the solution notes.
-        getHandoffTargets: () => [ink, assistBarInk, conceptInk, hintInk, solInk].filter(Boolean)
+        getHandoffTargets: () => [ink, ink.optPeer, assistBarInk, conceptInk, hintInk, solInk].filter(Boolean)
       };
 
       const ink = new window.QuestionInkController({
@@ -1753,6 +1765,9 @@
         sizerEl,
         canvasEl,
         padEl,
+        optionStageEl: optStageEl,
+        optionCanvasEl: optStageEl?.querySelector(".q-canvas"),
+        penTapsOptions: () => !isSubmitted && !this.readOnlyMode,
         ...sharedExamInkHooks
       });
       this.inkControllers.set(q.id, ink);
@@ -1773,6 +1788,7 @@
         ink.setOverlayStrokes(teaLayers.qStrokes);
       }
       ink.setFingerDrawMode(this.tool.fingerDraw);
+      ink.optPeer?.setFingerDrawMode(this.tool.fingerDraw);
 
       // Option buttons (interactive during in_progress)
       if (!isSubmitted && !this.readOnlyMode) {
