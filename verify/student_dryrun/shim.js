@@ -42,6 +42,8 @@
     indexedDB.deleteDatabase("chem_quiz_offline_v1"); // left by an earlier test page on the same address
     signIn();
   }
+  // ?run= as somebody else than last time: same made-up database, other person.
+  if (qs.get("run")) { try { if (JSON.parse(localStorage.getItem(TOKEN_KEY)).user.id !== UID) signIn(); } catch (_) { signIn(); } }
   window.__DRY_CONFIG__ = () => { window.CHEM_CONFIG.SUPABASE_URL = URL_; window.CHEM_CONFIG.SUPABASE_ANON_KEY = "dryrun"; };
 
   const realFetch = window.fetch.bind(window);
@@ -72,6 +74,7 @@
     }
     const big = Number(qs.get("big")) || 0;
     if (big) note("stand-in", "big bank made in " + (await window.__DRY_BIG__(db, big)) + " ms");
+    if (qs.get("drafts") === "1") await window.__DRY_DRAFTS__(db);
     window.__DRY_DB__ = be;
     return be;
   })().catch((e) => { note("stand-in failed", String(e?.stack || e)); throw e; }));
