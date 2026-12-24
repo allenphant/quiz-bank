@@ -67,7 +67,7 @@
     const opt = zones.map((z, i) => (z === "o" ? i : -1)).filter((i) => i >= 0);
     const pad = zones.map((z, i) => (z === "p" ? i : -1)).filter((i) => i >= 0);
     for (const i of opt) {
-      if (!seeds.includes(i) && pad.some((j) => near(boxes[i], boxes[j], 24, 12))) seeds.push(i);
+      if (!seeds.includes(i) && pad.some((j) => near(boxes[i], boxes[j], 24, 26))) seeds.push(i);
     }
     const queue = seeds.slice();
     const moved = new Set(queue);
