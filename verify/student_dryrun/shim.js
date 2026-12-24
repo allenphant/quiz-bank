@@ -110,7 +110,43 @@
     out.push("log " + log.length); log.slice(-25).forEach((l) => out.push(`${l.at} ${l.kind}: ${l.x.slice(0, 260)}`));
     return out;
   }
+  // Keeps the page's text description short: formulas are measured by F8/F6, not read out one letter at a time.
+  new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.matches(".katex")) n.setAttribute("aria-hidden", "true"); n.querySelectorAll?.(".katex").forEach((k) => k.setAttribute("aria-hidden", "true")); } }).observe(document, { childList: true, subtree: true });
+
+  // ---- F6: walk every open group of the chapter on screen, open everything, measure it ----
+  const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function sweep() {
+    const res = [], t0 = Date.now();
+    let cards = 0, k = 0;
+    for (let g = 0; g < 40; g++) {
+      await nap(700);
+      for (const b of document.querySelectorAll('#questionDocStack [data-assist-toggle][aria-expanded="false"]')) { b.click(); await nap(20); }
+      for (const c of document.querySelectorAll("#questionDocStack .q-card")) { if (c.querySelector("[data-sol-panel]")?.classList.contains("hidden")) { c.querySelector('[data-action="reveal"]')?.click(); await nap(120); const y = c.querySelector("[data-reveal-confirm]:not(.hidden) [data-action='reveal-confirm']"); if (y) { y.click(); await nap(200); } } }
+      await nap(700);
+      const title = document.querySelector("#viewWorkspace .topbar")?.textContent.replace(/\s+/g, " ").match(/\d+ \/ \d+・.*/)?.[0] || "group " + g;
+      for (const c of document.querySelectorAll("#questionDocStack .q-card")) {
+        cards++;
+        const id = c.querySelector(".q-card-header strong")?.textContent, C = c.getBoundingClientRect(), z = C.width / (c.offsetWidth || C.width), bad = [];
+        const ks = [...c.querySelectorAll(".katex")]; k += ks.length;
+        const err = c.querySelectorAll(".katex-error, .formula-broken").length; if (err) bad.push("broken formula " + err);
+        for (const e of c.querySelectorAll(".katex-html, table, img, .q-svg-box svg, .q-body button, p, li")) {
+          const r = e.getBoundingClientRect(); if (!r.width) continue;
+          let sc = e.parentElement, scrolls = false; while (sc && sc !== c) { const o = getComputedStyle(sc).overflowX; if (o === "auto" || o === "scroll") { scrolls = sc.scrollWidth > sc.clientWidth + 2; break; } sc = sc.parentElement; }
+          if (scrolls) { bad.push(`needs side scroll ${sc.scrollWidth}/${sc.clientWidth} ${sc.className.slice(0, 30)}`); continue; }
+          if (r.right > C.right - 6 * z) bad.push(`past the card edge by ${Math.round((r.right - C.right) / z)} ${e.className.toString().slice(0, 24)} ${e.textContent.slice(0, 30)}`);
+        }
+        const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (!n.parentElement.closest(".katex") && /\$|\\[a-zA-Z]{2,}|[A-Za-z]_[A-Za-z0-9{]/.test(n.data)) bad.push("raw formula text: " + n.data.trim().slice(0, 50));
+        if (bad.length) res.push(`${title.slice(0, 40)} | ${id} | ${[...new Set(bad)].slice(0, 6).join(" ; ")}`);
+      }
+      const next = document.getElementById("wsNextSetBtn");
+      if (!next || !next.offsetParent || !/下一組/.test(next.textContent)) { res.push(`end: ${next?.textContent}`); break; }
+      next.click();
+    }
+    res.unshift(`SWEEP cards ${cards}, formulas ${k}, ${Math.round((Date.now() - t0) / 1000)} s, cards with a remark ${res.length - 1}`);
+    return res;
+  }
   window.addEventListener("keydown", (e) => {
+    if (e.key === "F6") { e.preventDefault(); sweep().catch((x) => ["sweep failed " + x.stack]).then((lines) => { const p = document.createElement("section"); p.id = "dryOut"; p.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#fff;color:#111;font:11px/1.35 monospace;overflow:auto;white-space:pre-wrap;padding:8px"; for (const l of [...lines, "SWEEP DONE"]) { const d = document.createElement("p"); d.style.margin = 0; d.textContent = l; p.appendChild(d); } document.body.appendChild(p); }); }
     if (e.key === "F9") { e.preventDefault(); signIn(); location.reload(); }
     if (e.key === "F7") { e.preventDefault(); window.__DRY_OFFLINE__ = !window.__DRY_OFFLINE__; note("stand-in", window.__DRY_OFFLINE__ ? "unreachable" : "back"); }
     if (e.key !== "F8") return;
