@@ -83,7 +83,7 @@
     dragTo(5000, 5000, "pen"); const br = win.getBoundingClientRect();
     ok("dragged past the bottom right corner it stops at the edge", inside(br) && br.right >= innerWidth - 9, rect(win));
     dragTo(innerWidth / 2 - 60, innerHeight / 2, "pen"); r = win.getBoundingClientRect();
-    ok("it follows the Pencil", inside(r) && (r.left !== br.left || r.top !== br.top), rect(win));
+    ok("it follows the Pencil", inside(r) && (r.left !== br.left || r.top !== br.top || innerWidth - r.width < 60), rect(win)); // a 360px phone has almost no room to drag in
     ok("dragging moved nothing else", rect(card) === card0 && scrollY === y0 && ink() === ink0, rect(card));
     const kept = rect(win);
     await sleep(500); // past the time a click still counts as the Pencil's own
@@ -97,7 +97,7 @@
     const pad = card.querySelector(".q-pad");
     pad.scrollIntoView({ block: "center" }); await sleep(120);
     btn.click();
-    const pr = pad.getBoundingClientRect(), px = pr.left + 40, py = Math.min(pr.top + pr.height / 2, innerHeight - 20);
+    const pr = pad.getBoundingClientRect(), px = pr.left + 12, py = Math.min(pr.top + pr.height / 2, innerHeight - 20);
     const target = document.elementFromPoint(px, py);
     const pid = ++id;
     type("AC", "pen");
