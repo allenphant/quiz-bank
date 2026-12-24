@@ -3806,10 +3806,11 @@ body.app-is-offline [data-action="save-note"] {
 
 
 /* One row with 計算機 in it is 1006px wide (Allen: never two rows on an iPad because of it), so
-   screens too narrow for that sit the buttons closer together: 876px. */
+   screens too narrow for that sit the buttons closer together: 884px. */
 @media (min-width: 821px) and (max-width: 1110px) {
   .pencil-dock { gap: 3px; padding: 5px 6px; }
   .pencil-dock .dock-group { gap: 2px; }
+  .pencil-dock .dock-group[aria-label="筆色"] { gap: 4px; } /* the ring around the colour in use needs it */
   .pencil-dock .dock-btn { padding: 5px 6px; gap: 3px; }
 }
 /* Narrow screens: the pen toolbar wraps onto a second row instead of hiding
