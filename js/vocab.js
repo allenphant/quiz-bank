@@ -467,9 +467,16 @@
       } else if (on) {
         device = `<div class="vc-rem-row"><span>這台裝置會收到通知</span><button type="button" class="btn sm" data-vc="rem-here-off" ${r.busy ? "disabled" : ""}>這台不要收</button></div>`;
       } else {
-        device = `<button type="button" class="btn primary sm" data-vc="rem-here-on" ${r.busy ? "disabled" : ""}>在這台裝置收通知</button>`;
+        device = `${r.enabled ? `<p class="vc-muted">還差一步：這台裝置還沒開通知，現在不會跳提醒。</p>` : ""}
+          <button type="button" class="btn primary sm" data-vc="rem-here-on" ${r.busy ? "disabled" : ""}>在這台裝置收通知</button>`;
       }
-      if (support === "ok") {
+      // 測試按鈕和診斷只給管理員；學生開好通知後可以試跳一則。
+      const staff = this.sync.isTeacher();
+      if (support === "ok" && !staff && on) {
+        device += `<div class="vc-rem-row vc-rem-test"><span class="vc-muted">想知道通知長什麼樣子</span>
+          <button type="button" class="btn sm" data-vc="rem-test" ${r.busy ? "disabled" : ""}>試跳一則</button></div>`;
+      }
+      if (support === "ok" && staff) {
         const p = "Notification" in window ? Notification.permission : "default";
         device += `<div class="vc-rem-row vc-rem-test"><span class="vc-muted">這台的通知權限：${permLabel(p)}</span>
           <button type="button" class="btn sm" data-vc="rem-test" ${r.busy ? "disabled" : ""}>跳測試通知</button></div>
@@ -491,7 +498,7 @@
           </div>
           <div class="vc-rem-device">${device}</div>
           ${r.note ? `<p class="vc-rem-note ${r.warn ? "warn" : ""}" role="status">${esc(r.note)}</p>` : ""}
-          ${r.diag ? `<p class="vc-rem-diag">${esc(r.diag)}</p>` : ""}
+          ${r.diag && staff ? `<p class="vc-rem-diag">${esc(r.diag)}</p>` : ""}
         </div>`;
     }
 
@@ -679,7 +686,16 @@
     }
 
     // ---------------------------------------------------------------------
+    // 首頁卡片用：今天的 5 題還剩幾題（只記在這台裝置）
+    noteToday() {
+      const items = this.data?.items || [];
+      if (!items.length || !this.sync.user) return;
+      const left = items.filter((it) => it.chosen === null || it.chosen === undefined).length;
+      this.sync.writeLocalJson("vocab_today", { day: String(items[0].day || ""), left });
+    }
+
     render() {
+      this.noteToday();
       const body = this.el("vocabBody");
       if (!body) return;
       const d = this.data;
