@@ -74,6 +74,7 @@
     try { uid = JSON.parse(atob(m[1].split(".")[1])).sub; } catch (_) {}
     const be = await ready();
     const r = await be.handle({ method: (init.method || "GET").toUpperCase(), url, headers, body: init.body, uid });
+    if (/question_attempts|token_ledger/.test(url) && (init.method === "PATCH" || init.method === "POST" || /answer_question/.test(url))) note("req", (init.method || "GET") + " " + url.split("/rest/v1/")[1].slice(0, 60) + " | " + String(init.body || "").slice(0, 110) + " | " + (/"updated_at":"[^"]+"/.exec(r.body || "")?.[0] || "") + (/"created_at":"[^"]+"/.exec(r.body || "")?.[0] || "") + " " + r.status + " " + String(r.body || "").length);
     return new Response(r.status === 204 ? null : r.body, { status: r.status, headers: r.headers });
   };
   // Realtime has no stand-in: the socket just never opens.
