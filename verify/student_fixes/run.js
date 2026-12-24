@@ -66,8 +66,21 @@ want("學生看不到的題目不算", { sessions: [paper(T(1), { zz: true })], 
   line("第一組沒有題目：從有題目的那組開始", ctx.resume(ch(0, 2)).rowIdx === 1);
   line("一般的章節：從第一組開始", ctx.resume(ch(3, 2)).rowIdx === 0 && ctx.resume(ch(3, 2)).variantIdx === 0);
 
+  // ---- 錯題本按鈕和詳解
+  const m = { isInMistakeBook: (x) => Boolean(x.bookmarked) };
+  vm.runInNewContext(`${fn("hasAttemptWork")}\n${fn("canMarkMastered")}\nthis.can = canMarkMastered;`, m);
+  line("空白的題目不能標記已攻克", m.can({ bookmarked: true }) === false);
+  line("寫過、在錯題本裡：可以標記", m.can({ bookmarked: true, has_strokes: true }) === true && m.can({ has_strokes: true }) === false);
+  line("按星號、標記已攻克不會整組重畫", !/(toggleQuestionBookmark|markQuestionMastered)\(q, \(\) => renderWorkspace\(\)\)/.test(app));
+  line("補選答案後，確認的那句話會更新", /classList\.toggle\("selected"[^]{0,200}paintRevealConfirm\(\)/.test(app));
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" });
+  const count = (t) => { const c = { sync: { readLocalJson: () => t }, Date, Number }; vm.runInNewContext(`${fn("vocabCountHtml")}\nthis.h = vocabCountHtml();`, c); return c.h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(); };
+  line("每日單字卡片：昨天寫完不算今天", count({ day: "2020-01-01", left: 0 }) === "5 題 / 天" && count(null) === "5 題 / 天");
+  line("每日單字卡片：剩幾題、寫完了", count({ day: today, left: 2 }) === "2 今天還剩" && /今天寫完了/.test(count({ day: today, left: 0 })), count({ day: today, left: 0 }));
+
   // ---- 文字
-  const html = read("index.html");
+  const html = read("index.html"), css = read("css/style.css");
+  line("離線橫幅在深色模式不透明", (css.match(/linear-gradient\(var\(--(warn|info|err)-bg\), var\(--\1-bg\)\), var\(--surface\); \/\*/g) || []).length === 3);
   line("兩個工具列的手指開關，手機上有自己的字", (html.match(/<span class="dock-phone-only">手指寫字<\/span>/g) || []).length === 2);
   line("登入頁不拿帳號當範例", /id="loginEmail"[^>]*placeholder="老師給你的代號，或完整 Email"/.test(html));
   console.log(bad ? `${bad} 個不對` : "全部 OK");
