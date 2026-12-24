@@ -1,5 +1,5 @@
 /**
- * 計算題的選項排在作答區下面（v.136 起），舊筆跡怎麼對回原位。
+ * 計算題的選項排在作答區下面（v.138 起），舊筆跡怎麼對回原位。
  *
  * Saved ink always keeps the first layout's coordinates: stem, options, writing area, one
  * under the other on one 790px-wide stage. That holds in the cloud, offline, in revisions,

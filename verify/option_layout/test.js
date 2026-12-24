@@ -44,5 +44,28 @@ r = O.split(clone(saved), other);
 ok("new ink doesn't depend on how the text wraps", r.main[0].pts[0].y === 150 && r.opts[0].pts[0].y === 30);
 ok("first layout ignores the extra fields", O.strip(saved).every((s) => !("z" in s) && !("dy" in s)) && same(O.strip(saved), saved));
 ok("empty ink", O.split([], geo).main.length === 0 && O.split(null, geo).opts.length === 0);
+
+// Saving compares strokes by content (js/attempt_merge.js): opening old ink in the new layout
+// must not make it look like different ink, or two devices would keep it twice.
+global.window = global;
+require(path.join(__dirname, "../../js/attempt_merge.js"));
+const M = global.AttemptMerge;
+const old = [];
+for (let i = 0; i < 400; i++) {
+  const y = Math.round(Math.random() * 4200) / 10;
+  old.push(st([[(i * 37) % 780, y], [(i * 37) % 780 + 9, Math.round((y + 7.3) * 10) / 10]]));
+}
+const reopened = (g, list) => { const x = O.split(clone(list), g); return clone(O.join(x.main, x.opts, g, x.lift)); };
+const wide = { ...geo, padShift: 160, optShift: 75, padTop: 263 };
+const ipad = reopened(geo, old), phone = reopened(wide, old);
+const keys = (l) => M.strokeKeys(l).sort().join();
+ok("old ink saved from the new layout is still the same ink", keys(ipad) === keys(old) && keys(phone) === keys(old));
+const extra = st([[5, 300], [9, 301]]);
+let both = M.mergeStrokes(ipad, [...phone, extra], M.strokeKeys(old), []);
+ok("two devices, one of them adds a stroke: nothing twice, nothing lost", both.strokes.length === old.length + 1);
+both = M.mergeStrokes(old, ipad.filter((_, i) => i !== 3), M.strokeKeys(old), []);
+ok("a stroke erased in the new layout goes away in the cloud", both.strokes.length === old.length - 1);
+both = M.mergeStrokes(ipad, old.slice(1), M.strokeKeys(old), []);
+ok("erased on a device where the ink was never converted: also goes away", both.strokes.length === old.length - 1);
 console.log(failed ? `${failed} FAILED` : "all ok");
 process.exit(failed ? 1 : 0);

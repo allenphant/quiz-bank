@@ -71,7 +71,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="./css/style.css?v=20261208.135">
+  <link rel="stylesheet" href="./css/style.css?v=20261208.137">
 </head>
 <body>
   <!-- Keeps the iPad home-screen app from blurring under the status bar. Keep it the first child
@@ -1107,12 +1107,13 @@
     </div>
   </div>
 
-<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script src="./js/config.js?v=20261208.135"></script>
-<script src="./js/formatter.js?v=20261208.135"></script>
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="./js/config.js?v=20261208.137"></script>
+<script src="./js/formatter.js?v=20261208.137"></script>
 <script src="./opt_test_setup.js"></script>
 <script>
-(function(){var R=['./js/release_notes.js?v=20261208.135', './js/settings.js?v=20261208.135', './js/offline_store.js?v=20261208.135', './js/ui_kit.js?v=20261208.135', './js/option_layout.js?v=20261208.135', './js/canvas.js?v=20261208.135', './js/zoom_pan.js?v=20261208.135', './js/cue_arrows.js?v=20261208.135', './js/timer.js?v=20261208.135', './js/supabase_sync.js?v=20261208.135', './js/mock_exam.js?v=20261208.135', './js/admin.js?v=20261208.135', './js/prizes.js?v=20261208.135', './js/profile.js?v=20261208.135', './js/vocab.js?v=20261208.135', './js/app.js?v=20261208.135', './opt_test_panel.js'];
+(function(){var R=['./js/release_notes.js?v=20261208.137', './js/settings.js?v=20261208.137', './js/offline_store.js?v=20261208.137', './js/ui_kit.js?v=20261208.137', './js/option_layout.js?v=20261208.137', './js/canvas.js?v=20261208.137', './js/zoom_pan.js?v=20261208.137', './js/cue_arrows.js?v=20261208.137', './js/timer.js?v=20261208.137', './js/attempt_merge.js?v=20261208.137', './js/supabase_sync.js?v=20261208.137', './js/mock_exam.js?v=20261208.137', './js/admin.js?v=20261208.137', './js/prizes.js?v=20261208.137', './js/profile.js?v=20261208.137', './js/vocab.js?v=20261208.137', './js/app.js?v=20261208.137', './opt_test_panel.js'];
 var add=document.addEventListener.bind(document);document.addEventListener=function(t,f,o){if(t==="DOMContentLoaded"&&document.readyState!=="loading"){setTimeout(f,0);return}return add(t,f,o)};
 function go(){R.forEach(function(s){var e=document.createElement("script");e.src=s;e.async=false;document.body.appendChild(e)})}
 if(window.__READY__)window.__READY__.then(function(L){window.__QUIZ_MOCK__={user:{id:"u"},profile:{id:"u",display_name:"測試",role:"teacher",allowed_subjects:null},students:[],attempts:[],revisions:[],ledger:[],tokenRules:[],examSessions:[],bundle:{subjects:[{id:"sub",title:"測試科目",sort_order:1,is_active:true}],chapters:[{id:"ch",subject_id:"sub",code:"第 1 章",title:"測試章節",checks:[],overview:[],sort_order:1,is_active:true}],concept_rows:[{id:"r1",subject_id:"sub",chapter_id:"ch",cat_id:1,cat_short:"x",title:"測試組",sort_order:1,is_active:true}],questions:L,mock_exams:[]}};go()});else go();})();
