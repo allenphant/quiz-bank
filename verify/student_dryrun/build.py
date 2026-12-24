@@ -11,7 +11,7 @@ s=re.sub(r'<script src="\./(js/[\w.]+)\?v=[\d.]+"></script>',js,s)
 s=re.sub(r'<link rel="stylesheet" href="\./css/style\.css[^>]*>',lambda m:'<style>'+(R/'css/style.css').read_text()+'</style>',s)
 s=s.replace('<link rel="manifest" href="./manifest.webmanifest">','')
 s=s.replace('<head>','<head>\n  <base href="../../">',1)
-shim=safe((H/'shim.js').read_text()); be=base64.b64encode((H/'backend.js').read_bytes()).decode()
+shim=safe((H/'shim.js').read_text()+(H/'rounds.js').read_text()); be=base64.b64encode((H/'backend.js').read_bytes()).decode()
 i=s.index('  <script src="https://cdn.jsdelivr.net/npm/katex')
 s=s[:i]+f'<script type="application/json" id="drySeed">{(H/"seed.enc.json").read_text()}</script>\n<script>window.__DRY_BE__="{be}";</script>\n<script>{shim}</script>\n'+s[i:]
 (H/'one.html').write_text(s); print(len(s))

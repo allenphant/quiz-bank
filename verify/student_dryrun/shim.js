@@ -3,7 +3,8 @@
   server in the page itself (backend.js). Signed in as a made-up student; the live project is never
   called: the address below does not exist, and anything else that looks like Supabase is refused.
     #k=<key>                 opens the packed questions (seed.enc.json)
-    ?as=1|3                  student 1 (化學) or 3 (化學 + 物理);  ?reset=1 starts over
+    ?as=1|3|9                student 1 (化學), 3 (化學 + 物理) or the made-up teacher;  ?reset=1 starts over
+    ?run=six                 walks the app by itself and prints what it saw (rounds.js)
   Keys: F8 = check this screen, F9 = sign in as the made-up student (from the sign-in page).
 */
 (() => {
@@ -11,9 +12,9 @@
   const qs = new URLSearchParams(location.search);
   const km = /k=([\w-]+)/.exec(location.hash);
   if (km) { sessionStorage.setItem("dry_k", km[1]); }
-  const who = qs.get("as") === "3" ? 3 : 1;
+  const who = { 3: 3, 9: 9 }[qs.get("as")] || 1;
   const UID = "00000000-0000-4000-8000-00000000000" + who;
-  const EMAIL = who === 3 ? "phys@example.com" : "test01@example.com";
+  const EMAIL = { 1: "test01@example.com", 3: "phys@example.com", 9: "teacher@example.com" }[who];
   const TOKEN_KEY = "sb-dryrun-auth-token";
   const log = (window.__DRY_LOG__ = []);
   const note = (kind, x) => log.push({ kind, at: new Date().toISOString().slice(11, 19), x: typeof x === "string" ? x : JSON.stringify(x) });
