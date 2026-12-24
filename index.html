@@ -71,7 +71,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="./css/style.css?v=20261208.139">
+  <link rel="stylesheet" href="./css/style.css?v=20261208.140">
 </head>
 <body>
   <!-- Keeps the iPad home-screen app from blurring under the status bar. Keep it the first child
@@ -358,13 +358,15 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect width="8" height="4" x="8" y="2" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path></svg>
             <span class="dock-text">貼上</span>
           </button>
-          <button type="button" class="dock-btn" id="dockUndo" title="復原">
+          <button type="button" class="dock-btn" id="dockUndo" title="復原" aria-label="復原">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M9 14 4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"></path></svg>
-            <span class="dock-text">復原</span>
           </button>
-          <button type="button" class="dock-btn" id="dockRedo" title="重做">
+          <button type="button" class="dock-btn" id="dockRedo" title="重做" aria-label="重做">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="m15 14 5-5-5-5"></path><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"></path></svg>
-            <span class="dock-text">重做</span>
+          </button>
+          <button type="button" class="dock-btn" id="dockCalc" title="計算機" aria-label="計算機" aria-pressed="false">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2"></rect><path d="M8 6h8"></path><path d="M16 14v4"></path><path d="M16 10h.01"></path><path d="M12 10h.01"></path><path d="M8 10h.01"></path><path d="M12 14h.01"></path><path d="M8 14h.01"></path><path d="M12 18h.01"></path><path d="M8 18h.01"></path></svg>
+            <span class="dock-text">計算機</span>
           </button>
           <button type="button" class="dock-btn" id="dockExpand" title="加大空白">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>
@@ -426,6 +428,50 @@
             <span>聚焦光點跟隨筆尖，不留軌跡</span>
           </span>
         </button>
+      </div>
+    </div>
+
+    <!-- 浮動計算機（js/calculator.js）：只在練習頁，模擬考沒有。可以拖，不會動到題目卡和筆跡 -->
+    <div class="calc-window hidden" id="calcWindow" role="group" aria-label="計算機">
+      <div class="calc-head" data-calc-drag="1" title="按住這裡拖動">
+        <span class="calc-grip" aria-hidden="true"></span>
+        <button type="button" class="calc-close" data-calc-close="1" aria-label="關閉計算機">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+        </button>
+      </div>
+      <div class="calc-screen" data-calc-drag="1">
+        <button type="button" class="calc-key f calc-ac" data-k="AC" aria-label="全部清除">AC</button>
+        <div class="calc-lines">
+          <div class="calc-expr"></div>
+          <div class="calc-result" aria-live="polite"></div>
+        </div>
+      </div>
+      <div class="calc-keys">
+        <button type="button" class="calc-key f" data-k="(" aria-label="左括號">(</button>
+        <button type="button" class="calc-key f" data-k=")" aria-label="右括號">)</button>
+        <button type="button" class="calc-key f" data-k="sqrt(" aria-label="根號">√</button>
+        <button type="button" class="calc-key f" data-k="^" aria-label="次方">x<sup>y</sup></button>
+        <button type="button" class="calc-key f" data-k="DEL" aria-label="刪一個">⌫</button>
+        <button type="button" class="calc-key" data-k="7">7</button>
+        <button type="button" class="calc-key" data-k="8">8</button>
+        <button type="button" class="calc-key" data-k="9">9</button>
+        <button type="button" class="calc-key o" data-k="/" aria-label="除">÷</button>
+        <button type="button" class="calc-key f" data-k="log(">log</button>
+        <button type="button" class="calc-key" data-k="4">4</button>
+        <button type="button" class="calc-key" data-k="5">5</button>
+        <button type="button" class="calc-key" data-k="6">6</button>
+        <button type="button" class="calc-key o" data-k="*" aria-label="乘">×</button>
+        <button type="button" class="calc-key f" data-k="ln(">ln</button>
+        <button type="button" class="calc-key" data-k="1">1</button>
+        <button type="button" class="calc-key" data-k="2">2</button>
+        <button type="button" class="calc-key" data-k="3">3</button>
+        <button type="button" class="calc-key o" data-k="-" aria-label="減">−</button>
+        <button type="button" class="calc-key f" data-k="EXP" aria-label="乘以 10 的幾次方">×10<sup>n</sup></button>
+        <button type="button" class="calc-key" data-k="0">0</button>
+        <button type="button" class="calc-key" data-k="." aria-label="小數點">.</button>
+        <button type="button" class="calc-key f" data-k="Ans" aria-label="上一個答案">Ans</button>
+        <button type="button" class="calc-key o" data-k="+" aria-label="加">+</button>
+        <button type="button" class="calc-key eq" data-k="=" aria-label="等於">=</button>
       </div>
     </div>
 
@@ -1110,25 +1156,26 @@
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
-  <script src="./js/config.js?v=20261208.139"></script>
-  <script src="./js/release_notes.js?v=20261208.139"></script>
-  <script src="./js/settings.js?v=20261208.139"></script>
-  <script src="./js/offline_store.js?v=20261208.139"></script>
-  <script src="./js/formatter.js?v=20261208.139"></script>
-  <script src="./js/ui_kit.js?v=20261208.139"></script>
-  <script src="./js/option_layout.js?v=20261208.139"></script>
-  <script src="./js/canvas.js?v=20261208.139"></script>
-  <script src="./js/zoom_pan.js?v=20261208.139"></script>
-  <script src="./js/cue_arrows.js?v=20261208.139"></script>
-  <script src="./js/timer.js?v=20261208.139"></script>
-  <script src="./js/attempt_merge.js?v=20261208.139"></script>
-  <script src="./js/exam_merge.js?v=20261208.139"></script>
-  <script src="./js/supabase_sync.js?v=20261208.139"></script>
-  <script src="./js/mock_exam.js?v=20261208.139"></script>
-  <script src="./js/admin.js?v=20261208.139"></script>
-  <script src="./js/prizes.js?v=20261208.139"></script>
-  <script src="./js/profile.js?v=20261208.139"></script>
-  <script src="./js/vocab.js?v=20261208.139"></script>
-  <script src="./js/app.js?v=20261208.139"></script>
+  <script src="./js/config.js?v=20261208.140"></script>
+  <script src="./js/release_notes.js?v=20261208.140"></script>
+  <script src="./js/settings.js?v=20261208.140"></script>
+  <script src="./js/offline_store.js?v=20261208.140"></script>
+  <script src="./js/formatter.js?v=20261208.140"></script>
+  <script src="./js/ui_kit.js?v=20261208.140"></script>
+  <script src="./js/option_layout.js?v=20261208.140"></script>
+  <script src="./js/canvas.js?v=20261208.140"></script>
+  <script src="./js/zoom_pan.js?v=20261208.140"></script>
+  <script src="./js/cue_arrows.js?v=20261208.140"></script>
+  <script src="./js/timer.js?v=20261208.140"></script>
+  <script src="./js/attempt_merge.js?v=20261208.140"></script>
+  <script src="./js/exam_merge.js?v=20261208.140"></script>
+  <script src="./js/supabase_sync.js?v=20261208.140"></script>
+  <script src="./js/mock_exam.js?v=20261208.140"></script>
+  <script src="./js/admin.js?v=20261208.140"></script>
+  <script src="./js/prizes.js?v=20261208.140"></script>
+  <script src="./js/profile.js?v=20261208.140"></script>
+  <script src="./js/vocab.js?v=20261208.140"></script>
+  <script src="./js/calculator.js?v=20261208.140"></script>
+  <script src="./js/app.js?v=20261208.140"></script>
 </body>
 </html>
