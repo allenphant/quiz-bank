@@ -7,6 +7,8 @@
   no sign-in, no cloud, and nothing kept on the device (storage lives in memory only).
     ?theme=dark &bar=bottom &left=1 &align=hand   settings to try
     ?check=1                                       runs the checks in checks.js and lists them
+    ?check=clear                                   runs ../clear_ink/checks.js (the 清除 button asks first)
+    ?teacher=1                                     a teacher looking at a student's work
     ?page=<file>                                   html to test instead of ../../index.html
   grid.html opens this page at many screen sizes one after the other.
 */
@@ -18,7 +20,7 @@
     device: { themeMode: p.get("theme") === "dark" ? "dark" : "light", toolbarPos: p.get("bar") === "bottom" ? "bottom" : "top", toolbarAlign: p.get("align") || "center" },
     account: { settings: { leftHanded: p.get("left") === "1" } }
   };
-  function shim(set, checks) {
+  function shim(set, checks, teacher) {
     const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(String(k), String(v)); }, removeItem: (k) => { m.delete(k); }, clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
     Object.defineProperty(window, "localStorage", { value: mem() });
     Object.defineProperty(window, "sessionStorage", { value: mem() });
@@ -35,9 +37,10 @@
     });
     window.__QUIZ_MOCK__ = {
       user: { id: "u1", email: "test@example.com" },
-      profile: { id: "u1", email: "test@example.com", display_name: "測試", role: "student", allowed_subjects: null },
+      profile: { id: "u1", email: "test@example.com", display_name: "測試", role: teacher ? "teacher" : "student", allowed_subjects: null },
       get remoteVersion() { return window.CHEM_CONFIG?.APP_VERSION; },
-      attempts: [], revisions: [], examSessions: [],
+      students: teacher ? [{ id: "s9", email: "s9@example.com", display_name: "學員", role: "student", allowed_subjects: null }] : [],
+      attempts: teacher ? [{ user_id: "s9", question_id: "t1", subject_id: "s1", chapter_id: "c1", has_strokes: true, stroke_count: 1, pad_height: 260, attempt_count: 1, strokes: [{ tool: "pen", color: "#18181b", width: 2.4, pts: [{ nx: 0.5, y: 120 }, { nx: 0.6, y: 150 }, { nx: 0.7, y: 120 }] }] }] : [], revisions: [], examSessions: [],
       bundle: {
         subjects: [{ id: "s1", name: "測試科目", title: "測試科目", sort_order: 1, is_active: true }],
         chapters: [{ id: "c1", subject_id: "s1", code: "CH 0", title: "測試章", subtitle: "", description: "", checks: [], overview: [], sort_order: 1, is_active: true }],
@@ -55,13 +58,18 @@
     window.addEventListener("unhandledrejection", (e) => errors.push(String(e.reason && (e.reason.stack || e.reason)).slice(0, 300)));
     window.addEventListener("load", async () => {
       try {
+        if (teacher) {
+          // open the question the way a student's work is opened
+          await wait(".enter-sub-btn");
+          window.__SYNC__.viewingStudentId = "s9";
+        }
         (await wait(".enter-sub-btn")).click();
         (await wait(".enter-ch-btn")).click();
         await wait("#questionDocStack .q-card canvas");
         await new Promise((r) => setTimeout(r, 900));
         if (checks) {
           const s = document.createElement("script");
-          s.src = "./verify/calculator/checks.js?t=" + Date.now();
+          s.src = `./verify/${checks}/checks.js?t=` + Date.now();
           document.body.appendChild(s);
         }
       } catch (e) { parent !== window ? parent.postMessage({ calcCheck: ["FAIL " + [e.message, ...errors].join("\n")] }, "*") : alert(e.message); }
@@ -70,7 +78,7 @@
   let html = await (await fetch(page, { cache: "no-store" })).text();
   const v = Date.now();
   html = html.replace(/\?v=[\d.]+/g, `?v=${v}`)
-    .replace(/<head>/, `<head><base href="${root}"><script>(${shim.toString()})(${JSON.stringify(set)}, ${p.get("check") === "1"})<\/script>`);
+    .replace(/<head>/, `<head><base href="${root}"><script>(${shim.toString()})(${JSON.stringify(set)}, ${JSON.stringify({ 1: "calculator", clear: "clear_ink" }[p.get("check")] || "")}, ${p.get("teacher") === "1"})<\/script>`);
   document.open(); document.write(html); document.close();
 })();
 </script></body></html>
