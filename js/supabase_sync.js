@@ -1019,14 +1019,14 @@
           total_points: Number(ex.total_points) || 100
         };
         byMockExamId.set(exObj.id, exObj);
-        if (exObj.is_active !== false) {
-          mockExams.push(exObj);
-        }
+        mockExams.push(exObj);
       }
 
       const allQs = [...byQuestionId.values()];
-      const activePractice = allQs.filter((q) => q.is_active !== false && !q.is_exam_only);
-      const activeAll = allQs.filter((q) => q.is_active !== false);
+      // 備用 chapters hold questions taken out for now: only 題庫管理 lists them.
+      const inUse = allQs.filter((q) => q.is_active !== false && !this.isSpareChapter(byChapterId.get(q.chapter_id)));
+      const activePractice = inUse.filter((q) => !q.is_exam_only);
+      const activeAll = inUse;
       this.catalog = {
         loaded: true,
         subjects: [...bySubjectId.values()],
@@ -1065,7 +1065,8 @@
     getVisibleMockExams(subjectId = null, { includePast = true } = {}) {
       const visibleSubIds = new Set(this.getVisibleSubjects().map((s) => s.id));
       return (this.catalog.mockExams || []).filter((ex) => {
-        if (ex.is_active === false) return false;
+        // A paper that is not open yet is only there for the teacher's own trial.
+        if (ex.is_active === false && !this.canSeeTrialQuestions()) return false;
         if (!visibleSubIds.has(ex.subject_id)) return false;
         if (subjectId && ex.subject_id !== subjectId) return false;
         if (!includePast && this.isPastPaperSubject(ex.subject_id)) return false;
@@ -1134,6 +1135,21 @@
       return { code, place, text, full: [code, text].filter(Boolean).join("・"), label: q.label || "" };
     }
 
+    // 備用: questions taken out of their chapter for now (chem_spare, phys_spare).
+    isSpareChapter(ch) {
+      return Boolean(ch) && (/_spare$/.test(String(ch.id || "")) || ch.code === "備用");
+    }
+
+    // The chapters of a subject to list. A chapter that is not open yet (is_active false) is
+    // listed for the teacher only, once it has questions to try.
+    visibleChapters(sub) {
+      return (sub?.chapters || []).filter((ch) => {
+        if (this.isSpareChapter(ch)) return false;
+        if (ch.is_active !== false) return true;
+        return this.canSeeTrialQuestions() && (ch.allQuestions || []).length > 0;
+      });
+    }
+
     // Questions of a chapter that are still 試寫 (not 退回, not taken down), mock-exam-only
     // questions included, so releasing a chapter also releases its exam questions.
     chapterTrialQuestions(chapterId) {
@@ -1157,45 +1173,71 @@
       };
     }
 
-    // Units that students can't open although they will hold a released practice question.
-    // Units of a chapter that is itself off (備用) are left alone.
-    closedRowsForQuestions(questionIds) {
-      const out = new Map();
+    // Units and chapters that students can't open although they will hold a released practice
+    // question. 備用 chapters and their units are left alone.
+    closedPlacesForQuestions(questionIds) {
+      const rows = new Set();
+      const chapters = new Set();
       for (const id of questionIds || []) {
         const q = this.catalog.byQuestionId.get(String(id));
         if (!q || q.is_exam_only || q.is_active === false) continue;
         const row = this.catalog.byRowId?.get(q.row_id);
         const ch = this.catalog.byChapterId?.get(q.chapter_id);
-        if (row && row.is_active === false && ch && ch.is_active !== false) out.set(row.id, row);
+        if (!ch || this.isSpareChapter(ch)) continue;
+        if (row && row.is_active === false) rows.add(row.id);
+        if (ch.is_active === false) chapters.add(ch.id);
       }
-      return [...out.values()];
+      return { rows: [...rows], chapters: [...chapters] };
     }
 
-    async setRowsActive(rowIds, active) {
-      if (!this.isTeacher()) throw new Error("僅管理員可以開關單元");
-      if (!this.requireOnline("開關單元")) throw new Error("離線模式無法開關單元");
-      const ids = Array.from(new Set((rowIds || []).map(String))).filter(Boolean);
+    // Papers not open yet whose questions are all released, at least one of them just now.
+    closedExamsCompletedBy(questionIds) {
+      const ids = new Set((questionIds || []).map(String));
+      return (this.catalog.mockExams || []).filter((ex) => ex.is_active === false
+        && this.mockExamQuestionIds(ex).some((qid) => ids.has(qid)) && this.isExamReleased(ex)).map((ex) => ex.id);
+    }
+
+    isExamReleased(ex) {
+      const { draft, returned, missing, total } = this.examReviewSummary(ex);
+      return total > 0 && !draft.length && !returned.length && !missing;
+    }
+
+    // Opens or closes units, chapters or papers for students. kind: rows / chapters / exams.
+    async setPlacesOpen(kind, idList, open) {
+      const place = {
+        rows: { table: "concept_rows", map: this.catalog.byRowId },
+        chapters: { table: "chapters", map: this.catalog.byChapterId },
+        exams: { table: "mock_exams", map: this.catalog.byMockExamId }
+      }[kind];
+      if (!this.isTeacher()) throw new Error("僅管理員可以開關單元、章節和考卷");
+      if (!this.requireOnline("開關單元")) throw new Error("離線模式無法開關單元、章節和考卷");
+      const ids = Array.from(new Set((idList || []).map(String))).filter(Boolean);
       if (!ids.length) return 0;
       if (this.mockMode) {
         const idSet = new Set(ids);
-        (window.__QUIZ_MOCK__.bundle.concept_rows || []).forEach((r) => { if (idSet.has(String(r.id))) r.is_active = !!active; });
+        (window.__QUIZ_MOCK__.bundle[place.table] || []).forEach((r) => { if (idSet.has(String(r.id))) r.is_active = !!open; });
       } else {
-        const { error } = await this.client.from("concept_rows").update({ is_active: !!active }).in("id", ids);
+        const { error } = await this.client.from(place.table).update({ is_active: !!open }).in("id", ids);
         if (error) throw error;
       }
       for (const id of ids) {
-        const row = this.catalog.byRowId?.get(id);
-        if (row) row.is_active = !!active;
+        const item = place.map?.get(id);
+        if (item) item.is_active = !!open;
       }
       return ids.length;
     }
 
-    // Text for the toast after a publish that also opened units (empty when none).
-    openedRowsNote(rowIds) {
-      const rows = (rowIds || []).map((id) => this.catalog.byRowId?.get(id)).filter(Boolean);
-      if (!rows.length) return "";
-      if (rows.length === 1) return `；「${rows[0].title || rows[0].id}」這組也打開給學生了`;
-      return `；這 ${rows.length} 組也打開給學生了`;
+    // Text for the toast after a publish that also opened chapters, units or papers.
+    openedPlacesNote() {
+      const { rows = [], chapters = [], exams = [] } = this.lastPublishOpened || {};
+      const name = (map, id) => map?.get(id)?.title || id;
+      const part = (ids, map, word) => (!ids.length ? "" : ids.length === 1 ? `「${name(map, ids[0])}」這${word}` : `${ids.length} ${word}`);
+      const parts = [
+        part(chapters, this.catalog.byChapterId, "章"),
+        part(rows, this.catalog.byRowId, "組"),
+        part(exams, this.catalog.byMockExamId, "份考卷")
+      ].filter(Boolean);
+      return parts.length ? `；${parts.join("、")}也打開給學生了` : "";
     }
 
     // 整份發行: a paper is released as a whole. Draft questions in it get published
@@ -1219,9 +1261,14 @@
     async publishExam(examId) {
       const ex = this.catalog.byMockExamId.get(examId);
       if (!ex) throw new Error("找不到這份考卷");
-      const { draft, returned } = this.examReviewSummary(ex);
+      const { draft, returned, missing } = this.examReviewSummary(ex);
+      this.lastPublishOpened = null;
       const published = draft.length ? await this.setQuestionReview(draft.map((q) => q.id), "published") : 0;
-      return { published, returned: returned.length };
+      if (ex.is_active === false && this.isExamReleased(ex)) {
+        await this.setPlacesOpen("exams", [ex.id], true);
+        this.lastPublishOpened = { rows: [], chapters: [], ...(this.lastPublishOpened || {}), exams: [ex.id] };
+      }
+      return { published, returned: returned.length, missing };
     }
 
     // 改回試寫: published questions go back to the trial area. Students stop seeing them;
@@ -1231,35 +1278,45 @@
     }
 
     // The 復原 on the toast after a publish: puts exactly those questions back to 試寫.
-    // It is made right after the publish, so it also closes again the units that publish opened.
+    // It is made right after the publish, so it also closes again what that publish opened.
     publishUndoAction(questionIds, rerender) {
       const ids = Array.from(new Set((questionIds || []).map(String))).filter(Boolean);
-      if (!ids.length) return null;
-      const openedRows = (this.lastPublishOpenedRows || []).slice();
-      this.lastPublishOpenedRows = [];
+      const opened = { rows: [], chapters: [], exams: [], ...(this.lastPublishOpened || {}) };
+      this.lastPublishOpened = null;
+      if (!ids.length && !opened.exams.length) return null;
       return async () => {
         try {
-          const n = await this.revertToTrial(ids);
-          // Close a unit again only if it has no released practice question left.
-          const toClose = openedRows.filter((rid) => !(this.catalog.questions || []).some((q) =>
-            q.row_id === rid && !q.is_exam_only && q.is_active !== false && this.isQuestionPublished(q)));
-          if (toClose.length) await this.setRowsActive(toClose, false);
+          // Papers first, so that a paper is never open with its questions gone.
+          if (opened.exams.length) await this.setPlacesOpen("exams", opened.exams, false);
+          const n = ids.length ? await this.revertToTrial(ids) : 0;
+          // Close a unit or chapter again only if it has no released practice question left.
+          const left = (this.catalog.questions || []).filter((q) =>
+            !q.is_exam_only && q.is_active !== false && this.isQuestionPublished(q));
+          const rows = opened.rows.filter((id) => !left.some((q) => q.row_id === id));
+          const chapters = opened.chapters.filter((id) => !left.some((q) => q.chapter_id === id));
+          if (rows.length) await this.setPlacesOpen("rows", rows, false);
+          if (chapters.length) await this.setPlacesOpen("chapters", chapters, false);
           if (typeof rerender === "function") rerender();
-          window.__APP_TOAST__?.(`已把 ${n} 題改回試寫，學生看不到了`);
+          window.__APP_TOAST__?.(n ? `已把 ${n} 題改回試寫，學生看不到了` : "考卷收回來了，學生看不到了");
         } catch (err) {
           window.UI?.toastError("改回試寫失敗", err);
         }
       };
     }
 
-    examPublishToast({ published, returned }) {
+    examPublishToast({ published, returned, missing }) {
       if (returned > 0) {
         return `已發行 ${published} 題；另有 ${returned} 題已退回沒有發行，這份考卷要等它們也發行後學生才看得到`;
       }
+      if (missing > 0) {
+        return `已發行 ${published} 題；這份考卷有 ${missing} 題在題庫裡找不到，學生還看不到`;
+      }
+      if (!published) return "考卷打開了，學生重新整理後就看得到";
       return `已發行 ${published} 題，整份考卷學生重新整理後就看得到`;
     }
 
-    async setQuestionReview(questionIds, status, note = "") {
+    // openExams: a whole chapter goes out, so papers that become complete with it are opened too.
+    async setQuestionReview(questionIds, status, note = "", { openExams = false } = {}) {
       if (!this.isTeacher()) throw new Error("僅管理員可以發行或退回題目");
       if (!["draft", "published", "returned"].includes(status)) throw new Error("狀態不正確");
       if (!this.reviewAvailable()) throw new Error("資料庫還沒有試寫區欄位，請先跑 20261212_question_review.sql");
@@ -1267,9 +1324,9 @@
       const ids = Array.from(new Set((questionIds || []).map(String))).filter(Boolean);
       if (!ids.length) return 0;
       const patch = { review_status: status, review_note: status === "returned" ? String(note || "").trim() : "" };
-      // A released question is only seen when its unit is open, so publishing opens it too.
-      const rowsToOpen = status === "published" ? this.closedRowsForQuestions(ids) : [];
-      this.lastPublishOpenedRows = [];
+      // A released question is only seen when its unit and chapter are open, so publishing opens them too.
+      const toOpen = status === "published" ? this.closedPlacesForQuestions(ids) : { rows: [], chapters: [] };
+      this.lastPublishOpened = null;
       if (this.mockMode) {
         const idSet = new Set(ids);
         window.__QUIZ_MOCK__.bundle.questions.forEach((q) => { if (idSet.has(String(q.id))) Object.assign(q, patch); });
@@ -1288,10 +1345,16 @@
         const q = this.catalog.byQuestionId.get(id);
         if (q) Object.assign(q, patch, { reviewed_at: new Date().toISOString() });
       }
-      if (rowsToOpen.length) {
-        await this.setRowsActive(rowsToOpen.map((r) => r.id), true);
-        this.lastPublishOpenedRows = rowsToOpen.map((r) => r.id);
-      }
+      const opened = { rows: [], chapters: [], exams: [] };
+      this.lastPublishOpened = opened;
+      const open = async (kind, list) => {
+        if (!list.length) return;
+        await this.setPlacesOpen(kind, list, true);
+        opened[kind] = list;
+      };
+      await open("rows", toOpen.rows);
+      await open("chapters", toOpen.chapters);
+      if (openExams && status === "published") await open("exams", this.closedExamsCompletedBy(ids));
       return ids.length;
     }
 
