@@ -2830,7 +2830,7 @@
         })) return;
         try {
           const n = await window.withButtonLoading(btn, () => sync.setQuestionReview(qs.map((q) => q.id), "published"));
-          showToast(`已發行 ${n} 題，學生重新整理後就看得到`, sync.publishUndoAction(qs.map((q) => q.id), () => renderChapterHub()));
+          showToast(`已發行 ${n} 題，學生重新整理後就看得到${sync.openedRowsNote(sync.lastPublishOpenedRows)}`, sync.publishUndoAction(qs.map((q) => q.id), () => renderChapterHub()));
           renderChapterHub();
         } catch (err) {
           UI.toastError("發行失敗", err);
@@ -3883,7 +3883,7 @@
         };
         redrawBar();
         showToast(
-          status === "published" ? "已發行，學生重新整理後就看得到" : "已退回，學生看不到這題",
+          status === "published" ? `已發行，學生重新整理後就看得到${sync.openedRowsNote(sync.lastPublishOpenedRows)}` : "已退回，學生看不到這題",
           status === "published" ? sync.publishUndoAction([q.id], redrawBar) : null
         );
       } catch (err) {
@@ -4737,6 +4737,61 @@
   // Slide-Over Directory Drawer
   // --------------------------------------------------------------------------
 
+  // 整單元發行 (teacher only, not while looking at a student): under each unit in the 目錄
+  // that still has 試寫 practice questions, or that students can't open yet.
+  function tocReviewStripHtml(r) {
+    if (!sync.canSeeTrialQuestions() || !sync.reviewAvailable()) return "";
+    const sum = sync.rowReviewSummary(r.id);
+    if (!sum.draft.length && !sum.returned.length && !sum.closed) return "";
+    const bits = [];
+    if (sum.draft.length) bits.push(`<span class="badge warn">試寫 ${sum.draft.length} 題</span>`);
+    if (sum.returned.length) bits.push(`<span class="badge err">退回 ${sum.returned.length} 題</span>`);
+    if (sum.closed) bits.push(`<span class="toc-review-note">學生還看不到這組</span>`);
+    return `
+          <div class="toc-review" data-toc-review="${F.escapeHtml(r.id)}">
+            <div class="toc-review-text">${bits.join("")}</div>
+            ${sum.draft.length ? `<button type="button" class="btn sm primary" data-publish-row="${F.escapeHtml(r.id)}">整單元發行</button>` : ""}
+          </div>`;
+  }
+
+  // Redraw the 試寫 bars of the questions on screen after their status changed elsewhere.
+  function redrawReviewBars(questionIds) {
+    for (const id of questionIds || []) {
+      const q = sync.catalog.byQuestionId.get(String(id));
+      const slideEl = document.querySelector(`#questionDocStack .q-doc-item[data-qid="${CSS.escape(String(id))}"]`);
+      const bar = slideEl?.querySelector("[data-review-bar]");
+      if (!q || !bar) continue;
+      const next = reviewBarHtml(q);
+      bar.outerHTML = next ? next.trim() : `<div data-review-bar hidden></div>`;
+    }
+  }
+
+  async function publishUnitFromToc(btn) {
+    const sum = sync.rowReviewSummary(btn.dataset.publishRow);
+    if (!sum.row || !sum.draft.length) return;
+    const notes = [];
+    if (sum.closed) notes.push("這組現在學生還看不到，發行後會一起打開。");
+    if (sum.returned.length) notes.push(`已退回的 ${sum.returned.length} 題不會一起發行。`);
+    if (sum.examDraft.length) notes.push(`這組另有 ${sum.examDraft.length} 題考卷專用題會留在試寫，考卷才不會提早給學生看到。`);
+    if (!await UI.confirm({
+      title: `發行「${sum.row.title}」？`,
+      message: `這組的 ${sum.draft.length} 題試寫題會發行給學生。${notes.length ? `\n\n${notes.join("\n\n")}` : ""}`,
+      okText: "發行"
+    })) return;
+    const ids = sum.draft.map((q) => q.id);
+    const rerender = () => {
+      redrawReviewBars(ids);
+      if (document.getElementById("conceptDrawer")?.classList.contains("open")) openDirectoryDrawer();
+    };
+    try {
+      const n = await window.withButtonLoading(btn, () => sync.setQuestionReview(ids, "published"));
+      showToast(`已發行 ${n} 題，學生重新整理後就看得到${sync.openedRowsNote(sync.lastPublishOpenedRows)}`, sync.publishUndoAction(ids, rerender));
+      rerender();
+    } catch (err) {
+      UI.toastError("發行失敗", err);
+    }
+  }
+
   function openDirectoryDrawer() {
     const body = document.getElementById("drawerBody");
     if (state.wsMode === "chapter") {
@@ -4774,8 +4829,11 @@
               <div style="font-weight:600; font-size:13.5px;">${F.escapeHtml(r.title)}</div>
             </div>
             <span class="badge">${done}/${r.questions.length}</span>
-          </button>`;
+          </button>${tocReviewStripHtml(r)}`;
       }).join("");
+      body.querySelectorAll("[data-publish-row]").forEach((btn) => {
+        btn.addEventListener("click", () => publishUnitFromToc(btn));
+      });
       body.querySelectorAll("[data-jump-row]").forEach((btn) => {
         btn.addEventListener("click", () => {
           window.withButtonLoading(btn, async () => {
