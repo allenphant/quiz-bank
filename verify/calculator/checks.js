@@ -50,6 +50,7 @@
     ok("Pencil: 1.8×10⁻⁵ × 0.1", result() === "1.8×10−6", result());
     type("AC sqrt( 9 ) + log( 1 0 0 =", "mouse");
     ok("mouse: √(9) + log(100)", result() === "5", result());
+    await sleep(100); // a click right after a press belongs to that press
     key("AC").click(); key("7").click();
     ok("keyboard or VoiceOver click", expr() === "7", expr());
     type("AC 1 / 0 =", "touch");
@@ -82,9 +83,10 @@
     dragTo(5000, 5000, "pen"); const br = win.getBoundingClientRect();
     ok("dragged past the bottom right corner it stops at the edge", inside(br) && br.right >= innerWidth - 9, rect(win));
     dragTo(innerWidth / 2 - 60, innerHeight / 2, "pen"); r = win.getBoundingClientRect();
-    ok("it follows the Pencil", inside(r) && (r.left !== br.left || innerWidth < 330) , rect(win));
+    ok("it follows the Pencil", inside(r) && (r.left !== br.left || r.top !== br.top), rect(win));
     ok("dragging moved nothing else", rect(card) === card0 && scrollY === y0 && ink() === ink0, rect(card));
     const kept = rect(win);
+    await sleep(500); // past the time a click still counts as the Pencil's own
     btn.click(); ok("the button closes it", win.classList.contains("hidden"));
     await sleep(500);
     btn.click(); ok("it opens again where it was", rect(win) === kept, `${kept} → ${rect(win)}`);
@@ -92,12 +94,11 @@
     // real ink still works, and a hand resting on the keys while writing types nothing
     tap($("#calcWindow [data-calc-close]"), "touch");
     ok("× closes it", win.classList.contains("hidden"));
-    const stage = card.querySelector(".q-canvas")?.parentElement || card;
-    const pad = card.querySelector(".q-pad, .work-pad, [data-pad]") || stage;
+    const pad = card.querySelector(".q-pad");
     pad.scrollIntoView({ block: "center" }); await sleep(120);
     btn.click();
     const pr = pad.getBoundingClientRect(), px = pr.left + 40, py = Math.min(pr.top + pr.height / 2, innerHeight - 20);
-    const target = document.elementsFromPoint(px, py).find((n) => stage.contains(n)) || stage;
+    const target = document.elementFromPoint(px, py);
     const pid = ++id;
     type("AC", "pen");
     fire(target, "pointerdown", px, py, "pen", pid);
