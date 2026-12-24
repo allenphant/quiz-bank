@@ -3892,6 +3892,8 @@
     });
   }
 
+  let lastInkChangeAt = 0; // see drawNewerAnswers
+
   function bindQuestionCard(slideEl, q) {
     const att = getAttempt(q);
     bindReviewBar(slideEl, q);
@@ -3967,6 +3969,7 @@
       }
 
       timeTracker.markInteraction();
+      lastInkChangeAt = Date.now();
       att.strokes = merged;
       att.has_strokes = merged.length > 0;
       att.stroke_count = merged.length;
@@ -5702,6 +5705,7 @@
       if (!document.hidden) {
         repaintVisibleCanvases();
         checkForUpdatesAndSync();
+        refreshOpenAnswers();
       }
     });
     window.addEventListener("pageshow", () => {
@@ -5725,6 +5729,53 @@
   // progress), fetch everything from the server with only the thin top bar showing, then
   // redraw. Anything the server no longer gives this account (a withdrawn question, a
   // subject taken away) disappears; an open question that is gone sends the student home.
+  // Another device answered a question that is open here: read the list again, then show the
+  // newer answers. Used after a fast start and when the app comes back from the background.
+  let openRefreshBusy = false;
+  async function refreshOpenAnswers() {
+    if (openRefreshBusy || state.view !== "workspace" || !sync?.user || sync.isViewingStudent() || !sync.checkOnline()) return;
+    openRefreshBusy = true;
+    try {
+      const changed = await sync.refreshAttempts(state.attempts);
+      changed.forEach((qId) => showNewerAnswer(qId));
+    } catch (err) {
+      try { console.warn("[app] reading newer answers failed", err); } catch (_) {}
+    } finally {
+      openRefreshBusy = false;
+    }
+  }
+
+  // Redraws the open questions once the pen has been still for a moment. What was written here
+  // is saved first (js/attempt_merge.js keeps the ink of both devices).
+  const newerAnswers = new Map();
+  let newerAnswerTimer = 0;
+  function showNewerAnswer(qId, info = { answer: true }) {
+    if (state.attempts[qId]) sync.followCloud(qId, state.attempts[qId]);
+    if (state.view !== "workspace" || sync.isViewingStudent() || !getCurrentSlides().some((q) => q.id === qId)) return;
+    newerAnswers.set(qId, { answer: Boolean(info.answer || newerAnswers.get(qId)?.answer) });
+    clearTimeout(newerAnswerTimer);
+    newerAnswerTimer = setTimeout(drawNewerAnswers, 300);
+  }
+  async function drawNewerAnswers() {
+    let writing = Date.now() - lastInkChangeAt < 1500;
+    forEachInkController((c) => { if (c.currentStroke || c.isLassoInteractionActive?.()) writing = true; });
+    if (writing) {
+      newerAnswerTimer = setTimeout(drawNewerAnswers, 500);
+      return;
+    }
+    const open = new Set(state.view === "workspace" && !sync.isViewingStudent() ? getCurrentSlides().map((q) => q.id) : []);
+    const ids = [...newerAnswers.keys()].filter((id) => open.has(id));
+    const answer = ids.some((id) => newerAnswers.get(id).answer);
+    newerAnswers.clear();
+    if (!ids.length) return;
+    try { await sync.flushAllPending(); } catch (_) {}
+    if (state.view !== "workspace") return;
+    const y = window.scrollY;
+    await renderWorkspace();
+    requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "auto" })));
+    showToast(answer ? "這組題目在另一台裝置有較新的作答，已換成最新的" : "已加上你在另一台裝置寫的筆跡");
+  }
+
   async function refreshAfterFastBoot() {
     setTopLoading(true);
     const slideIdsBefore = () => (state.view === "workspace" && state.wsMode === "chapter")
@@ -5756,6 +5807,7 @@
       } else if (view === "workspace") {
         // Leave the open question's answers as they are (they may hold unsaved strokes);
         // only leave the page when the question itself is gone.
+        // (refreshOpenAnswers below brings in what another device answered since.)
         const qId = openBefore?.qId || getActiveQuestion()?.id;
         const fresh = qId ? sync.catalog.byQuestionId.get(qId) : null;
         if (qId && !fresh) {
@@ -5772,6 +5824,8 @@
             state.attempts = await sync.loadAttemptMetadata();
             await openChapterWorkspace(fresh.chapter_id, rIdx, vIdx, state.wsReturnView || "chapters");
           }
+        } else {
+          await refreshOpenAnswers();
         }
       }
     } catch (err) {
@@ -5892,6 +5946,7 @@
     sync.onGuardBlocked = (msg) => showToast(msg);
     sync.onConnectivityChange = (info) => updateOfflineUI(info);
     sync.onRealtimeEvent = (event, payload) => handleClassroomRealtimeEvent(event, payload);
+    sync.onAttemptReplaced = (qId, info) => showNewerAnswer(qId, info);
     sync.onExamSubmittedElsewhere = (cid) => mockExam?.handleSubmittedElsewhere?.(cid);
     sync.onRealtimeStateChange = () => renderSyncPopoverContent();
     sync.onRealtimePeerJoined = () => {
