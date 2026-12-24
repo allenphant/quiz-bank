@@ -25,7 +25,6 @@
   const badge = () => { const e = $$(".avatar-coin-num").find(vis); const m = /\d+/.exec(e?.firstChild?.textContent || e?.textContent || ""); return m ? Number(m[0]) : null; };
   const cat = () => window.__SYNC__.catalog;
   const db = async (q, a) => (await window.__DRY_DB__.db.query(q, a)).rows;
-  const card = (i) => $$("#questionDocStack .q-doc-item")[i];
   const dialog = () => $(".ui-dialog-layer .ui-dialog");
   async function home() { await until(() => window.__SYNC__?.user && cat()?.questions?.length && view(), "the app", 90000); await nap(1500); const skip = byText("button", "之後再說")(); if (skip) skip.click(); await nap(300); }
   async function chapter(subject, title) {
@@ -132,11 +131,13 @@
   window.addEventListener("load", async () => {
     const t0 = Date.now();
     try { if (!RUNS[name]) throw new Error("no run called " + name); await RUNS[name](); } catch (e) { bad += 1; say("STOPPED " + (e?.stack || e)); }
-    const log = (window.__DRY_LOG__ || []).filter((l) => !/^(req|busy)$/.test(l.kind)).slice(-12);
+    const log = (window.__DRY_LOG__ || []).filter((l) => !/^(req|busy)$/.test(l.kind) && !/ResizeObserver loop/.test(l.x)).slice(-12);
     say(`-- log`); log.forEach((l) => say(`${l.at} ${l.kind}: ${l.x.slice(0, 220)}`));
     say(`formulas on screen: ${$$(".katex").length}, broken ${$$(".katex-error, .formula-broken").length}`);
     const p = document.createElement("section"); p.id = "dryOut"; p.style.cssText = "position:fixed;left:0;right:0;bottom:0;max-height:100vh;z-index:2147483647;background:#fff;color:#111;font:12px/1.4 monospace;overflow:auto;white-space:pre-wrap;padding:8px;border-top:3px solid #111";
     for (const l of [`RUN ${name}: ${bad ? bad + " BAD" : "all OK"}, ${Math.round((Date.now() - t0) / 1000)} s, ${innerWidth}x${innerHeight}`, ...lines, "RUN DONE"]) { const d = document.createElement("p"); d.style.margin = 0; d.textContent = l; p.appendChild(d); }
+    // Only the result is read out by a test tool; the app stays on screen for a picture.
+    [...document.body.children].forEach((e) => e.setAttribute("aria-hidden", "true"));
     document.body.appendChild(p);
   });
 })();
