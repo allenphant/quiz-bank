@@ -1508,6 +1508,18 @@ button {
 .q-options.compact {
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 }
+/* Options below the writing area, with an ink area of their own. The same 20px side
+   padding as .q-body, so an option is as wide and wraps the same in both places. */
+.opt-ink-stage {
+  position: relative;
+  padding: 0 20px 16px;
+  touch-action: pan-x pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.opt-ink-stage.finger-draw-on { touch-action: none; }
+.opt-ink-stage .q-options { margin-top: 0; }
+.q-options.measuring .opt-btn { font-weight: inherit; }
 .opt-btn {
   display: block;
   width: 100%;
@@ -1521,7 +1533,7 @@ button {
   text-align: left;
   cursor: pointer;
   line-height: 1.65;
-  transition: all 0.12s;
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s, box-shadow 0.12s, transform 0.12s;
 }
 .opt-btn .katex { font-size: 1.03em; }
 @media (hover: hover) and (pointer: fine) {
