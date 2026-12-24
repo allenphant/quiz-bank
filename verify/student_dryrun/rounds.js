@@ -48,6 +48,10 @@
     return { q, before, after: badge(), coin, ms: Date.now() - t0 };
   }
 
+  // ?stop=dock|ask|card: leaves the app standing at that point, for a picture.
+  const stop = new URLSearchParams(location.search).get("stop");
+  const stopAt = async (at) => { if (stop !== at) return; const x = byText("button", "略過")(); if (x) x.click(); await nap(400); throw { stop: true }; };
+
   const RUNS = {
     async six() {
       const S = window.__SYNC__;
@@ -83,7 +87,7 @@
       const fin = $("#dockFinger"), wide = innerWidth > 640;
       ok(wide ? "寬螢幕的手指開關跟以前一樣" : "手機寬度看得到「手指寫字」", wide ? vis($("#dockFingerText")) && !vis($(".dock-phone-only", fin)) : /手指寫字/.test(fin.innerText), `${fin.innerText.trim()} ${Math.round(fin.offsetWidth)}x${Math.round(fin.offsetHeight)}`);
       const dockH = $("#pencilDock").offsetHeight; if (wide) ok("工具列一行", dockH < 60, dockH);
-      fin.click(); await nap(200); ok("按下手指開關會打開", fin.classList.contains("active")); say("     顏色 " + getComputedStyle(fin).color + " 底 " + getComputedStyle(fin).backgroundColor); fin.click();
+      fin.click(); await nap(200); ok("按下手指開關會打開", fin.classList.contains("active")); say("     顏色 " + getComputedStyle(fin).color + " 底 " + getComputedStyle(fin).backgroundColor); await stopAt("dock"); fin.click();
       await press(byText("#viewWorkspace button", "章節")); await inView("viewChapters");
       // 1 exam
       await press(byText("#viewChapters button", "本科模擬考卷")); await inView("viewExams");
@@ -101,6 +105,7 @@
       ok("寫到一半的考卷有「繼續上次測驗」", /繼續上次測驗/.test(ex().textContent));
       await press(() => $("[data-start-exam]", ex())); await until(dialog, "question");
       say("     問的話：" + dialog().innerText.replace(/\s+/g, " "));
+      await stopAt("ask");
       ok("會先問一次，說出已選 2 題", /已經選了 2 題/.test(dialog().textContent));
       $("[data-ui-cancel]").click(); await nap(500);
       ok("按「先不要」：留在列表，沒有多開一份", view() === "viewExams" && (await db("select count(*)::int n from mock_exam_sessions where exam_id='ch3_mock_a' and user_id=$1", [S.user.id]))[0].n === 1);
@@ -109,7 +114,7 @@
       pick(eChoice()[2], [$(".opt-btn", eChoice()[2]).dataset.letter]); await nap(1500);
       await leave();
       ok("寫到一半的那份還在卡片上", /另一份寫到一半的考卷/.test(ex().textContent), $(".exam-also-open", ex())?.innerText.replace(/\s+/g, " "));
-      window.__SHOT__ = true;
+      ex().scrollIntoView(); await stopAt("card");
       await press(byText("#examsGrid button", "繼續這份")); await inView("viewExamPaper"); await nap(800);
       ok("繼續那一份：之前選的答案都在", $$("#examDocStack .opt-btn.selected").length === keys.length + 1, $$("#examDocStack .opt-btn.selected").length);
       await press("#examSubmitBtn"); await until(dialog, "hand-in question"); $("[data-ui-ok]").click();
@@ -130,7 +135,7 @@
   };
   window.addEventListener("load", async () => {
     const t0 = Date.now();
-    try { if (!RUNS[name]) throw new Error("no run called " + name); await RUNS[name](); } catch (e) { bad += 1; say("STOPPED " + (e?.stack || e)); }
+    try { if (!RUNS[name]) throw new Error("no run called " + name); await RUNS[name](); } catch (e) { if (e?.stop) return; bad += 1; say("STOPPED " + (e?.stack || e)); }
     const log = (window.__DRY_LOG__ || []).filter((l) => !/^(req|busy)$/.test(l.kind) && !/ResizeObserver loop/.test(l.x)).slice(-12);
     say(`-- log`); log.forEach((l) => say(`${l.at} ${l.kind}: ${l.x.slice(0, 220)}`));
     say(`formulas on screen: ${$$(".katex").length}, broken ${$$(".katex-error, .formula-broken").length}`);
