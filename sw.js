@@ -24,6 +24,7 @@ const LOCAL_SHELL_ASSETS = [
   "./js/offline_store.js",
   "./js/formatter.js",
   "./js/ui_kit.js",
+  "./js/option_layout.js",
   "./js/canvas.js",
   "./js/zoom_pan.js",
   "./js/cue_arrows.js",

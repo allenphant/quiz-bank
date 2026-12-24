@@ -118,9 +118,11 @@
     return key;
   }
 
+  // z, dy and lf only say which part of the card a stroke is drawn on (js/option_layout.js). They
+  // are added when old ink is opened, so with or without them it is the same stroke.
   function strokeKey(s) {
-    if (!Array.isArray(s.pts)) return hashText(canonical(s));
-    const { pts, ...rest } = s;
+    const { pts, z, dy, lf, ...rest } = s;
+    if (!Array.isArray(pts)) return hashText(canonical({ ...rest, pts }));
     return hashText(canonical(rest)) + pointsKey(pts);
   }
   const strokeKeys = (list) => (Array.isArray(list) ? list : []).filter(Boolean).map(strokeKey);

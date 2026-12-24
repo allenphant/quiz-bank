@@ -202,6 +202,10 @@
     for (const st of strokes) {
       if (!st) continue;
       delete st.cont;
+      // Where the original sat (js/option_layout.js) says nothing about the copy.
+      delete st.z;
+      delete st.dy;
+      delete st.lf;
       if (!st.gid) continue;
       if (!gidMap.has(st.gid)) gidMap.set(st.gid, Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
       st.gid = gidMap.get(st.gid);
@@ -622,6 +626,9 @@
     constructor(opts) {
       this.key = opts.key;
       this.stageKey = opts.stageKey || opts.key;
+      // Live strokes and laser points are sent in on-screen coordinates, so a device that
+      // still shows the first layout must not take them for its own.
+      if (opts.optionStageEl) this.stageKey = `${this.stageKey}::below`;
       this.stageEl = opts.stageEl;
       this.sizerEl = opts.sizerEl || null;
       this.canvas = opts.canvasEl;
@@ -629,6 +636,9 @@
       this.defaultPadHeight = typeof opts.defaultPadHeight === "number" ? opts.defaultPadHeight : DEFAULT_PAD_HEIGHT;
       this.minPadHeight = typeof opts.minPadHeight === "number" ? opts.minPadHeight : 160;
       this.ignoreButtonsForPen = Boolean(opts.ignoreButtonsForPen);
+      // While this says yes, a still pen tap on an answer option picks it and only a pen
+      // that moves on from there writes.
+      this.penTapsOptions = opts.penTapsOptions || null;
       this.ctx = this.canvas.getContext("2d");
       // Set when this canvas cannot draw (iPad Safari ran out of canvas memory). The
       // strokes are still in memory and in the cloud; writing is locked until a retry
@@ -703,7 +713,100 @@
         this.canvas.height = 0;
         QuestionInkController.watchOffscreen(this);
       }
+      // A card whose options sit below the writing area gives them an ink area of their own,
+      // run by this controller: strokes go in and out of here as one list, in the first
+      // layout's coordinates (see js/option_layout.js).
+      this.optOwner = opts.optOwner || null;
+      this.optPeer = null;
+      this.optGeo = null;
+      this.optLift = 0;
+      this._optWaiting = null;
+      if (opts.optionStageEl && opts.optionCanvasEl && window.OptionLayout) {
+        const { key, stageEl, sizerEl, canvasEl, padEl, optionStageEl, optionCanvasEl, ...shared } = opts;
+        this.optPeer = new QuestionInkController({
+          ...shared,
+          key: `${this.key}::opts`,
+          stageKey: `${this.stageKey}::opts`,
+          stageEl: optionStageEl,
+          canvasEl: optionCanvasEl,
+          padEl: null,
+          optOwner: this
+        });
+      }
       this.syncCanvasSize();
+    }
+
+    // Where the options and the writing area were in the first layout, worked out from the
+    // card as it is laid out now. Null while the card is hidden.
+    // The numbers repeat .q-options (margin-top 14) and .q-body (padding-bottom 14) in css/style.css.
+    measureOptionGeo() {
+      const body = this.stageEl.querySelector(".q-body");
+      const box = this.optPeer?.stageEl.querySelector(".q-options");
+      if (!body || !box || !this.padEl || !body.offsetHeight || !box.offsetHeight) return null;
+      const key = [body.offsetHeight, box.offsetHeight, box.offsetTop, this.padEl.offsetTop].join();
+      if (this.optGeo && this.optGeo.key === key) return this.optGeo;
+      // A picked option turns bold and may wrap onto one more line; measure without that.
+      box.classList.add("measuring");
+      const optTop = body.offsetHeight; // the 14px below the text was the gap above the options
+      const padShift = box.offsetHeight + 14;
+      const optShift = optTop - box.offsetTop;
+      const boxes = [...box.querySelectorAll(".opt-btn")].map((b) => {
+        const left = b.offsetLeft;
+        const top = b.offsetTop + optShift;
+        return [left, top, left + b.offsetWidth, top + b.offsetHeight];
+      });
+      box.classList.remove("measuring");
+      return { key, optTop, padTop: this.padEl.offsetTop + padShift, padShift, optShift, boxes };
+    }
+
+    // Keep the measurements current. When the text wraps differently from before (a late
+    // font), old strokes, whose place depends on it, move along; new ones don't need to.
+    refreshOptionGeo() {
+      if (!this.optPeer) return false;
+      const next = this.measureOptionGeo();
+      if (!next) return Boolean(this.optGeo);
+      const prev = this.optGeo;
+      if (prev === next) return true;
+      this.optGeo = next;
+      if (prev) {
+        const dPad = prev.padShift - next.padShift;
+        const dOpt = prev.optShift - next.optShift;
+        if (dPad || dOpt) {
+          this.shiftOldInk((s) => (s.z === "p" ? dPad : 0));
+          this.optPeer.shiftOldInk((s) => (s.z === "o" ? dOpt : 0));
+          this.optPeer.redrawAll();
+        }
+      }
+      const waiting = this._optWaiting;
+      if (waiting) {
+        this._optWaiting = null;
+        if (waiting.load) this.loadState(...waiting.load);
+        if (waiting.bg) this.setBackgroundStrokes(waiting.bg);
+        if (waiting.overlay) this.setOverlayStrokes(waiting.overlay);
+      }
+      return true;
+    }
+
+    shiftOldInk(dyOf) {
+      const seen = new Set();
+      const shift = (s) => {
+        if (!s || !s.z || typeof s.dy === "number" || seen.has(s)) return;
+        seen.add(s);
+        const dy = dyOf(s);
+        if (dy) for (const p of s.pts || []) p.y = round1(p.y + dy);
+      };
+      const shiftAction = (a) => {
+        if (!a) return;
+        shift(a.stroke);
+        (a.items || []).forEach((it) => shift(it.stroke));
+        (a.prevStrokes || []).forEach(shift);
+      };
+      [this.strokes, this.bgStrokes, this.overlayStrokes].forEach((list) => (list || []).forEach(shift));
+      this.undoStack.forEach(shiftAction);
+      this.redoStack.forEach((e) => {
+        shiftAction(e.action);
+        (e.nextStrokes || []).forEach(shift);
+      });
     }
 
     buildLassoMenuHtml() {
@@ -743,7 +846,23 @@
 
     loadState(data, opts = {}) {
       this.clearSelection(false);
-      this.strokes = Array.isArray(data?.strokes) ? deepCloneStrokes(data.strokes) : [];
+      let list = Array.isArray(data?.strokes) ? data.strokes : [];
+      if (this.optPeer) {
+        if (this.refreshOptionGeo()) {
+          if (this._optWaiting) this._optWaiting.load = null;
+          const parts = window.OptionLayout.split(list, this.optGeo);
+          this.optLift = parts.lift;
+          list = parts.main;
+          this.optPeer.loadState({ strokes: parts.opts }, opts);
+        } else {
+          // Not laid out yet: hold the ink as it was saved until the card shows.
+          this._optWaiting = { ...(this._optWaiting || {}), load: [{ ...data, strokes: list }, opts] };
+          list = [];
+        }
+      } else if (this.padEl && !this.optOwner && window.OptionLayout) {
+        list = window.OptionLayout.strip(list);
+      }
+      this.strokes = deepCloneStrokes(list);
       this.padHeight = typeof data?.pad_height === "number" && data.pad_height >= this.minPadHeight
         ? data.pad_height
         : this.defaultPadHeight;
@@ -760,8 +879,16 @@
     }
 
     exportState() {
+      let strokes = this.strokes;
+      if (this.optPeer) {
+        strokes = this._optWaiting?.load
+          ? this._optWaiting.load[0].strokes
+          : this.optGeo
+          ? window.OptionLayout.join(this.strokes, this.optPeer.strokes, this.optGeo, this.optLift)
+          : this.strokes;
+      }
       return {
-        strokes: this.strokes,
+        strokes,
         pad_height: this.padHeight
       };
     }
@@ -773,6 +900,8 @@
     syncCanvasSize() {
       const baseW = this.stageEl.offsetWidth;
       const baseH = this.stageEl.offsetHeight;
+      if (this.optPeer) this.refreshOptionGeo();
+      else if (this.optOwner?.optPeer === this) this.optOwner.refreshOptionGeo();
       if (this.offscreenReleased) {
         // Keep the size current for pen math; the canvas itself stays empty until it
         // comes back on screen (restoreOffscreen sizes it and redraws).
@@ -894,13 +1023,31 @@
       this.onUndoPush(this);
     }
 
+    // The part of a saved stroke list that belongs on this stage; the options' part goes
+    // to their own area. Null: the card isn't laid out yet, the list is kept for later.
+    takeOptionInk(strokes, kind) {
+      if (!this.optPeer) return this.padEl && !this.optOwner && window.OptionLayout ? window.OptionLayout.strip(strokes) : strokes;
+      if (!this.refreshOptionGeo()) {
+        this._optWaiting = { ...(this._optWaiting || {}), [kind]: strokes || [] };
+        return null;
+      }
+      const parts = window.OptionLayout.split(strokes, this.optGeo);
+      if (kind === "bg") this.optPeer.setBackgroundStrokes(parts.opts);
+      else this.optPeer.setOverlayStrokes(parts.opts);
+      return parts.main;
+    }
+
     setBackgroundStrokes(strokes) {
+      strokes = this.takeOptionInk(strokes || [], "bg");
+      if (!strokes) return;
       this.bgStrokes = deepCloneStrokes(strokes || []);
       if (this.remoteLiveLayer === "bg") this.remoteLiveStroke = null;
       if (!this.fitPadToOtherInk()) this.redrawAll();
     }
 
     setOverlayStrokes(strokes) {
+      strokes = this.takeOptionInk(strokes || [], "overlay");
+      if (!strokes) return;
       this.overlayStrokes = deepCloneStrokes(strokes || []);
       if (this.remoteLiveLayer === "overlay") this.remoteLiveStroke = null;
       if (!this.fitPadToOtherInk()) this.redrawAll();
@@ -924,6 +1071,7 @@
     }
 
     setOverlayVisible(visible) {
+      this.optPeer?.setOverlayVisible(visible);
       this.overlayVisible = Boolean(visible);
       this.redrawAll();
     }
@@ -1002,6 +1150,7 @@
       const overButton = this.isInteractiveTarget(e.target);
       if (e.pointerType === "pen") {
         if (overButton && this.ignoreButtonsForPen) return eraseOverButton ? "defer" : false;
+        if (this.penTapPicks(e.target)) return "defer";
         return true;
       }
       if (e.pointerType === "touch") {
@@ -1015,6 +1164,12 @@
         return true;
       }
       return false;
+    }
+
+    penTapPicks(target) {
+      if (!this.penTapsOptions || !this.penTapsOptions()) return false;
+      const mode = this.getToolState().mode;
+      return mode !== "laser" && mode !== "lasso" && Boolean(target?.closest?.(".opt-btn"));
     }
 
     getLocalPoint(e, opts = null) {
@@ -1299,8 +1454,8 @@
       };
       this.stageEl.addEventListener("touchmove", (e) => {
         if (blockPalm(e)) return;
-        // The eraser pressed on a button and now dragging: erase, don't scroll.
-        if (this._pendingErase && e.cancelable) {
+        // The pen pressed on a button and now dragging: erase or write, don't scroll.
+        if ((this._pendingErase || this.activePointerId !== null) && e.cancelable) {
           const t = e.touches && e.touches[0];
           if (t && t.touchType === "stylus") e.preventDefault();
         }
@@ -1315,6 +1470,7 @@
         if (t && t.touchType === "stylus") {
           // On a button the pen's tap must reach it (the eraser only erases once it drags).
           if (this.ignoreButtonsForPen && this.isInteractiveTarget(e.target)) return;
+          if (this.penTapPicks(e.target)) return;
           e.preventDefault();
         }
       }, { passive: false });
@@ -1323,7 +1479,7 @@
     handlePointerMove(e) {
       const tool = this.getToolState();
 
-      // Eraser pressed on a button: still a tap until the pen drags away from it.
+      // Pen or eraser pressed on a button: still a tap until it drags away from there.
       const pend = this._pendingErase;
       if (pend && pend.id === e.pointerId && this.activePointerId === null) {
         if (Math.hypot(e.clientX - pend.x, e.clientY - pend.y) > 10) {
@@ -2013,6 +2169,11 @@
     }
 
     pasteFromClipboard() {
+      // Copies land in the writing area, also when the options were touched last.
+      if (this.optOwner) {
+        this.optOwner.onActivate(this.optOwner);
+        return this.optOwner.pasteFromClipboard();
+      }
       const clip = window.__INK_CLIPBOARD__;
       if (!clip || !Array.isArray(clip.strokes) || !clip.strokes.length) return false;
       if (this.previewMode || this.isReadOnly()) return false;
@@ -2173,7 +2334,18 @@
       return true;
     }
 
+    // 清除: the question's own ink, on the options below the writing area too, in one step.
     clearInk() {
+      const pair = this.optPeer || this.optOwner;
+      if (!pair) return this.clearOwnInk();
+      QuestionInkController.beginGesture();
+      const here = this.clearOwnInk();
+      const there = pair.clearOwnInk();
+      QuestionInkController.endGesture();
+      return here || there;
+    }
+
+    clearOwnInk() {
       if (this.previewMode || this.isReadOnly()) return false;
       if (this.strokes.length === 0) return false;
       if (this.undoCommitTimer) {
