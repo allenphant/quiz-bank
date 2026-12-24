@@ -3805,6 +3805,15 @@ body.app-is-offline [data-action="save-note"] {
 }
 
 
+/* Practice page only; the mock exam toolbar has no 計算機 and stays as it was.
+   One row with 計算機 in it is 1006px wide (Allen: never two rows on an iPad because of it), so
+   screens too narrow for that sit the buttons closer together: 884px. */
+@media (min-width: 821px) and (max-width: 1110px) {
+  #pencilDock { gap: 3px; padding: 5px 6px; }
+  #pencilDock .dock-group { gap: 2px; }
+  #pencilDock .dock-group[aria-label="筆色"] { gap: 4px; } /* the ring around the colour in use needs it */
+  #pencilDock .dock-btn { padding: 5px 6px; gap: 3px; }
+}
 /* Narrow screens: the pen toolbar wraps onto a second row instead of hiding
    the sizes and 僅筆繪 off the right edge */
 @media (max-width: 820px) {
@@ -3820,6 +3829,21 @@ body.app-is-offline [data-action="save-note"] {
   .dock-sep { display: none; }
 }
 
+
+/* iPad held upright: the drawing tools keep their words, the other buttons are icons, so it all
+   fits on one row and no button moves when the tool changes. Below 800px (iPad mini) icons only. */
+@media (min-width: 641px) and (max-width: 1000px) {
+  #pencilDock { flex-wrap: nowrap; justify-content: flex-start; gap: 3px; padding: 5px 6px; border-radius: 999px; }
+  #pencilDock .dock-group { flex-wrap: nowrap; gap: 2px; }
+  #pencilDock .dock-group[aria-label="筆色"] { gap: 4px; }
+  #pencilDock .dock-btn { padding: 5px 6px; gap: 3px; }
+  #pencilDock .dock-btn:not([data-tool]):not(#dockFinger) { padding: 5px 7.5px; }
+  #pencilDock .dock-btn:not([data-tool]):not(#dockFinger) .dock-text { display: none; }
+}
+@media (min-width: 641px) and (max-width: 800px) {
+  #pencilDock .dock-btn[data-tool] { padding: 5px 9px; }
+  #pencilDock .dock-btn[data-tool] .dock-text { display: none; }
+}
 
 /* 條件 → 公式 arrows (js/cue_arrows.js). The overlay covers the card in its own layout
    pixels, takes no touches (the pen writes through it) and shows only while 解題思路 is open. */
