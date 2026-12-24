@@ -1896,7 +1896,7 @@
         <article class="hub-card">
           <div class="hub-card-top">
             ${sub.subtitle ? `<span class="badge dark">${F.escapeHtml(sub.subtitle)}</span>` : "<span></span>"}
-            <span class="badge">${sub.chapters.length} 章節・${subQs.length} 題</span>
+            <span class="badge">${sync.visibleChapters(sub).length} 章節・${subQs.length} 題</span>
           </div>
           <h3>${F.escapeHtml(sub.title)}</h3>
           <p class="desc">${F.escapeHtml(sub.description || "")}</p>
@@ -2671,7 +2671,7 @@
     const subjects = sync.getVisiblePastSubjects();
     const staff = sync.canSeeTrialQuestions();
     const blocks = subjects.map((sub) => {
-      const chapters = (sub.chapters || []).filter((c) => c.is_active !== false);
+      const chapters = sync.visibleChapters(sub);
       if (!chapters.length) return "";
       const exams = sync.getVisibleMockExams(sub.id);
       const cards = chapters.map((ch) => {
@@ -2687,6 +2687,7 @@
               <span class="badge dark">${F.escapeHtml(ch.code || "")}</span>
               <span class="badge">${qs.length} 題${exam ? `・整卷 ${exam.time_limit_minutes} 分鐘` : ""}</span>
               ${trialN ? `<span class="badge warn" title="只有你看得到">試寫 ${trialN} 題</span>` : ""}
+              ${closedChapterBadge(ch)}
             </div>
             <h3>${F.escapeHtml(ch.title)}</h3>
             ${exam && mockExam ? mockExam.examFactsHtml(exam) : ""}
@@ -2699,7 +2700,7 @@
             </div>
             <div class="hub-card-actions" style="flex-wrap:wrap;">
               ${exam ? `<button type="button" class="btn primary" data-past-exam="${F.escapeHtml(sub.id)}">整卷計時</button>` : ""}
-              <button type="button" class="btn${exam ? "" : " primary"}" data-past-units="${F.escapeHtml(ch.id)}" data-past-sub="${F.escapeHtml(sub.id)}"${ch.rows?.length ? "" : " disabled"}>${ch.rows?.length ? "依單元練習" : "尚無題目"}</button>
+              <button type="button" class="btn${exam ? "" : " primary"}" data-past-units="${F.escapeHtml(ch.id)}" data-past-sub="${F.escapeHtml(sub.id)}"${chapterHasQuestions(ch) ? "" : " disabled"}>${chapterHasQuestions(ch) ? "依單元練習" : "題目還沒開放"}</button>
             </div>
           </article>`;
       }).join("");
@@ -2793,7 +2794,7 @@
     });
 
     const grid = document.getElementById("chapterGrid");
-    const chapters = (sub.chapters || []).filter((c) => c.is_active !== false);
+    const chapters = sync.visibleChapters(sub);
     const resumeByCh = new Map(chapters.map((ch) => [ch.id, getChapterResumePoint(ch)]));
     grid.innerHTML = chapters.map((ch) => {
       const resume = resumeByCh.get(ch.id);
@@ -2808,6 +2809,7 @@
             <span class="badge dark">${F.escapeHtml(ch.code)}</span>
             <span class="badge">${ch.rows.length} 組觀念・${qs.length} 題</span>
             ${trialN ? `<span class="badge warn" title="只有你看得到">試寫 ${trialN} 題</span>` : ""}
+            ${closedChapterBadge(ch)}
           </div>
           <h3>${F.escapeHtml(ch.title)}</h3>
           <p class="desc">${F.escapeHtml(ch.description || "")}</p>
@@ -2833,12 +2835,12 @@
         if (!qs.length) return;
         if (!await UI.confirm({
           title: `發行 ${qs.length} 題給學生？`,
-          message: `把「${ch?.code || ""} ${ch?.title || ""}」的 ${qs.length} 題試寫題發行給學生。\n\n已退回的題目不會一起發行。`,
+          message: `把「${ch?.code || ""} ${ch?.title || ""}」的 ${qs.length} 題試寫題發行給學生。${ch?.is_active === false ? "\n\n這一章現在學生還看不到，發行後會一起打開。" : ""}\n\n已退回的題目不會一起發行。`,
           okText: "發行"
         })) return;
         try {
-          const n = await window.withButtonLoading(btn, () => sync.setQuestionReview(qs.map((q) => q.id), "published"));
-          showToast(`已發行 ${n} 題，學生重新整理後就看得到${sync.openedRowsNote(sync.lastPublishOpenedRows)}`, sync.publishUndoAction(qs.map((q) => q.id), () => renderChapterHub()));
+          const n = await window.withButtonLoading(btn, () => sync.setQuestionReview(qs.map((q) => q.id), "published", "", { openExams: true }));
+          showToast(`已發行 ${n} 題，學生重新整理後就看得到${sync.openedPlacesNote()}`, sync.publishUndoAction(qs.map((q) => q.id), () => renderChapterHub()));
           renderChapterHub();
         } catch (err) {
           UI.toastError("發行失敗", err);
@@ -2852,6 +2854,11 @@
         window.withButtonLoading(btn, () => openChapterWorkspace(btn.dataset.ch, resume.rowIdx, resume.variantIdx));
       });
     });
+  }
+
+  // Teacher only: this chapter opens for students when something in it is published.
+  function closedChapterBadge(ch) {
+    return ch.is_active === false ? `<span class="badge" title="發行這一章的題目時會一起打開">學生還看不到</span>` : "";
   }
 
   // A chapter can have its groups set up while none of their questions is published yet.
@@ -3998,7 +4005,7 @@
         };
         redrawBar();
         showToast(
-          status === "published" ? `已發行，學生重新整理後就看得到${sync.openedRowsNote(sync.lastPublishOpenedRows)}` : "已退回，學生看不到這題",
+          status === "published" ? `已發行，學生重新整理後就看得到${sync.openedPlacesNote()}` : "已退回，學生看不到這題",
           status === "published" ? sync.publishUndoAction([q.id], redrawBar) : null
         );
       } catch (err) {
@@ -4897,7 +4904,9 @@
     const sum = sync.rowReviewSummary(btn.dataset.publishRow);
     if (!sum.row || !sum.draft.length) return;
     const notes = [];
-    if (sum.closed) notes.push("這組現在學生還看不到，發行後會一起打開。");
+    const chClosed = sync.catalog.byChapterId.get(sum.row.chapter_id)?.is_active === false;
+    if (chClosed) notes.push("這一章現在學生還看不到，發行後這一章和這組會一起打開。");
+    else if (sum.closed) notes.push("這組現在學生還看不到，發行後會一起打開。");
     if (sum.returned.length) notes.push(`已退回的 ${sum.returned.length} 題不會一起發行。`);
     if (sum.examDraft.length) notes.push(`這組另有 ${sum.examDraft.length} 題考卷專用題會留在試寫，考卷才不會提早給學生看到。`);
     if (!await UI.confirm({
@@ -4912,7 +4921,7 @@
     };
     try {
       const n = await window.withButtonLoading(btn, () => sync.setQuestionReview(ids, "published"));
-      showToast(`已發行 ${n} 題，學生重新整理後就看得到${sync.openedRowsNote(sync.lastPublishOpenedRows)}`, sync.publishUndoAction(ids, rerender));
+      showToast(`已發行 ${n} 題，學生重新整理後就看得到${sync.openedPlacesNote()}`, sync.publishUndoAction(ids, rerender));
       rerender();
     } catch (err) {
       UI.toastError("發行失敗", err);

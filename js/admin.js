@@ -1664,10 +1664,10 @@
       const returnedCount = this.getScopedQuestions().filter((q) => q.review_status === "returned").length;
       // Papers that still hold 試寫 questions, for 整份發行.
       const examTrialRows = !reviewOn ? [] : (this.sync.catalog.mockExams || [])
-        .filter((ex) => ex.is_active !== false && (this.selectedSubjectId === "all" || ex.subject_id === this.selectedSubjectId))
+        .filter((ex) => (this.selectedSubjectId === "all" || ex.subject_id === this.selectedSubjectId))
         .map((ex) => ({ ex, sum: this.sync.examReviewSummary(ex) }))
-        .filter(({ sum }) => sum.draft.length || sum.returned.length);
-      const chapterTrial = (reviewOn && qf.chapterId !== "all")
+        .filter(({ ex, sum }) => sum.draft.length || sum.returned.length || ex.is_active === false);
+      const chapterTrial = (reviewOn && qf.chapterId !== "all" && !this.sync.isSpareChapter(this.sync.catalog.byChapterId.get(qf.chapterId)))
         ? this.sync.chapterTrialQuestions(qf.chapterId).length
         : 0;
       const chapterPublished = (reviewOn && qf.chapterId !== "all")
@@ -1720,9 +1720,10 @@
                 <div class="exam-review-text">
                   <span class="badge warn">試寫考卷</span>
                   <strong>${F.escapeHtml(ex.title)}</strong>
-                  <span>${sum.draft.length ? `${sum.draft.length} 題試寫中` : ""}${sum.draft.length && sum.returned.length ? "、" : ""}${sum.returned.length ? `${sum.returned.length} 題已退回` : ""}</span>
+                  <span>${sum.draft.length ? `${sum.draft.length} 題試寫中` : ""}${sum.draft.length && sum.returned.length ? "、" : ""}${sum.returned.length ? `${sum.returned.length} 題已退回` : ""}${this.sync.isExamReleased(ex) ? "題目都發行了，考卷還沒打開" : ""}</span>
                 </div>
-                ${sum.draft.length ? `<button type="button" class="btn primary sm qb-publish-exam-btn" data-exam="${F.escapeHtml(ex.id)}">整份發行（${sum.draft.length} 題）</button>` : ""}
+                ${sum.draft.length ? `<button type="button" class="btn primary sm qb-publish-exam-btn" data-exam="${F.escapeHtml(ex.id)}">整份發行（${sum.draft.length} 題）</button>`
+                  : this.sync.isExamReleased(ex) ? `<button type="button" class="btn primary sm qb-publish-exam-btn" data-exam="${F.escapeHtml(ex.id)}">打開這份考卷</button>` : ""}
               </div>`).join("")}
           </div>` : ""}
 
@@ -1877,13 +1878,13 @@
         if (!qs.length) return;
         if (!await UI.confirm({
           title: `發行 ${qs.length} 題給學生？`,
-          message: `把「${ch?.code || ""} ${ch?.title || ""}」的 ${qs.length} 題試寫題發行給學生。\n\n已退回的題目不會一起發行。`,
+          message: `把「${ch?.code || ""} ${ch?.title || ""}」的 ${qs.length} 題試寫題發行給學生。${ch?.is_active === false ? "\n\n這一章現在學生還看不到，發行後會一起打開。" : ""}\n\n已退回的題目不會一起發行。`,
           okText: "發行"
         })) return;
         try {
-          const n = await this.sync.setQuestionReview(qs.map((q) => q.id), "published");
+          const n = await this.sync.setQuestionReview(qs.map((q) => q.id), "published", "", { openExams: true });
           this.renderActiveTab();
-          this.showToast(`已發行 ${n} 題，學生重新整理後就看得到${this.sync.openedRowsNote(this.sync.lastPublishOpenedRows)}`, this.sync.publishUndoAction(qs.map((q) => q.id), () => this.renderActiveTab()));
+          this.showToast(`已發行 ${n} 題，學生重新整理後就看得到${this.sync.openedPlacesNote()}`, this.sync.publishUndoAction(qs.map((q) => q.id), () => this.renderActiveTab()));
         } catch (err) {
           UI.toastError("發行失敗", err);
         }
@@ -1912,12 +1913,15 @@
           const ex = this.sync.catalog.byMockExamId.get(btn.dataset.exam);
           if (!ex) return;
           const { draft, returned } = this.sync.examReviewSummary(ex);
-          if (!draft.length) return;
+          const openOnly = !draft.length && ex.is_active === false && this.sync.isExamReleased(ex);
+          if (!draft.length && !openOnly) return;
           const skipNote = returned.length ? `\n\n有 ${returned.length} 題已退回，不會一起發行；它們發行前學生還是看不到這份考卷。` : "";
           if (!await UI.confirm({
-            title: "整份發行給學生？",
-            message: `把「${ex.title}」的 ${draft.length} 題試寫題整份發行給學生。${skipNote}`,
-            okText: "發行"
+            title: openOnly ? "把這份考卷打開給學生？" : "整份發行給學生？",
+            message: openOnly
+              ? `「${ex.title}」的題目都已經發行了，打開後學生就能考這份。`
+              : `把「${ex.title}」的 ${draft.length} 題試寫題整份發行給學生。${skipNote}`,
+            okText: openOnly ? "打開" : "發行"
           })) return;
           try {
             const result = await this.sync.publishExam(ex.id);
@@ -1955,7 +1959,7 @@
             await this.sync.setQuestionReview([qid], status, note);
             this.renderActiveTab();
             this.showToast(
-              status === "published" ? `已發行，學生重新整理後就看得到${this.sync.openedRowsNote(this.sync.lastPublishOpenedRows)}`
+              status === "published" ? `已發行，學生重新整理後就看得到${this.sync.openedPlacesNote()}`
                 : status === "draft" ? "已改回試寫，學生看不到這題"
                 : "已退回，學生看不到這題",
               status === "published" ? this.sync.publishUndoAction([qid], () => this.renderActiveTab()) : null
