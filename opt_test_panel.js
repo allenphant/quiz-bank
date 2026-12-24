@@ -1,9 +1,9 @@
 (function(){
   if(new URLSearchParams(location.search).get("panel")==="0") return;
-  var C=window.QuestionInkController, S=C.stageRegistry, out=document.createElement("pre"); out.id="__out"; out.setAttribute("role","log");
+  var C=window.QuestionInkController, S=C.stageRegistry, out=document.createElement("pre"); out.id="__out"; out.setAttribute("role","list");
   out.style.cssText="position:fixed;right:0;bottom:0;max-height:46vh;width:min(560px,100vw);overflow:auto;margin:0;padding:6px;font:11px monospace;background:#ffe;color:#000;z-index:2147483646;white-space:pre-wrap;border:1px solid #999;";
   var bar=document.createElement("div"); bar.style.cssText="position:fixed;right:0;top:40vh;z-index:2147483647;display:flex;flex-direction:column;gap:4px";
-  document.body.append(out,bar); var L=[]; function log(t){L.push(t);out.textContent=L.slice(-60).join("\n");out.scrollTop=1e9;} window.__log=log;
+  document.body.append(out,bar); var L=[]; function log(t){L.push(t);out.innerHTML="";L.slice(-90).forEach(function(x){var d=document.createElement("div");d.setAttribute("role","listitem");d.textContent=x;out.append(d)});out.scrollTop=1e9;} window.__log=log;
   function btn(t,f){var b=document.createElement("button");b.textContent=t;b.style.cssText="font:12px sans-serif;padding:4px 8px;background:#ff8;border:1px solid #333;color:#000";b.onclick=function(){Promise.resolve().then(f).catch(function(e){log("ERR "+(e.stack||e))})};bar.append(b);}
   window.addEventListener("error",function(e){log("ERR "+e.message+" "+(e.filename||"").split("/").pop()+":"+e.lineno)}); window.addEventListener("unhandledrejection",function(e){log("REJ "+(e.reason&&e.reason.stack||e.reason))});
   var cw=console.warn; console.warn=function(){log("WARN "+[].map.call(arguments,function(a){return a&&a.stack||String(a)}).join(" "));return cw.apply(console,arguments)};
