@@ -1,5 +1,5 @@
 (function(){
-  var F=window.ChemFormat, uid="00000000-0000-4000-8000-000000000001", stu="00000000-0000-4000-8000-000000000002";
+  var P0=new URLSearchParams(location.search), kk="opt_test_uid"; if(!P0.get("keep")) sessionStorage.setItem(kk,"00000000-0000-4000-8000-"+String(Date.now()).slice(-12)); var F=window.ChemFormat, uid=sessionStorage.getItem(kk), stu="00000000-0000-4000-8000-000000000002";
   try{localStorage.setItem("quiz_bank_device_settings_v1",JSON.stringify({themeMode:"light"}));localStorage.setItem("quiz_dock_tour_seen_v1","1")}catch(e){} document.documentElement.setAttribute("data-theme","light");
   var H=location.hash.slice(1), P=new URLSearchParams(location.search);
   window.__OLDGEO__={};
