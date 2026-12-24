@@ -32,6 +32,7 @@
   if (qs.get("reset") === "1" || !localStorage.getItem(stamp)) {
     Object.keys(localStorage).forEach((k) => localStorage.removeItem(k));
     localStorage.setItem(stamp, String(Date.now()));
+    indexedDB.deleteDatabase("chem_quiz_offline_v1"); // left by an earlier test page on the same address
     signIn();
   }
   window.__DRY_CONFIG__ = () => { window.CHEM_CONFIG.SUPABASE_URL = URL_; window.CHEM_CONFIG.SUPABASE_ANON_KEY = "dryrun"; };
@@ -111,8 +112,8 @@
     if (e.key !== "F8") return;
     e.preventDefault();
     const old = document.getElementById("dryOut"); if (old) { old.remove(); return; }
-    const p = document.createElement("pre"); p.id = "dryOut"; p.setAttribute("role", "log");
+    const p = document.createElement("section"); p.id = "dryOut"; p.setAttribute("aria-label", "DRYCHECK");
     p.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#fff;color:#111;font:11px/1.35 monospace;overflow:auto;white-space:pre-wrap;padding:8px;margin:0";
-    p.textContent = audit().join("\n"); document.body.appendChild(p);
+    for (const l of audit()) { const d = document.createElement("p"); d.style.margin = 0; d.textContent = l; p.appendChild(d); } document.body.appendChild(p);
   }, true);
 })();
