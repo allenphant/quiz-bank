@@ -8,6 +8,7 @@
  *   5. tokens    — 代幣與成就: per-student balance, achievements, ledger, manual adjust
  */
 (function () {
+  const QB_PAGE = 50; // rows of the question list drawn at a time
   // 學員的頭貼（設定頁上傳的 128px 小圖）；沒有頭貼就顯示名字第一個字。
   function compareVer(a, b) {
     const pa = String(a || "").split(".").map((x) => Number(x) || 0);
@@ -1627,6 +1628,17 @@
     // ------------------------------------------------------------------------
     // TAB 4: QUESTION BANK & 7-BLOCK STRUCTURED SOLUTION EDITOR
     // ------------------------------------------------------------------------
+    // What the search box looks through, worked out once per question.
+    searchText(q) {
+      if (!this._searchText) this._searchText = new WeakMap();
+      let t = this._searchText.get(q);
+      if (t === undefined) {
+        t = `${q.id} ${q.label} ${this.sync.questionPlace(q)?.full || ""} ${F.stripHtml(q.stem_html)} ${(q.tags || []).join(" ")}`.toLowerCase();
+        this._searchText.set(q, t);
+      }
+      return t;
+    }
+
     buildQuestionsHtml() {
       const chapters = this.sync.catalog.chapters.filter((c) =>
         this.selectedSubjectId === "all" || c.subject_id === this.selectedSubjectId
@@ -1640,12 +1652,12 @@
         if (qf.tier !== "all" && tier !== qf.tier) return false;
         if (qf.review !== "all" && (q.review_status || "published") !== qf.review) return false;
         if (term) {
-          const blob = `${q.id} ${q.label} ${this.sync.questionPlace(q)?.full || ""} ${F.stripHtml(q.stem_html)} ${(q.tags || []).join(" ")}`.toLowerCase();
-          if (!blob.includes(term)) return false;
+          if (!this.searchText(q).includes(term)) return false;
         }
         return true;
       });
 
+      const shown = Math.max(QB_PAGE, this.qShown || 0);
       const v4FullCount = this.getScopedQuestions().filter((q) => q.solution?.quality_tier === "v4_full").length;
       const reviewOn = this.sync.reviewAvailable();
       const trialCount = this.getScopedQuestions().filter((q) => q.review_status === "draft").length;
@@ -1679,7 +1691,11 @@
           <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
             <select id="qbChapterSel" class="select" style="width:auto; min-width:150px; font-size:13px;">
               <option value="all">全部章節</option>
-              ${chapters.map((c) => `<option value="${F.escapeHtml(c.id)}" ${qf.chapterId === c.id ? "selected" : ""}>${F.escapeHtml(c.code)} ${F.escapeHtml(c.title)}</option>`).join("")}
+              ${this.sync.catalog.subjects.map((s) => {
+                const own = (s.chapters || []).filter((c) => chapters.includes(c));
+                if (!own.length) return "";
+                return `<optgroup label="${F.escapeHtml(s.title)}">${own.map((c) => `<option value="${F.escapeHtml(c.id)}" ${qf.chapterId === c.id ? "selected" : ""}>${F.escapeHtml(c.code)} ${F.escapeHtml(c.title)}</option>`).join("")}</optgroup>`;
+              }).join("")}
             </select>
             <select id="qbTierSel" class="select" style="width:auto; min-width:155px; font-size:13px;">
               <option value="all" ${qf.tier === "all" ? "selected" : ""}>全部詳解等級</option>
@@ -1723,7 +1739,7 @@
                 </tr>
               </thead>
               <tbody>
-                ${list.map((q) => {
+                ${list.slice(0, shown).map((q) => {
                   const ch = this.sync.catalog.byChapterId.get(q.chapter_id);
                   const isFull = q.solution?.quality_tier === "v4_full";
                   const isActive = q.is_active !== false;
@@ -1763,6 +1779,10 @@
               </tbody>
             </table>
           </div>
+          <div style="display:flex; align-items:center; justify-content:center; gap:12px; margin-top:12px; font-size:13px; color:var(--fg-muted);">
+            <span>${list.length ? `符合 ${list.length} 題，顯示前 ${Math.min(shown, list.length)} 題` : "沒有符合的題目"}</span>
+            ${list.length > shown ? `<button type="button" class="btn sm" id="qbMoreBtn">再顯示 ${Math.min(QB_PAGE, list.length - shown)} 題</button>` : ""}
+          </div>
         </div>
       `;
     }
@@ -1787,7 +1807,22 @@
     // all), drafts and archived ones included, and lists the ones that fail.
     async showMathCheck() {
       const qs = this.getScopedQuestions();
-      const { lines, qCount } = this.mathCheckLines(qs);
+      // A part at a time, so the page keeps moving on a big bank.
+      const btn = document.getElementById("qbMathCheckBtn");
+      const lines = [];
+      let qCount = 0;
+      if (btn) btn.disabled = true;
+      try {
+        for (let i = 0; i < qs.length; i += 25) {
+          if (btn?.isConnected) btn.textContent = `檢查中 ${i} / ${qs.length}`;
+          await new Promise((r) => setTimeout(r, 0));
+          const part = this.mathCheckLines(qs.slice(i, i + 25));
+          lines.push(...part.lines);
+          qCount += part.qCount;
+        }
+      } finally {
+        if (btn?.isConnected) { btn.disabled = false; btn.textContent = "檢查公式顯示"; }
+      }
       if (!lines.length) {
         await UI.alert({ title: "公式都能正常顯示", message: `檢查了 ${qs.length} 題，每個公式都排得出來，也沒有漏寫 $ 的公式。` });
         return;
@@ -1822,14 +1857,17 @@
 
       document.getElementById("qbChapterSel")?.addEventListener("change", (e) => {
         this.qFilter.chapterId = e.target.value;
+        this.qShown = 0;
         this.renderActiveTab();
       });
       document.getElementById("qbTierSel")?.addEventListener("change", (e) => {
         this.qFilter.tier = e.target.value;
+        this.qShown = 0;
         this.renderActiveTab();
       });
       document.getElementById("qbReviewSel")?.addEventListener("change", (e) => {
         this.qFilter.review = e.target.value;
+        this.qShown = 0;
         this.renderActiveTab();
       });
       document.getElementById("qbPublishChapterBtn")?.addEventListener("click", async (e) => {
@@ -1929,9 +1967,22 @@
       });
       document.getElementById("qbSearchInput")?.addEventListener("input", (e) => {
         this.qFilter.search = e.target.value;
+        this.qShown = 0;
+        if (e.isComposing) return; // half-typed 注音 or 拼音: wait for the word
+        clearTimeout(this._searchTimer);
+        this._searchTimer = setTimeout(() => {
+          if (this.activeTab !== "questions") return;
+          this.renderActiveTab();
+          const inp = document.getElementById("qbSearchInput");
+          if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+        }, 250);
+      });
+      document.getElementById("qbSearchInput")?.addEventListener("compositionend", (e) => {
+        e.target.dispatchEvent(new Event("input"));
+      });
+      document.getElementById("qbMoreBtn")?.addEventListener("click", () => {
+        this.qShown = Math.max(QB_PAGE, this.qShown || 0) + QB_PAGE;
         this.renderActiveTab();
-        const inp = document.getElementById("qbSearchInput");
-        if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
       });
 
       document.querySelectorAll(".qb-edit-btn").forEach((btn) => {

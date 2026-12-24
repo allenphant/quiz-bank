@@ -39,8 +39,11 @@
     wsReturnView: "chapters",
     rowIndex: 0,
     variantIndex: 0,
-    playlistQuestions: [],
-    playlistIndex: 0,
+    playlistAll: [],        // the whole 練習清單; the page holds one part of it (PLAYLIST_PART)
+    playlistFrom: 0,        // where that part starts
+    playlistQuestions: [],  // the part on the page
+    playlistIndex: 0,       // place within the part
+    playlistArchive: new Set(), // qids whose last attempt is put away when their part opens
     activeRevisionByQid: new Map(), // qid -> revision index | null (null = live attempt)
 
     zoom: 1,
@@ -2877,6 +2880,25 @@
   function renderNextSetCard() {
     const wrap = document.getElementById("wsNextSet");
     if (!wrap) return;
+    if (state.wsMode === "playlist" && state.playlistAll.length > PLAYLIST_PART) {
+      const all = state.playlistAll.length;
+      const from = state.playlistFrom;
+      const next = from + PLAYLIST_PART;
+      const more = next < all;
+      wrap.innerHTML = `<div class="ws-next-set-card">
+          <div class="ws-next-set-text">
+            <div class="ws-next-set-label">這一批是第 ${from + 1} 到 ${from + state.playlistQuestions.length} 題，共 ${all} 題</div>
+            <div class="ws-next-set-title">${more ? `下一批：第 ${next + 1} 到 ${Math.min(all, next + PLAYLIST_PART)} 題` : "這是最後一批"}</div>
+          </div>
+          ${from > 0 ? `<button type="button" class="btn" data-playlist-part="${from - PLAYLIST_PART}">上一批</button>` : ""}
+          ${more ? `<button type="button" class="btn primary" data-playlist-part="${next}">下一批 →</button>` : ""}
+        </div>`;
+      wrap.classList.remove("hidden");
+      wrap.querySelectorAll("[data-playlist-part]").forEach((btn) => {
+        btn.addEventListener("click", () => window.withButtonLoading(btn, () => goPlaylistPart(Number(btn.dataset.playlistPart))));
+      });
+      return;
+    }
     const ch = state.wsMode === "chapter" ? sync.catalog.byChapterId.get(state.currentChapterId) : null;
     if (!ch || !ch.rows?.length) {
       wrap.classList.add("hidden");
@@ -2929,10 +2951,15 @@
   // --------------------------------------------------------------------------
   // Unified Mistake Notebook & Multi-Tag Filter Explorer
   // --------------------------------------------------------------------------
+  const FILTER_PAGE = 40; // rows of the result list drawn at a time
+  const CHIP_LIMIT = { chapters: 14, categories: 14, tags: 14 };
   async function openFilterExplorer({ originView = "subjects", scopeSubjectId = null, presetMistakes = false }) {
     state.filterOriginView = originView;
     state.filterScopeSubjectId = scopeSubjectId;
+    state.filterShown = FILTER_PAGE;
+    state.filterMore = {};
     state.filter = {
+      subjects: new Set(),
       chapters: new Set(),
       categories: new Set(),
       formats: new Set(),
@@ -2969,6 +2996,7 @@
     const pool = getFilterPool();
     const f = state.filter;
     return pool.filter((q) => {
+      if (f.subjects.size > 0 && !f.subjects.has(q.subject_id)) return false;
       if (f.chapters.size > 0 && !f.chapters.has(q.chapter_id)) return false;
       const row = sync.catalog.byRowId.get(q.row_id);
       if (f.categories.size > 0 && !f.categories.has(row?.cat_short || "")) return false;
@@ -3009,37 +3037,55 @@
     const pool = getFilterPool();
     const f = state.filter;
 
-    const chapters = [];
+    // Subjects and chapters in the order of the home page; 觀念主題 and 能力標籤 count only what is
+    // left after them, the most used first.
+    const seenSub = new Set();
     const seenCh = new Set();
-    const categories = new Set();
-    const allTags = new Set();
-
+    const categories = new Map();
+    const allTags = new Map();
+    const count = (map, key) => map.set(key, (map.get(key) || 0) + 1);
     for (const q of pool) {
-      if (!seenCh.has(q.chapter_id)) {
-        seenCh.add(q.chapter_id);
-        const ch = sync.catalog.byChapterId.get(q.chapter_id);
-        if (ch) chapters.push(ch);
-      }
-      if (f.chapters.size === 0 || f.chapters.has(q.chapter_id)) {
-        const row = sync.catalog.byRowId.get(q.row_id);
-        if (row?.cat_short) categories.add(row.cat_short);
-      }
-      (q.tags || []).forEach((t) => allTags.add(t));
+      seenSub.add(q.subject_id);
+      if (f.subjects.size > 0 && !f.subjects.has(q.subject_id)) continue;
+      seenCh.add(q.chapter_id);
+      if (f.chapters.size > 0 && !f.chapters.has(q.chapter_id)) continue;
+      const cat = sync.catalog.byRowId.get(q.row_id)?.cat_short;
+      if (cat) count(categories, cat);
+      (q.tags || []).forEach((t) => count(allTags, t));
     }
+    const subjects = sync.getVisibleSubjects().filter((s) => seenSub.has(s.id));
+    const chapters = subjects.flatMap((s) => (s.chapters || []).filter((c) => seenCh.has(c.id)));
+    const byUse = (map) => [...map.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
 
     const chip = (group, val, label) => {
       const active = f[group].has(val) ? "active" : "";
       return `<button type="button" class="chip ${active}" data-fg="${group}" data-fv="${F.escapeHtml(val)}">${F.escapeHtml(label)}</button>`;
     };
 
+    // A long group shows its first chips (and any chosen one) with 「更多」 for the rest.
+    const chipsOf = (group, items) => {
+      const open = Boolean(state.filterMore?.[group]);
+      const max = CHIP_LIMIT[group];
+      if (items.length <= max + 2) return items.map((x) => chip(group, x.val, x.label)).join("");
+      const shown = open ? items : items.filter((x, i) => i < max || f[group].has(x.val));
+      return shown.map((x) => chip(group, x.val, x.label)).join("")
+        + `<button type="button" class="chip chip-more" data-filter-more="${group}">${open ? "收起" : `更多（還有 ${items.length - shown.length} 個）`}</button>`;
+    };
+    const word = (t) => ({ val: t, label: t });
+
     document.getElementById("filterPanel").innerHTML = `
+      ${subjects.length > 1 ? `
+      <div class="filter-group">
+        <div class="filter-group-label">科目</div>
+        <div class="chip-row">${subjects.map((s) => chip("subjects", s.id, s.title)).join("")}</div>
+      </div>` : ""}
       <div class="filter-group">
         <div class="filter-group-label">章節</div>
-        <div class="chip-row">${chapters.map((c) => chip("chapters", c.id, `${c.code} ${c.title}`)).join("")}</div>
+        <div class="chip-row">${chipsOf("chapters", chapters.map((c) => ({ val: c.id, label: `${c.code} ${c.title}` })))}</div>
       </div>
       <div class="filter-group">
         <div class="filter-group-label">觀念主題</div>
-        <div class="chip-row">${[...categories].map((cat) => chip("categories", cat, cat)).join("")}</div>
+        <div class="chip-row">${chipsOf("categories", byUse(categories).map(word))}</div>
       </div>
       <div class="filter-group">
         <div class="filter-group-label">題型格式</div>
@@ -3055,7 +3101,7 @@
       </div>
       <div class="filter-group">
         <div class="filter-group-label">能力標籤</div>
-        <div class="chip-row">${[...allTags].map((t) => chip("tags", t, t)).join("")}</div>
+        <div class="chip-row">${chipsOf("tags", byUse(allTags).map(word))}</div>
       </div>
       <div class="filter-group">
         <div class="filter-group-label">個人狀態</div>
@@ -3070,12 +3116,26 @@
       </div>
     `;
 
-    document.querySelectorAll("#filterPanel .chip").forEach((btn) => {
+    document.querySelectorAll("#filterPanel [data-filter-more]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const g = btn.dataset.filterMore;
+        state.filterMore = { ...state.filterMore, [g]: !state.filterMore?.[g] };
+        renderFilterExplorer();
+      });
+    });
+    document.querySelectorAll("#filterPanel .chip[data-fg]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const g = btn.dataset.fg;
         const v = btn.dataset.fv;
         if (f[g].has(v)) f[g].delete(v);
         else f[g].add(v);
+        // A chapter chosen earlier goes with its subject.
+        if (g === "subjects" && f.subjects.size) {
+          for (const id of [...f.chapters]) {
+            if (!f.subjects.has(sync.catalog.byChapterId.get(id)?.subject_id)) f.chapters.delete(id);
+          }
+        }
+        state.filterShown = FILTER_PAGE;
         renderFilterExplorer();
       });
     });
@@ -3098,7 +3158,8 @@
       return;
     }
 
-    listEl.innerHTML = matches.map((q, idx) => {
+    const shown = Math.max(FILTER_PAGE, state.filterShown || 0);
+    listEl.innerHTML = matches.slice(0, shown).map((q, idx) => {
       const ch = sync.catalog.byChapterId.get(q.chapter_id);
       const att = state.attempts[q.id];
       const starred = isInMistakeBook(att);
@@ -3129,7 +3190,13 @@
               : `<button type="button" class="btn sm primary" data-open-idx="${idx}">作答</button>`}
           </div>
         </div>`;
-    }).join("");
+    }).join("") + (matches.length > shown
+      ? `<button type="button" class="btn filter-more" id="filterMoreBtn">再顯示 ${Math.min(FILTER_PAGE, matches.length - shown)} 題（還有 ${matches.length - shown} 題）</button>`
+      : "");
+    document.getElementById("filterMoreBtn")?.addEventListener("click", () => {
+      state.filterShown = shown + FILTER_PAGE;
+      renderFilterExplorer();
+    });
 
     listEl.querySelectorAll("[data-open-idx]").forEach((el) => {
       el.addEventListener("click", () => {
@@ -3198,14 +3265,41 @@
     return archivedCount;
   }
 
+  // A long list opens PLAYLIST_PART questions at a time: every card on the page has its own writing
+  // areas, and a hundred of them at once froze the page for seconds.
+  const PLAYLIST_PART = 20;
+
+  // Puts away the last attempts that this part still has to (see archive below). Returns how many.
+  async function archivePlaylistPart(part) {
+    const now = part.filter((q) => state.playlistArchive.has(q.id));
+    if (!now.length || sync.isViewingStudent()) return 0;
+    now.forEach((q) => state.playlistArchive.delete(q.id));
+    return prepareFreshMistakeSession(now);
+  }
+
+  async function goPlaylistPart(from) {
+    const part = state.playlistAll.slice(from, from + PLAYLIST_PART);
+    if (!part.length) return;
+    timeTracker?.flush();
+    const n = await archivePlaylistPart(part);
+    state.playlistFrom = from;
+    state.playlistQuestions = part;
+    state.playlistIndex = 0;
+    await renderWorkspace();
+    if (n) showToast(`${n} 題的上次作答已收進歷次紀錄，開了空白頁`);
+  }
+
   // archive: the questions whose last attempt is put away (to the history list)
   // before opening, so they start on a blank page. Leave it out to archive none.
+  // In a long list each part's are put away when that part opens.
   async function launchFilteredPlaylist(questions, startIndex = 0, { archive = [] } = {}) {
     if (!questions.length) return;
     const isMistakeMode = state.filter.statuses.has("needs_review");
     let archivedCount = 0;
-    if (isMistakeMode && archive.length && !sync.isViewingStudent()) {
-      archivedCount = await prepareFreshMistakeSession(archive);
+    state.playlistArchive = new Set(isMistakeMode ? archive.map((q) => q.id) : []);
+    if (state.playlistArchive.size && !sync.isViewingStudent()) {
+      const from = Math.floor(startIndex / PLAYLIST_PART) * PLAYLIST_PART;
+      archivedCount = await archivePlaylistPart(questions.slice(from, from + PLAYLIST_PART));
     }
     const timerOn = document.getElementById("optTimerEnable").checked;
     const timerMode = document.getElementById("optTimerMode").value;
@@ -3246,8 +3340,12 @@
     state.wsMode = "playlist";
     state.wsReturnView = returnView;
     state.wsIsMistakeMode = Boolean(isMistakeMode);
-    state.playlistQuestions = questions;
-    state.playlistIndex = Math.max(0, Math.min(startIdx, questions.length - 1));
+    const at = Math.max(0, Math.min(startIdx, questions.length - 1));
+    state.playlistAll = questions;
+    state.playlistFrom = Math.floor(at / PLAYLIST_PART) * PLAYLIST_PART;
+    state.playlistQuestions = questions.slice(state.playlistFrom, state.playlistFrom + PLAYLIST_PART);
+    state.playlistIndex = at - state.playlistFrom;
+    if (returnView !== "filter") state.playlistArchive = new Set();
     state.activeRevisionByQid.clear();
     updateTeacherBanners();
     showView("workspace");
@@ -3302,7 +3400,7 @@
       const q = state.playlistQuestions[idx];
       const ch = q ? sync.catalog.byChapterId.get(q.chapter_id) : null;
       document.getElementById("wsTitle").textContent = state.wsIsMistakeMode ? "錯題本" : "自訂練習清單";
-      document.getElementById("wsSub").textContent = `${q ? sync.questionPlace(q).full : (ch?.code || "")}（${idx + 1} / ${state.playlistQuestions.length}）`;
+      document.getElementById("wsSub").textContent = `${q ? sync.questionPlace(q).full : (ch?.code || "")}（${state.playlistFrom + idx + 1} / ${state.playlistAll.length}）`;
     }
   }
 
@@ -3333,7 +3431,7 @@
       statsEl.innerHTML = `<span class="tstat-label">這組</span>${teacherCountsHtml(countTeacherStates(row?.questions))}`
         + `<span class="tstat-sep"></span><span class="tstat-label">整章</span>${teacherCountsHtml(countTeacherStates(ch?.questions))}`;
     } else {
-      statsEl.innerHTML = `<span class="tstat-label">這份清單</span>${teacherCountsHtml(countTeacherStates(state.playlistQuestions))}`;
+      statsEl.innerHTML = `<span class="tstat-label">這份清單</span>${teacherCountsHtml(countTeacherStates(state.playlistAll))}`;
     }
   }
 
@@ -3382,7 +3480,7 @@
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m15 18-6-6 6-6"></path></svg>
           </button>
           ${dotsHtml.join("")}
-          <span class="page-dots-count">${activeIdx + 1}/${total}</span>
+          <span class="page-dots-count">${state.wsMode === "playlist" ? `${state.playlistFrom + activeIdx + 1}/${state.playlistAll.length}` : `${activeIdx + 1}/${total}`}</span>
           <button type="button" class="page-dots-arrow" data-step="1" ${activeIdx >= total - 1 ? "disabled" : ""} aria-label="下一題">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m9 18 6-6-6-6"></path></svg>
           </button>
@@ -4872,18 +4970,29 @@
         });
       });
     } else {
-      document.getElementById("drawerTitle").textContent = `練習清單（${state.playlistQuestions.length} 題）`;
-      body.innerHTML = state.playlistQuestions.map((q, idx) => {
+      const all = state.playlistAll.length;
+      const from = state.playlistFrom;
+      document.getElementById("drawerTitle").textContent = `練習清單（${all} 題）`;
+      const partBtns = [];
+      for (let i = 0; all > PLAYLIST_PART && i < all; i += PLAYLIST_PART) {
+        partBtns.push(`<option value="${i}"${i === from ? " selected" : ""}>第 ${i + 1} 到 ${Math.min(all, i + PLAYLIST_PART)} 題</option>`);
+      }
+      body.innerHTML = (partBtns.length ? `<select class="select" id="drawerPartSel" aria-label="選一批題目" style="margin-bottom:10px;">${partBtns.join("")}</select>` : "")
+        + state.playlistQuestions.map((q, idx) => {
         const active = idx === state.playlistIndex;
         const ch = sync.catalog.byChapterId.get(q.chapter_id);
         return `
           <button type="button" class="btn ${active ? "primary" : ""}" data-jump-pl="${idx}" style="width:100%; justify-content:space-between; margin-bottom:8px; text-align:left; padding:10px 12px;">
-            <span>${idx + 1}）${F.escapeHtml(sync.questionPlace(q, { forStudent: sync.isViewingStudent() }).full)}</span>
+            <span>${from + idx + 1}）${F.escapeHtml(sync.questionPlace(q, { forStudent: sync.isViewingStudent() }).full)}</span>
             ${sync.isViewingStudent()
               ? (() => { const st = teacherAnswerState(state.attempts[q.id], q); const m = TEACHER_STATE_META[st]; return `<span class="${m.cls ? `badge ${m.cls}` : "badge"}">${m.text}</span>`; })()
               : `<span class="badge">${F.getTypeLabel(q.question_type)}</span>`}
           </button>`;
       }).join("");
+      document.getElementById("drawerPartSel")?.addEventListener("change", async (e) => {
+        document.getElementById("conceptDrawer").classList.remove("open");
+        await goPlaylistPart(Number(e.target.value));
+      });
       body.querySelectorAll("[data-jump-pl]").forEach((btn) => {
         btn.addEventListener("click", () => {
           document.getElementById("conceptDrawer").classList.remove("open");
@@ -5013,6 +5122,8 @@
     });
     document.getElementById("filterResetBtn").addEventListener("click", () => {
       Object.values(state.filter).forEach((s) => s.clear());
+      state.filterShown = FILTER_PAGE;
+      state.filterMore = {};
       renderFilterExplorer();
     });
 
@@ -5044,6 +5155,7 @@
         title: `${withWork.length} 題全部重練？`,
         message: `全部重練會把 ${withWork.length} 題的上次作答（含筆跡和老師紅筆）收進歷次紀錄，每題換成空白頁。\n\n`
           + `舊的作答不會刪掉，之後可以在題目上方的歷次紀錄看到。\n\n`
+          + (list.length > PLAYLIST_PART ? `題目一批 ${PLAYLIST_PART} 題，打開哪一批才會換那一批的空白頁。\n\n` : "")
           + `只想看上次怎麼寫或老師的批改，請按清單裡的「看上次作答」。`,
         okText: "全部重練"
       })) return;
