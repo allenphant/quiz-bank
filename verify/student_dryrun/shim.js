@@ -1,0 +1,118 @@
+/*
+  Dry run page (student.html): the real app from this branch, the real supabase-js, and a stand-in
+  server in the page itself (backend.js). Signed in as a made-up student; the live project is never
+  called: the address below does not exist, and anything else that looks like Supabase is refused.
+    #k=<key>                 opens the packed questions (seed.enc.json)
+    ?as=1|3                  student 1 (化學) or 3 (化學 + 物理);  ?reset=1 starts over
+  Keys: F8 = check this screen, F9 = sign in as the made-up student (from the sign-in page).
+*/
+(() => {
+  const HOST = "dryrun.invalid", URL_ = "https://" + HOST;
+  const qs = new URLSearchParams(location.search);
+  const km = /k=([\w-]+)/.exec(location.hash);
+  if (km) { sessionStorage.setItem("dry_k", km[1]); }
+  const who = qs.get("as") === "3" ? 3 : 1;
+  const UID = "00000000-0000-4000-8000-00000000000" + who;
+  const EMAIL = who === 3 ? "phys@example.com" : "test01@example.com";
+  const TOKEN_KEY = "sb-dryrun-auth-token";
+  const log = (window.__DRY_LOG__ = []);
+  const note = (kind, x) => log.push({ kind, at: new Date().toISOString().slice(11, 19), x: typeof x === "string" ? x : JSON.stringify(x) });
+  window.addEventListener("error", (e) => note("js error", (e.message || "resource") + " " + (e.filename || e.target?.src || "") + ":" + (e.lineno || "")), true);
+  window.addEventListener("unhandledrejection", (e) => note("unhandled", String(e.reason?.stack || e.reason).slice(0, 400)));
+  for (const k of ["error", "warn"]) { const o = console[k]; console[k] = (...a) => { note("console." + k, a.map((x) => x?.message || (typeof x === "string" ? x : JSON.stringify(x))).join(" ").slice(0, 300)); o.apply(console, a); }; }
+  try { navigator.serviceWorker.register = () => Promise.reject(new Error("off in the dry run")); } catch (_) {}
+
+  const b64 = (s) => btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const signIn = () => {
+    const now = Math.floor(Date.now() / 1000);
+    const jwt = b64('{"alg":"HS256","typ":"JWT"}') + "." + b64(JSON.stringify({ sub: UID, role: "authenticated", exp: now + 864000 })) + ".x";
+    localStorage.setItem(TOKEN_KEY, JSON.stringify({ access_token: jwt, refresh_token: "x", token_type: "bearer", expires_in: 864000, expires_at: now + 864000, user: { id: UID, email: EMAIL, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, created_at: "2026-12-24T00:00:00Z" } }));
+  };
+  const stamp = "dry_started_v1";
+  if (qs.get("reset") === "1" || !localStorage.getItem(stamp)) {
+    Object.keys(localStorage).forEach((k) => localStorage.removeItem(k));
+    localStorage.setItem(stamp, String(Date.now()));
+    signIn();
+  }
+  window.__DRY_CONFIG__ = () => { window.CHEM_CONFIG.SUPABASE_URL = URL_; window.CHEM_CONFIG.SUPABASE_ANON_KEY = "dryrun"; };
+
+  const realFetch = window.fetch.bind(window);
+  const here = document.currentScript.src.replace(/shim\.js.*$/, "");
+  async function seedJson() {
+    const k = sessionStorage.getItem("dry_k");
+    const raw = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+    const box = await (await realFetch(here + "seed.enc.json")).json();
+    const key = await crypto.subtle.importKey("raw", raw(k.replace(/-/g, "+").replace(/_/g, "/")), "AES-GCM", false, ["decrypt"]);
+    const gz = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw(box.iv) }, key, raw(box.data));
+    return JSON.parse(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
+  }
+  let backend = null;
+  const ready = () => backend || (backend = (async () => {
+    const { PGlite } = await import("https://cdn.jsdelivr.net/npm/@electric-sql/pglite@0.3.14/dist/index.js");
+    const { makeBackend } = await import(here + "backend.js");
+    const name = "idb://qb-dry-" + localStorage.getItem(stamp);
+    const db = new PGlite(name, { relaxedDurability: true });
+    const seeded = (await db.query("select to_regclass('public.vocab_words') is not null ok")).rows[0].ok;
+    const be = await makeBackend(db, seeded ? {} : await seedJson(), { onLog: (x) => note("db refused", x) });
+    window.__DRY_DB__ = be;
+    return be;
+  })().catch((e) => { note("stand-in failed", String(e?.stack || e)); throw e; }));
+  window.fetch = async (input, init = {}) => {
+    const url = typeof input === "string" ? input : input.url || String(input);
+    if (/supabase\.co/.test(url)) { note("BLOCKED live address", url); throw new TypeError("Failed to fetch"); }
+    if (!url.startsWith(URL_)) return realFetch(input, init);
+    if (window.__DRY_OFFLINE__) throw new TypeError("Failed to fetch");
+    const headers = {};
+    new Headers(init.headers || input.headers || {}).forEach((v, k) => { headers[k] = v; });
+    const m = /^Bearer (.+)$/.exec(headers.authorization || "");
+    let uid = null;
+    try { uid = JSON.parse(atob(m[1].split(".")[1])).sub; } catch (_) {}
+    const be = await ready();
+    const r = await be.handle({ method: (init.method || "GET").toUpperCase(), url, headers, body: init.body, uid });
+    return new Response(r.status === 204 ? null : r.body, { status: r.status, headers: r.headers });
+  };
+  // Realtime has no stand-in: the socket just never opens.
+  const WS = window.WebSocket;
+  window.WebSocket = function (u, p) {
+    if (!String(u).includes(HOST)) return new WS(u, p);
+    const s = new EventTarget(); Object.assign(s, { readyState: 0, send() {}, close() {}, binaryType: "blob" }); return s;
+  };
+  Object.assign(window.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+
+  // ---- F8: what is wrong with this screen, measured ----
+  const label = (el) => (el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.classList.length ? "." + [...el.classList].slice(0, 3).join(".") : "") + " 「" + (el.getAttribute("aria-label") || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 24) + "」");
+  function audit() {
+    const W = document.documentElement.clientWidth, out = [];
+    const seen = (el) => { const r = el.getBoundingClientRect(); if (!r.width || !r.height) return null; const c = getComputedStyle(el); if (c.visibility === "hidden" || c.display === "none" || Number(c.opacity) === 0) return null; return r; };
+    out.push(`screen ${W}x${innerHeight} view=${document.querySelector(".view-screen.active")?.id} v=${window.CHEM_CONFIG?.APP_VERSION}`);
+    out.push(`page width ${document.documentElement.scrollWidth} (${document.documentElement.scrollWidth > W + 1 ? "SCROLLS SIDEWAYS" : "ok"})`);
+    const all = [...document.body.querySelectorAll("*")].filter((e) => !e.closest("#dryOut") && !e.closest("svg") );
+    let off = 0, clip = 0, small = 0;
+    for (const el of all) {
+      const inK = el.closest(".katex");
+      if (inK) continue;
+      const r = seen(el); if (!r) continue;
+      const cs = getComputedStyle(el);
+      const btn = el.matches("button,a[href],input,select,[role=button],[role=menuitem]");
+      if (btn && r.bottom > 0 && r.top < innerHeight && (r.right > W + 2 || r.left < -2) && off < 12) { off++; out.push(`OFF SCREEN x ${Math.round(r.left)}..${Math.round(r.right)} ${label(el)}`); }
+      if (btn && el.tagName !== "INPUT" && (r.height < 30 || r.width < 28) && small < 14) { small++; out.push(`small ${Math.round(r.width)}x${Math.round(r.height)} ${label(el)}`); }
+      if ((cs.overflowX === "hidden" || cs.textOverflow === "ellipsis") && el.scrollWidth > el.clientWidth + 2 && el.clientWidth > 0 && el.children.length < 3 && el.textContent.trim() && clip < 14) { clip++; out.push(`cut text ${el.clientWidth}/${el.scrollWidth} ${label(el)} full=${el.textContent.trim().slice(0, 60)}`); }
+    }
+    out.push(`formulas ${document.querySelectorAll(".katex").length}, broken ${document.querySelectorAll(".katex-error").length}`);
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n, raw = [];
+    while ((n = w.nextNode())) { if (n.parentElement.closest(".katex,script,style,#dryOut,textarea")) continue; if (/\$|\\[a-zA-Z]{2,}/.test(n.data)) raw.push(n.data.trim().slice(0, 60)); }
+    out.push(`leftover formula source ${raw.length} ${raw.slice(0, 5).join(" | ")}`);
+    out.push("log " + log.length); log.slice(-25).forEach((l) => out.push(`${l.at} ${l.kind}: ${l.x.slice(0, 260)}`));
+    return out;
+  }
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "F9") { e.preventDefault(); signIn(); location.reload(); }
+    if (e.key === "F7") { e.preventDefault(); window.__DRY_OFFLINE__ = !window.__DRY_OFFLINE__; note("stand-in", window.__DRY_OFFLINE__ ? "unreachable" : "back"); }
+    if (e.key !== "F8") return;
+    e.preventDefault();
+    const old = document.getElementById("dryOut"); if (old) { old.remove(); return; }
+    const p = document.createElement("pre"); p.id = "dryOut"; p.setAttribute("role", "log");
+    p.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#fff;color:#111;font:11px/1.35 monospace;overflow:auto;white-space:pre-wrap;padding:8px;margin:0";
+    p.textContent = audit().join("\n"); document.body.appendChild(p);
+  }, true);
+})();
