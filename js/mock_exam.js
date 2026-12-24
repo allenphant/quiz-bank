@@ -107,6 +107,18 @@
     };
   }
 
+  // How many questions of a paper have an answer picked (手寫 questions with parts: any part).
+  function answeredCount(session) {
+    return Object.values(session?.item_results || {}).filter((r) =>
+      (Array.isArray(r?.selected) && r.selected.length > 0)
+      || Object.values(r?.sub_selected || {}).some(Boolean)).length;
+  }
+
+  function paperHasWork(session) {
+    return answeredCount(session) > 0
+      || Object.values(session?.strokes_by_question || {}).some((x) => (x?.strokes || []).length > 0);
+  }
+
   function flattenExamItems(exam, byQuestionId) {
     const list = [];
     let num = 0;
@@ -679,6 +691,9 @@
         const items = flattenExamItems(ex, this.sync.catalog.byQuestionId);
         const mySessions = this.sessions.filter((s) => s.exam_id === ex.id);
         const inProgress = mySessions.find((s) => s.status === "in_progress");
+        // Other half-done papers (開始全新測驗 was pressed while one was open) stay on the card.
+        // Blank ones are left out: there is nothing in them to go back to.
+        const alsoOpen = mySessions.filter((s) => s.status === "in_progress" && s !== inProgress && paperHasWork(s));
         const submitted = mySessions.filter((s) => s.status === "submitted");
         // Past attempts stay reachable, folded away so the card shows the summary first.
         const historyHtml = submitted.length > 0
@@ -696,9 +711,20 @@
              </details>`
           : "";
 
-        const remainSec = inProgress
-          ? Math.max(0, ex.time_limit_minutes * 60 - (Number(inProgress.duration_seconds) || 0))
-          : 0;
+        const remainOf = (s) => Math.max(0, ex.time_limit_minutes * 60 - (Number(s?.duration_seconds) || 0));
+        const remainSec = inProgress ? remainOf(inProgress) : 0;
+        const alsoOpenHtml = !inspecting && alsoOpen.length
+          ? `<div class="exam-also-open">
+               ${alsoOpen.map((s) => `
+                 <div class="exam-history-row">
+                   <div>
+                     <strong>另一份寫到一半的考卷</strong>
+                     <div class="exam-history-meta">第 ${s.attempt_no || 1} 次・${F.formatShortDate(s.started_at || s.updated_at)} 開始・剩餘 ${F.formatClock(remainOf(s))}</div>
+                   </div>
+                   <button type="button" class="btn sm" data-resume-session="${F.escapeHtml(s.client_session_id)}" data-exam-id="${F.escapeHtml(ex.id)}">繼續這份</button>
+                 </div>`).join("")}
+             </div>`
+          : "";
 
         // 整份發行 (staff only): the paper reaches students once every question is released.
         const review = this.sync.canSeeTrialQuestions() ? this.sync.examReviewSummary(ex) : null;
@@ -729,6 +755,7 @@
                      <button type="button" class="btn" data-start-exam="${F.escapeHtml(ex.id)}">開始全新測驗</button>`
                   : `<button type="button" class="btn primary" data-start-exam="${F.escapeHtml(ex.id)}">開始模擬考（計時 ${ex.time_limit_minutes} 分鐘）</button>`}
               </div>` : ""}
+            ${alsoOpenHtml}
           </article>`;
       }).join("");
 
@@ -756,7 +783,10 @@
         });
       });
       grid.querySelectorAll("[data-start-exam]").forEach((btn) => {
-        btn.addEventListener("click", () => window.withButtonLoading(btn, () => this.startNewExam(btn.dataset.startExam)));
+        btn.addEventListener("click", async () => {
+          if (!await this.confirmStartOver(btn.dataset.startExam)) return;
+          await window.withButtonLoading(btn, () => this.startNewExam(btn.dataset.startExam));
+        });
       });
       grid.querySelectorAll("[data-resume-session]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -873,6 +903,21 @@
         return;
       }
       this.openExamSession(examId, fullSession, { readOnly: true });
+    }
+
+    // A half-done paper is waiting: ask before a blank one opens in its place.
+    async confirmStartOver(examId) {
+      const open = this.sessions.find((s) => s.exam_id === examId && s.status === "in_progress");
+      if (!open) return true;
+      const exam = this.sync.catalog.byMockExamId.get(examId);
+      const left = Math.max(0, (Number(exam?.time_limit_minutes) || 0) * 60 - (Number(open.duration_seconds) || 0));
+      const n = answeredCount(open);
+      return UI.confirm({
+        title: "開一份全新的考卷？",
+        message: `你有一份寫到一半的考卷${n ? `，已經選了 ${n} 題的答案` : ""}，還剩 ${F.formatClock(left)}。\n\n開始全新測驗會打開一份空白的考卷，重新計時。${paperHasWork(open) ? "寫到一半的那份會留在這一頁，之後還可以繼續寫。" : ""}`,
+        okText: "開始全新測驗",
+        cancelText: "先不要"
+      });
     }
 
     startNewExam(examId) {

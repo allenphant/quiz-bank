@@ -2101,6 +2101,9 @@ button {
 /* 手機寬度：長路徑、帳號不要把頁面撐寬 */
 code { overflow-wrap: anywhere; }
 
+/* 手指寫字 switch: on a phone the 僅筆繪 word is hidden, so it gets its own icon and word there. */
+.dock-phone-only { display: none; }
+
 /* Responsive (iPad Portrait & Narrow Screens) */
 @media (max-width: 920px) {
   #mobileMenuBtn { display: inline-flex; }
@@ -2122,6 +2125,7 @@ code { overflow-wrap: anywhere; }
   .topbar-inner { padding: 0 12px; gap: 8px; }
   .topbar-actions { gap: 6px; }
   .dock-text { display: none; }
+  .dock-btn > .dock-phone-only { display: inline; }
   .filter-group { flex-direction: column; gap: 6px; }
   .filter-group-label { width: auto; padding-top: 0; }
 }
@@ -3017,6 +3021,7 @@ body.app-is-offline [data-action="save-note"] {
   border: 1px solid var(--border);
   font-size: 13px;
 }
+.exam-also-open { display: flex; flex-direction: column; gap: 8px; }
 .exam-history-meta {
   font-size: 11.5px;
   color: var(--fg-muted);
