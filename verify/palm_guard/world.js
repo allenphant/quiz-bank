@@ -46,15 +46,20 @@ function makeWorld(root) {
     addEventListener(t, f) { (winL[t] ||= []).push(f); },
     removeEventListener() {},
     dispatchEvent(ev) { (winL[ev.type] || []).forEach((f) => f(ev)); },
-    scrollTo(x, y) {
-      if (typeof x === "object") y = x.top;
-      const max = Math.max(0, docEl.scrollHeight - win.innerHeight);
-      const next = Math.max(0, Math.min(max, Math.round(y)));
-      if (next === win.scrollY) return;
-      win.scrollY = next;
-      (winL.scroll || []).forEach((f) => f({ type: "scroll" }));
-    }
+    scrollTo(x, y) { setScroll(typeof x === "object" ? x.top : y); },
+    scrollBy(x, y) { setScroll(win.scrollY + (typeof x === "object" ? x.top : y)); }
   };
+  // The page moving: the App's scrollTo (above, which the App's code may wrap) and the
+  // browser's own scrolling (below, which nobody's code sees) both end up here.
+  function setScroll(y) {
+    const max = Math.max(0, docEl.scrollHeight - win.innerHeight);
+    const next = Math.max(0, Math.min(max, Math.round(y)));
+    if (next === win.scrollY) return;
+    win.scrollY = next;
+    (winL.scroll || []).forEach((f) => f({ type: "scroll" }));
+  }
+  // An event that reaches the whole window (capture), like a tap anywhere on the page.
+  const winEvent = (type, extra = {}) => (winL[type] || []).forEach((f) => f({ type, ...extra }));
   const doc = {
     documentElement: docEl,
     visibilityState: "visible",
@@ -116,6 +121,8 @@ function makeWorld(root) {
   // finger lifts it glides on (unless the page is frozen with overflow:hidden).
   function start(touches, changed) {
     const e = ev("touchstart", touches, changed);
+    winEvent("pointerdown", { pointerType: "touch" });
+    (winL.touchstart || []).forEach((f) => f(e));
     fire("touchstart", e);
     if (touches.length === 1) browser.active = { id: touches[0].identifier, stopped: e.defaultPrevented, scrolling: false, y: touches[0].clientY, path: [{ t: now, y: touches[0].clientY }] };
     else if (browser.active) browser.active.stopped = true;
@@ -132,7 +139,7 @@ function makeWorld(root) {
       if (e.defaultPrevented) a.stopped = true;
       if (!a.stopped) {
         if (!a.scrolling && Math.abs(y - a.path[0].y) >= 10) a.scrolling = true;
-        if (a.scrolling) W.scrollTo(0, W.scrollY - (y - a.y));
+        if (a.scrolling) setScroll(W.scrollY - (y - a.y));
       }
       a.y = y;
       a.path.push({ t: now, y });
@@ -162,7 +169,7 @@ function makeWorld(root) {
       const g = browser.glide;
       if (!g) continue;
       if (docEl.style.overflow === "hidden") { browser.glide = null; continue; }
-      W.scrollTo(0, W.scrollY + g.v);
+      setScroll(W.scrollY + g.v);
       g.v *= 0.975;
       if (Math.abs(g.v) < 0.5) browser.glide = null;
     }
@@ -172,6 +179,12 @@ function makeWorld(root) {
     W, Q, zoom, host, content, store, T, start, move, end, glide, tick, flush,
     get now() { return now; },
     setTarget(t) { target = t; },
+    // The browser moving the page by itself (Safari's clamp or glide, the status bar).
+    browserScroll: (y) => setScroll(y),
+    // A tap somewhere outside the question cards (a dot, a menu, the header).
+    tapElsewhere() { winEvent("pointerdown", { pointerType: "touch" }); winEvent("touchstart", { touches: [], changedTouches: [] }); winEvent("click"); },
+    penDownElsewhere() { winEvent("pointerdown", { pointerType: "pen" }); },
+    setContentHeight(h) { content.offsetHeight = h; },
     mkEl,
     hostTop: () => HOST_TOP - W.scrollY,
     // Where a point on the screen falls on the question stack (stack px, unscaled).

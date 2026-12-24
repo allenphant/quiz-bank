@@ -108,6 +108,34 @@
     try { localStorage.removeItem(LOG_KEY); } catch (_) {}
   }
 
+  // The after-zoom and after-flick guards only answer for the page moving by itself.
+  // Anything the reader or the App does next (a touch, a pen, a click or key anywhere,
+  // or the App scrolling the page itself: next question, a jump, a view change, the
+  // pen's auto-scroll) stands them down at once.
+  const guardHolders = new Set();
+  const standDownGuards = () => guardHolders.forEach((c) => c.standDown());
+  let selfScrolling = 0;
+  function selfScrollTo(x, y) {
+    selfScrolling += 1;
+    try { window.scrollTo(x, y); } finally { selfScrolling -= 1; }
+  }
+  if (typeof window !== "undefined" && window.addEventListener) {
+    ["touchstart", "pointerdown", "click", "keydown", "wheel"].forEach((t) =>
+      window.addEventListener(t, standDownGuards, { capture: true, passive: true }));
+    const wrap = (obj, name) => {
+      const orig = obj && obj[name];
+      if (typeof orig !== "function") return;
+      obj[name] = function (...args) {
+        if (!selfScrolling) standDownGuards();
+        return orig.apply(this, args);
+      };
+    };
+    wrap(window, "scrollTo");
+    wrap(window, "scrollBy");
+    wrap(window, "scroll");
+    if (typeof Element !== "undefined" && Element.prototype) wrap(Element.prototype, "scrollIntoView");
+  }
+
   // The page being too busy to answer for a moment looks the same as a blocked touch.
   // A cheap timer notices when it ran far later than asked (only while on screen).
   (function watchFreeze() {
@@ -258,6 +286,7 @@
       this.gesture = null;
       this.settleTimer = null;
 
+      guardHolders.add(this);
       this.bindEvents();
       this.observeContentSize();
       this.observeHostWidth();
@@ -293,7 +322,7 @@
         // A palm landing while a pan has only just begun: undo that pan too.
         this.tx = g.prev.startTx;
         this.applyTransform({ animate: false });
-        window.scrollTo(0, Math.max(0, g.prev.startScrollY));
+        selfScrollTo(0, Math.max(0, g.prev.startScrollY));
         this.scheduleSettle();
       } else if (g && g.type === "pan" && g.moved) {
         // Undo only a pan that has just begun (a palm landing and dragging). A long
@@ -302,7 +331,7 @@
         if (Date.now() - (g.startAt || 0) < PALM.panUndoMs) {
           this.tx = g.startTx;
           this.applyTransform({ animate: false });
-          window.scrollTo(0, Math.max(0, g.startScrollY));
+          selfScrollTo(0, Math.max(0, g.startScrollY));
           this.scheduleSettle();
         } else {
           touchLog("palm", `移動中停下，不拉回（已移動 ${Math.round(Math.abs(window.scrollY - g.startScrollY))} px）`);
@@ -413,7 +442,7 @@
       const want = -step;
       const applied = clamp(want, -PALM.ownMaxStepPx, PALM.ownMaxStepPx);
       tr.capped += Math.abs(want - applied);
-      if (applied) window.scrollTo(0, Math.max(0, window.scrollY + applied));
+      if (applied) selfScrollTo(0, Math.max(0, window.scrollY + applied));
       return true;
     }
 
@@ -447,8 +476,14 @@
         maxPx,
         speed: speed.toFixed(1),
         why: tr.palmLike ? (tr.why || "像手掌") : "速度太快",
-        until: now + PALM.flingGuardMs
+        until: now + PALM.flingGuardMs,
+        docH: document.documentElement.scrollHeight
       };
+    }
+
+    standDown() {
+      this.zoomEndGuard = null;
+      this.flingGuard = null;
     }
 
     // Stop the browser's own glide, then put the page at y.
@@ -456,10 +491,10 @@
       const root = document.documentElement;
       const prev = root.style.overflow;
       root.style.overflow = "hidden";
-      window.scrollTo(0, Math.max(0, y));
+      selfScrollTo(0, Math.max(0, y));
       requestAnimationFrame(() => {
         root.style.overflow = prev;
-        window.scrollTo(0, Math.max(0, y));
+        selfScrollTo(0, Math.max(0, y));
       });
     }
 
@@ -467,7 +502,9 @@
       const y = window.scrollY;
       const now = Date.now();
       const zg = this.zoomEndGuard;
-      if (zg && now > zg.until) this.zoomEndGuard = null;
+      // The page grew or shrank (a solution opened, a card loaded): its own move is not
+      // the kind this guard is for.
+      if (zg && (now > zg.until || Math.abs(document.documentElement.scrollHeight - zg.docH) > 1)) this.zoomEndGuard = null;
       else if (zg && !this.gesture && !this.activeTouches && Math.abs(y - zg.target) > PALM.zoomEndSlackPx) {
         this.zoomEndGuard = null;
         touchLog("zoom-end", `頁面位置 ${Math.round(y)} 拉回 ${Math.round(zg.target)}`);
@@ -476,7 +513,7 @@
         return;
       }
       const fg = this.flingGuard;
-      if (fg && now > fg.until) this.flingGuard = null;
+      if (fg && (now > fg.until || Math.abs(document.documentElement.scrollHeight - fg.docH) > 1)) this.flingGuard = null;
       else if (fg && !this.activeTouches) {
         const moved = (y - fg.fromY) * fg.dir;
         if (moved > fg.maxPx) {
@@ -678,10 +715,10 @@
       // 3. Apply transform (ty = 0, no competing CSS transition) and scrollTo in the exact same frame
       this.applyTransform({ animate: false, visualTy: 0 });
       if (Math.abs(pendingTy) > 0.5 || Math.abs(window.scrollY - targetScrollY) > 1) {
-        window.scrollTo(0, targetScrollY);
+        selfScrollTo(0, targetScrollY);
         requestAnimationFrame(() => {
           if (!this.gesture && Math.abs(window.scrollY - targetScrollY) > 4) {
-            window.scrollTo(0, targetScrollY);
+            selfScrollTo(0, targetScrollY);
           }
         });
       }
@@ -727,7 +764,7 @@
       this.applyTransform({ animate: false });
       const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
       const targetScrollY = clamp(Math.round(desiredScrollY), 0, maxScrollY);
-      window.scrollTo(0, targetScrollY);
+      selfScrollTo(0, targetScrollY);
       this.onZoomChange(this.scale);
       this.scheduleSettle();
     }
@@ -769,11 +806,11 @@
         const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
         const targetScrollY = clamp(Math.round(desiredScrollY), 0, maxScrollY);
         this.lastZoomTarget = targetScrollY;
-        window.scrollTo(0, targetScrollY);
+        selfScrollTo(0, targetScrollY);
         // iPadOS Safari guard: WebKit may clamp scrollY asynchronously after host height shrinks or touchend finishes
         requestAnimationFrame(() => {
           if (this.getZoom() <= 1.001 && !this.gesture && Math.abs(window.scrollY - targetScrollY) > 4) {
-            window.scrollTo(0, targetScrollY);
+            selfScrollTo(0, targetScrollY);
           }
         });
         this.onZoomChange(1.0);
@@ -798,7 +835,7 @@
 
       this.applyTransform({ animate: false, visualTx });
       if (targetScrollY !== null) {
-        window.scrollTo(0, Math.max(0, targetScrollY));
+        selfScrollTo(0, Math.max(0, targetScrollY));
       }
     }
 
@@ -1021,7 +1058,7 @@
           this.scheduleSettle();
         }
         const target = this.lastZoomTarget ?? window.scrollY;
-        this.zoomEndGuard = { target, until: Date.now() + PALM.zoomEndGuardMs };
+        this.zoomEndGuard = { target, until: Date.now() + PALM.zoomEndGuardMs, docH: document.documentElement.scrollHeight };
       };
 
       const onTouchEnd = (e) => {
