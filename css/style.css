@@ -929,6 +929,8 @@ button {
 @media (hover: hover) and (pointer: fine) {
   .chip:hover { background: var(--surface-hover); border-color: var(--border-strong); }
 }
+.chip-more { border-style: dashed; color: var(--fg-muted); }
+.filter-more { align-self: center; margin-top: 4px; }
 .chip.active {
   background: var(--primary);
   color: var(--primary-fg);
