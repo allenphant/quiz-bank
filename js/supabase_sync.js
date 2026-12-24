@@ -186,7 +186,25 @@
 
       this.detailCache = new Map();
       this.saveTimers = new Map();
+      // Answers changed on this device and not yet confirmed by the cloud, per question. Only the
+      // change itself is kept and sent (js/attempt_merge.js), never this device's whole copy, so a
+      // device that was left open for hours can't put its old answer over a newer one.
       this.pendingPayloads = new Map();
+      this.sendingAttempts = new Map();
+      // Each record the app holds -> its content when it was last loaded or saved here.
+      this._recordSeen = new WeakMap();
+      // qId -> the record the app is editing, and the cloud's row as last read or written.
+      this._recordOf = new Map();
+      this._shownAttempts = new Map(); // qId -> what this device shows for it (no ink), for the saved list
+      this._cloudRows = new Map();
+      this._cloudListRead = false;
+      // qId -> { at, keys }: the strokes this device started from. at = the cloud row's
+      // updated_at they were read at, null when the cloud's ink has moved on since.
+      this._inkSeen = new Map();
+      this._queueWrites = new Map();
+      this._adoptedQueue = new Set();
+      // (qId, { answer, ink }) => void: another device's newer answer replaced this one's.
+      this.onAttemptReplaced = () => {};
       this.attemptSeq = new Map();
       this.examSaveTimers = new Map();
       this.pendingExamPayloads = new Map();
@@ -434,6 +452,7 @@
       if (!this.store || !this.user) return;
       this.cancelRetryTimers();
       this.writeAheadKeys.clear();
+      this.pendingPayloads.clear();
       const uid = this.user.id;
       const [atts, revs, exams] = await Promise.all([
         this.store.getPendingAttempts(uid),
@@ -744,6 +763,7 @@
       this.students = [];
       this.viewingStudentId = null;
       this.detailCache.clear();
+      this.forgetAttemptState();
       this.catalog.loaded = false;
       this.pendingCount = 0;
       this.lastSyncError = null;
@@ -1191,16 +1211,131 @@
     // ------------------------------------------------------------------------
     // Attempts Metadata & Offline Background Warm-Up
     // ------------------------------------------------------------------------
-    async mergePendingAttemptsIntoMap(targetUserId, baseMap) {
+    // Lays this device's unsent changes over a list of answers. fromCloud = the list was just read
+    // from the cloud; otherwise it is this device's own copy, which already contains them.
+    async mergePendingAttemptsIntoMap(targetUserId, baseMap, { fromCloud = false } = {}) {
       const merged = { ...(baseMap || {}) };
-      if (!this.store || this.isViewingStudent()) return merged;
-      const pending = await this.store.getPendingAttempts(targetUserId);
-      for (const entry of pending) {
-        const p = entry.value;
-        if (!p?.question_id) continue;
-        merged[p.question_id] = { ...(merged[p.question_id] || {}), ...p };
+      if (this.isViewingStudent() || targetUserId !== this.user?.id) return merged;
+      if (this.store) {
+        for (const entry of await this.store.getPendingAttempts(targetUserId)) {
+          const p = entry.value;
+          if (!p?.question_id) continue;
+          if (this.mockMode) {
+            merged[p.question_id] = { ...(merged[p.question_id] || {}), ...p };
+            continue;
+          }
+          this.adoptQueuedAttempt(p);
+          const change = this.unsentAttempt(p.question_id);
+          if (!change) {
+            // Kept on the device only (isHeldQueueItem): show it, don't send it.
+            if (this.isHeldQueueItem(p)) merged[p.question_id] = { ...(merged[p.question_id] || {}), ...p };
+            continue;
+          }
+          if (!fromCloud) merged[p.question_id] = { ...(merged[p.question_id] || {}), ...p };
+        }
+      }
+      for (const qId of new Set([...this.pendingPayloads.keys(), ...this.sendingAttempts.keys()])) {
+        const change = this.unsentAttempt(qId);
+        if (change && fromCloud) merged[qId] = window.AttemptMerge.overlay(merged[qId] || null, change);
+      }
+      for (const rec of Object.values(merged)) {
+        for (const k of ["_change", "_run", "_queued_at", "_app_version"]) delete rec[k];
+        this.rememberRecord(rec);
       }
       return merged;
+    }
+
+    // ------------------------------------------------------------------------
+    // Unsent answer changes (see js/attempt_merge.js for the rules)
+    // ------------------------------------------------------------------------
+    forgetAttemptState() {
+      this.pendingPayloads.clear();
+      this.sendingAttempts.clear();
+      this._recordOf.clear();
+      this._shownAttempts.clear();
+      this._cloudRows.clear();
+      this._cloudListRead = false;
+      this._inkSeen.clear();
+    }
+
+    rememberRecord(rec) {
+      if (rec) this._recordSeen.set(rec, window.AttemptMerge.normalize(rec));
+    }
+
+    // Everything of this question the cloud has not confirmed yet.
+    unsentAttempt(qId) {
+      return window.AttemptMerge.join(this.sendingAttempts.get(qId), this.pendingPayloads.get(qId)) || null;
+    }
+
+    // A change left in the queue by an earlier start of the app.
+    // (What this run of the app queued itself is in memory already, or has been sent.)
+    adoptQueuedAttempt(raw) {
+      const qId = raw?.question_id;
+      if (!qId || this.mockMode || this.isHeldQueueItem(raw) || raw._run === this.realtimeClientId) return;
+      const tag = `${qId}::${raw._run || ""}::${raw._queued_at || 0}`;
+      if (this._adoptedQueue.has(tag)) return;
+      this._adoptedQueue.add(tag);
+      if (this.unsentAttempt(qId)) return;
+      const AM = window.AttemptMerge;
+      const change = raw._change
+        ? { ...raw._change, ink: raw._change.ink ? { ...raw._change.ink, strokes: Array.isArray(raw.strokes) ? raw.strokes : [] } : null }
+        : AM.fromOldQueueItem(raw);
+      this.pendingPayloads.set(qId, change);
+      const { strokes, _change, _queued_at, _app_version, _run, ...shown } = raw;
+      if (!this._shownAttempts.has(qId)) this._shownAttempts.set(qId, shown);
+    }
+
+    // The cloud's rows, never going back to an older read of the same row.
+    noteCloudRow(row) {
+      if (!row?.question_id) return row;
+      const have = this._cloudRows.get(row.question_id);
+      const { timeOf } = window.AttemptMerge;
+      // (A row that comes back from a save has no marking-notice columns: keep the ones read before.)
+      if (have && timeOf(have.updated_at) > timeOf(row.updated_at)) return { ...row, ...have };
+      const { strokes, ...meta } = row;
+      this._cloudRows.set(row.question_id, { ...(have || {}), ...meta });
+      return row;
+    }
+
+    // Brings a record the app is showing up to the cloud's copy, keeping what is unsent here.
+    // Changes the same object, because open cards hold on to it.
+    adoptCloudRow(record, row) {
+      if (!record || !row) return;
+      const { strokes, teacher_strokes, ...meta } = window.AttemptMerge.overlay(row, this.unsentAttempt(row.question_id));
+      Object.assign(record, meta);
+      this.rememberRecord(record);
+    }
+
+    // The app shows another object for this question than the one it last saved.
+    followCloud(qId, record) {
+      const row = this._cloudRows.get(qId);
+      if (row && record && record !== this._recordOf.get(qId)) this.adoptCloudRow(record, row);
+    }
+
+    // Reads the list again and updates the app's records in place. Returns the questions whose
+    // answer or ink another device has changed.
+    async refreshAttempts(records) {
+      const AM = window.AttemptMerge;
+      if (!records || !this.user || this.mockMode || this.isViewingStudent() || !this.checkOnline()) return [];
+      const fresh = await this.loadAttemptMetadata();
+      if (!this.checkOnline()) return [];
+      const changed = [];
+      for (const [qId, row] of Object.entries(fresh)) {
+        const rec = records[qId];
+        if (!rec) {
+          records[qId] = row;
+          continue;
+        }
+        const cloud = this._cloudRows.get(qId);
+        const seen = this._inkSeen.get(qId);
+        const inkMoved = Boolean(cloud && seen && !this.unsentAttempt(qId)?.ink && Number(cloud.stroke_count || 0) !== seen.keys.length);
+        if (AM.coreOf(rec) !== AM.coreOf(row) || inkMoved) {
+          changed.push(qId);
+          if (inkMoved) this.detailCache.delete(`${this.user.id}::${qId}`);
+        }
+        if (cloud) this.adoptCloudRow(rec, cloud);
+      }
+      return changed;
     }
 
     // Pages through question_attempts with the light columns, plus the marking
@@ -1268,11 +1403,18 @@
         if (error) throw error;
 
         const map = {};
+        const own = targetUserId === this.user?.id && !this.isViewingStudent();
         for (const row of data || []) {
-          map[row.question_id] = row;
+          map[row.question_id] = own ? this.noteCloudRow(row) : row;
         }
-        const merged = await this.mergePendingAttemptsIntoMap(targetUserId, map);
+        if (own) {
+          // Saved here for the first time while the list was on its way.
+          for (const [qId, row] of this._cloudRows) if (!map[qId]) map[qId] = { ...row };
+          this._cloudListRead = true;
+        }
+        const merged = await this.mergePendingAttemptsIntoMap(targetUserId, map, { fromCloud: true });
         if (!this.isViewingStudent()) {
+          await this._listWrites;
           await this.store?.setKV(metaKey, merged);
           this.writeLocalJson("meta", merged);
         }
@@ -1369,6 +1511,13 @@
       }
     }
 
+    // Remembers which strokes this device starts from, so a later save can tell a stroke that
+    // was erased here from one that another device added.
+    noteInkSeen(userId, qId, strokes, at = null) {
+      if (userId !== this.user?.id || this.isViewingStudent() || this.unsentAttempt(qId)?.ink) return;
+      this._inkSeen.set(qId, { at, keys: window.AttemptMerge.strokeKeys(strokes) });
+    }
+
     // Load strokes + attempt_revisions (memory cache -> IndexedDB offline -> Supabase online)
     async loadQuestionDetail(questionId, opts = false) {
       const force = typeof opts === "boolean" ? opts : Boolean(opts?.force);
@@ -1414,6 +1563,7 @@
         // it as empty would let the next save upload [] over the ink in the cloud.
         if (stored && !(expectStrokes && !(Array.isArray(stored.strokes) && stored.strokes.length > 0))) {
           this.detailCache.set(cacheKey, stored);
+          this.noteInkSeen(targetUserId, questionId, stored.strokes);
           return stored;
         }
         // Nothing usable on this device: if the cloud has ink we can't see it, so the
@@ -1423,7 +1573,9 @@
 
       // Check if we have unsynced local work for this question; if so, prefer IndexedDB local state!
       if (!this.isViewingStudent() && this.store) {
-        const pendingAtt = await this.store.get("pending_attempts", `${targetUserId}::${questionId}`);
+        const queuedAtt = await this.store.get("pending_attempts", `${targetUserId}::${questionId}`);
+        const unsentInk = this.unsentAttempt(questionId)?.ink;
+        const pendingAtt = unsentInk || queuedAtt;
         if (pendingAtt && Array.isArray(pendingAtt.strokes)) {
           const stored = await this.store.getDetail(targetUserId, questionId);
           const detail = {
@@ -1442,8 +1594,8 @@
       try {
         const fetchAttemptRow = async () => {
           const cols = this._teacherInkMissing
-            ? "id, strokes, pad_height, teacher_note"
-            : "id, strokes, pad_height, teacher_note, teacher_strokes";
+            ? "id, updated_at, strokes, pad_height, teacher_note"
+            : "id, updated_at, strokes, pad_height, teacher_note, teacher_strokes";
           const res = await this.client
             .from("question_attempts")
             .select(cols)
@@ -1454,7 +1606,7 @@
             this._teacherInkMissing = true;
             return this.client
               .from("question_attempts")
-              .select("id, strokes, pad_height, teacher_note")
+              .select("id, updated_at, strokes, pad_height, teacher_note")
               .eq("user_id", targetUserId)
               .eq("question_id", questionId)
               .maybeSingle();
@@ -1488,6 +1640,7 @@
         };
         this.detailCache.set(cacheKey, detail);
         if (!this.isViewingStudent()) {
+          this.noteInkSeen(targetUserId, questionId, fetchedStrokes, attRes.data?.updated_at || null);
           await this.store?.setDetail(targetUserId, questionId, detail);
         }
         return detail;
@@ -1501,6 +1654,7 @@
         // Same rule as offline: an empty local copy of a card that has ink in the
         // cloud is not a stand-in for it (a timed-out request lands here too).
         if (stored && !(expectStrokes && !(Array.isArray(stored.strokes) && stored.strokes.length > 0))) {
+          this.noteInkSeen(targetUserId, questionId, stored.strokes);
           return { teacher_strokes: [], ...stored };
         }
         return { strokes: [], teacher_strokes: [], pad_height: 260, revisions: [], _loadFailed: true };
@@ -1514,28 +1668,15 @@
     // Every other save (timer tick, option tap, bookmark, reveal) is metadata
     // only, so an out-of-date copy of the ink held in memory can never be
     // uploaded over the saved ink by a save that had nothing to do with ink.
-    scheduleSaveAttempt(question, record, { immediate = false, ink = false } = {}) {
+    // leftInk: stroke keys of the page 開新空白重練 just archived.
+    scheduleSaveAttempt(question, record, { immediate = false, ink = false, leftInk = null } = {}) {
       if (!question || !this.user || this.isViewingStudent()) return;
       const qId = question.id;
       const uid = this.user.id;
       const strokes = ink && Array.isArray(record.strokes) ? record.strokes : undefined;
-      const payload = {
-        user_id: uid,
-        subject_id: question.subject_id,
-        chapter_id: question.chapter_id,
-        question_id: qId,
-        selected_options: record.selected_options || [],
-        self_checks: record.self_checks || [false, false, false, false],
-        is_revealed: !!record.is_revealed,
-        is_correct: record.is_correct ?? null,
-        bookmarked: !!record.bookmarked,
-        review_status: record.review_status || "none",
-        attempt_count: Math.max(1, Number(record.attempt_count) || 1),
-        solve_seconds: Math.max(0, Math.round(Number(record.solve_seconds) || 0)),
-        review_seconds: Math.max(0, Math.round(Number(record.review_seconds) || 0)),
-        opened_concept: !!record.opened_concept,
-        opened_hint: !!record.opened_hint
-      };
+      const ids = { user_id: uid, subject_id: question.subject_id, chapter_id: question.chapter_id, question_id: qId };
+      const now = window.AttemptMerge.normalize(record);
+      const payload = { ...ids, ...now };
 
       // has_strokes / stroke_count / pad_height travel only with the strokes they
       // describe, so a metadata save can't mark saved ink as gone or shrink its pad.
@@ -1560,26 +1701,31 @@
         detailToPersist = prevDetail;
       }
 
-      // A metadata-only save (timer tick, option tap) must not replace a pending
-      // save that still carries strokes, or those strokes never reach the cloud.
-      const prevEntry = this.pendingPayloads.get(qId);
-      if (strokes === undefined && Array.isArray(prevEntry?.payload?.strokes)) {
-        payload.pad_height = prevEntry.payload.pad_height;
-        payload.strokes = prevEntry.payload.strokes;
-        payload.has_strokes = payload.strokes.length > 0;
-        payload.stroke_count = payload.strokes.length;
+      // Keep only what changed since this record was loaded or last saved. A record nobody loaded
+      // (getAttempt made a blank one) counts as changed from blank, so a timer tick on it is just seconds.
+      const before = this._recordSeen.get(record) || null;
+      const restarted = now.attempt_count > window.AttemptMerge.normalize(before).attempt_count;
+      let inkChange = null;
+      if (strokes !== undefined) {
+        // The strokes to compare with: a fresh page after 重練 starts empty; while another save of this
+        // question is on its way, that save's strokes (known once it is done, see uploadAttemptChange).
+        const base = restarted ? [] : this.sendingAttempts.get(qId)?.ink ? undefined : (this._inkSeen.get(qId)?.keys || null);
+        inkChange = { strokes, pad_height: payload.pad_height, base, tried: [] };
       }
+      const change = window.AttemptMerge.diff(before, now, ids, { ink: inkChange });
+      if (change && leftInk) change.leftInk = leftInk;
+      this._recordOf.set(qId, record);
+      this.rememberRecord(record);
+      const { strokes: _ink, ...shownNow } = payload;
+      this._shownAttempts.set(qId, { ...(this._shownAttempts.get(qId) || {}), ...shownNow });
+      if (!change) return immediate ? Promise.resolve(null) : undefined;
+      this.pendingPayloads.set(qId, window.AttemptMerge.join(this.pendingPayloads.get(qId), change));
 
       const seq = (this.attemptSeq.get(qId) || 0) + 1;
       this.attemptSeq.set(qId, seq);
-      this.pendingPayloads.set(qId, { payload, seq });
 
       const onlineNow = this.checkOnline();
-      const walWrite = this.persistLocalAttemptSnapshot(uid, qId, payload, detailToPersist, {
-        queuePending: true,
-        writeAhead: onlineNow,
-        seq
-      });
+      const walWrite = this.persistLocalAttemptSnapshot(uid, qId, detailToPersist, { writeAhead: onlineNow });
       this._walWrites.set(qId, walWrite);
 
       if (this.mockMode) {
@@ -1614,7 +1760,10 @@
       }
 
       this.onStatusChange("saving", "同步儲存中...");
-      if (this.saveTimers.has(qId)) clearTimeout(this.saveTimers.get(qId));
+      if (this.saveTimers.has(qId)) {
+        clearTimeout(this.saveTimers.get(qId));
+        this.saveTimers.delete(qId);
+      }
 
       if (immediate) {
         // Resolves to the saved row's updated_at (server time) or null, so the caller
@@ -1668,86 +1817,382 @@
       return out;
     }
 
-    async persistLocalAttemptSnapshot(uid, qId, payload, detail, { queuePending = false, writeAhead = false, seq = 0 } = {}) {
+    async persistLocalAttemptSnapshot(uid, qId, detail, { writeAhead = false } = {}) {
       if (!this.store) return;
       try {
         if (detail) {
           await this.store.setDetail(uid, qId, detail);
         }
-        const metaKey = `attempts_meta::${uid}`;
-        const meta = (await this.store.getKV(metaKey)) || {};
-        const { strokes, ...metaOnly } = payload;
-        meta[qId] = { ...(meta[qId] || {}), ...metaOnly, updated_at: new Date().toISOString() };
-        await this.store.setKV(metaKey, meta);
-        if (queuePending && (!seq || this.attemptSeq.get(qId) === seq)) {
-          let toQueue = payload;
-          if (!Array.isArray(payload.strokes)) {
-            const prev = await this.store.get("pending_attempts", `${uid}::${qId}`);
-            if (Array.isArray(prev?.strokes)) {
-              toQueue = { ...payload, pad_height: prev.pad_height, strokes: prev.strokes, has_strokes: prev.strokes.length > 0, stroke_count: prev.strokes.length };
-            }
-          }
-          if (writeAhead) this.writeAheadKeys.add(`a::${qId}`);
-          else this.writeAheadKeys.delete(`a::${qId}`);
-          if (seq && this.attemptSeq.get(qId) !== seq) return;
-          await this.store.putPendingAttempt(uid, qId, toQueue);
-          if (!writeAhead) await this.refreshPendingCount();
-        }
+        await this.writeAttemptList(uid, qId, new Date().toISOString());
+        if (this.mockMode) return;
+        if (writeAhead) this.writeAheadKeys.add(`a::${qId}`);
+        else this.writeAheadKeys.delete(`a::${qId}`);
+        await this.writeAttemptQueue(uid, qId);
+        if (!writeAhead) await this.refreshPendingCount();
       } catch (_) {}
     }
 
+    // This device's saved list of answers (used for a fast or offline start). One write at a time:
+    // each reads the whole list, changes one question and puts it back.
+    writeAttemptList(uid, qId, updatedAt) {
+      const run = (this._listWrites || Promise.resolve()).then(async () => {
+        const shown = this._shownAttempts.get(qId);
+        if (!this.store || !shown || this.user?.id !== uid) return;
+        const metaKey = `attempts_meta::${uid}`;
+        const meta = (await this.store.getKV(metaKey)) || {};
+        meta[qId] = { ...(meta[qId] || {}), ...shown, updated_at: updatedAt };
+        await this.store.setKV(metaKey, meta);
+      }).catch(() => {});
+      this._listWrites = run;
+      return run;
+    }
+
+    // Makes the queue on disk match what is unsent in memory: one entry per question, removed once
+    // everything is confirmed. One write at a time per question, each reading the latest state.
+    writeAttemptQueue(uid, qId) {
+      const prev = this._queueWrites.get(qId) || Promise.resolve();
+      const run = prev.then(async () => {
+        if (!this.store || this.user?.id !== uid) return;
+        const change = this.unsentAttempt(qId);
+        if (!change) {
+          const now = await this.store.get("pending_attempts", `${uid}::${qId}`);
+          if (now && !this.unsentAttempt(qId)) await this.store.delPendingAttempt(uid, qId);
+          return;
+        }
+        // The full copy beside the change is only for showing it offline.
+        const { strokes: _old, ...blank } = window.AttemptMerge.overlay(null, change);
+        const entry = { ...blank, ...(this._shownAttempts.get(qId) || {}), ...change.ids, _run: this.realtimeClientId };
+        if (change.ink) {
+          const { strokes, ...ink } = change.ink;
+          entry.strokes = strokes;
+          entry.pad_height = ink.pad_height;
+          entry.has_strokes = strokes.length > 0;
+          entry.stroke_count = strokes.length;
+          entry._change = { ...change, ink: { ...ink, base: ink.base === undefined ? (this._inkSeen.get(qId)?.keys || null) : ink.base } };
+        } else {
+          entry._change = { ...change, ink: null };
+        }
+        await this.store.putPendingAttempt(uid, qId, entry);
+      }).catch(() => {});
+      this._queueWrites.set(qId, run);
+      run.then(() => { if (this._queueWrites.get(qId) === run) this._queueWrites.delete(qId); });
+      return run;
+    }
+
+    async fetchAttemptRow(uid, qId, { ink = false } = {}) {
+      const { data, error } = await this.client
+        .from("question_attempts")
+        .select(ink ? `${ATTEMPT_META_COLS}, strokes` : ATTEMPT_META_COLS)
+        .eq("user_id", uid)
+        .eq("question_id", qId)
+        .maybeSingle();
+      if (error) throw error;
+      return data || null;
+    }
+
+    // Writes one change into the cloud. The row is only written if it is still exactly the row the
+    // change was laid over (updated_at); if another device wrote in between, read it and lay the
+    // change over the new one. Returns { row, lost, inkMerged, inkStale, wrote }.
+    async uploadAttemptChange(uid, qId, change, { late = false } = {}) {
+      const AM = window.AttemptMerge;
+      const seenInk = this._inkSeen.get(qId);
+      if (change.ink) {
+        if (change.ink.base === undefined) change.ink.base = seenInk?.keys || null;
+      }
+      const localKeys = change.ink ? AM.strokeKeys(change.ink.strokes) : null;
+      let row = this._cloudRows.get(qId) || (this._cloudListRead ? null : undefined);
+      let lastError = null;
+      for (let tries = 0; tries < 6; tries++) {
+        if (row === undefined) row = await this.fetchAttemptRow(uid, qId, { ink: Boolean(change.ink) });
+        const plan = AM.plan(row, change, { late });
+        const write = { ...plan.write };
+        let inkResult = null;
+        if (plan.ink !== "none" && plan.ink !== "stale") {
+          let strokes = change.ink.strokes;
+          let exact = true;
+          // Nobody wrote since this device read the ink: the page here is the whole page.
+          const upToDate = plan.ink === "replace" || (row && this._inkSeen.get(qId)?.at && this._inkSeen.get(qId).at === row.updated_at);
+          let skip = false;
+          if (!upToDate) {
+            if (!Array.isArray(row.strokes)) {
+              // Read it with its ink, and lay the change over that newer copy from the start.
+              row = await this.fetchAttemptRow(uid, qId, { ink: true });
+              continue;
+            }
+            const merged = AM.mergeStrokes(row.strokes, change.ink.strokes, change.ink.base, change.ink.tried);
+            strokes = merged.strokes;
+            exact = merged.sameAsLocal;
+            skip = merged.sameAsCloud;
+          }
+          if (!skip) {
+            write.strokes = strokes;
+            write.has_strokes = strokes.length > 0;
+            write.stroke_count = strokes.length;
+            write.pad_height = Math.max(change.ink.pad_height || 260, exact ? 0 : Number(row?.pad_height) || 0);
+          }
+          inkResult = { exact };
+        }
+        // 重練 empties the page. If another device drew on the old page after this one read it, that
+        // ink is not in the archived copy, so the cloud's page is archived too.
+        let archive = plan.archive;
+        if (row && change.retry && plan.took && !archive && Number(row.stroke_count) > 0
+            && !(this._inkSeen.get(qId)?.at === row.updated_at)) {
+          if (!Array.isArray(row.strokes)) {
+            row = await this.fetchAttemptRow(uid, qId, { ink: true });
+            continue;
+          }
+          const known = new Set([...(change.leftInk || []), ...(change.ink?.tried || []), ...(localKeys || [])]);
+          archive = AM.strokeKeys(row.strokes).some((k) => !known.has(k));
+          if (archive) change.leftInk = [...known, ...AM.strokeKeys(row.strokes)];
+        }
+        if (archive) {
+          if (!Array.isArray(row.strokes)) {
+            row = await this.fetchAttemptRow(uid, qId, { ink: true });
+            continue;
+          }
+          const no = await this.archiveCloudAnswer(uid, row);
+          change.tried = [...(change.tried || []), AM.coreOf(row)];
+          change.answer = { ...change.answer, attempt_count: no + 1 };
+          row = undefined; // archiving moves the red pen off the row, so read it again
+          continue;
+        }
+
+        let saved = null;
+        let wrote = true;
+        if (!row) {
+          const fresh = { ...change.ids, ...AM.normalize({ ...write }), ...write };
+          const { data, error } = await this.client
+            .from("question_attempts")
+            .upsert(fresh, { onConflict: "user_id,question_id", ignoreDuplicates: true })
+            .select(ATTEMPT_META_COLS);
+          if (error) throw error;
+          saved = Array.isArray(data) ? data[0] : data;
+        } else if (Object.keys(write).length) {
+          if (change.ink) change.ink.tried = [...(change.ink.tried || []), ...localKeys];
+          if (plan.took) change.tried = [...(change.tried || []), AM.coreOf(change.answer)];
+          const { data, error } = await this.client
+            .from("question_attempts")
+            .update(write)
+            .eq("user_id", uid)
+            .eq("question_id", qId)
+            .eq("updated_at", row.updated_at)
+            .select(ATTEMPT_META_COLS);
+          if (error) throw error;
+          saved = Array.isArray(data) ? data[0] : data;
+        } else {
+          saved = row;
+          wrote = false;
+        }
+        if (!saved) {
+          // Another device wrote first: read the row again.
+          lastError = Object.assign(new Error("這題剛在另一台裝置更新，稍後再存一次"), { tryAgain: true });
+          row = undefined;
+          continue;
+        }
+
+        this.noteCloudRow(saved);
+        const before = this._inkSeen.get(qId);
+        if (inkResult) {
+          this._inkSeen.set(qId, { at: inkResult.exact ? saved.updated_at : null, keys: localKeys });
+        } else if (before?.at && row && before.at === row.updated_at) {
+          this._inkSeen.set(qId, { ...before, at: saved.updated_at });
+        }
+        return {
+          row: saved, wrote, lost: plan.lost,
+          inkMerged: Boolean(inkResult && !inkResult.exact), inkStale: plan.ink === "stale"
+        };
+      }
+      throw lastError || new Error("這題存不進雲端");
+    }
+
+    // 重練 happened here while another device went on with the old attempt: that answer is kept as
+    // a revision before the new page takes its place. Returns its revision number.
+    async archiveCloudAnswer(uid, row) {
+      const saved = await this.insertRevision({
+        user_id: uid,
+        question_id: row.question_id,
+        revision_no: 0,
+        mode: "practice",
+        selected_options: row.selected_options || [],
+        is_correct: row.is_correct ?? null,
+        duration_seconds: Math.max(0, Math.round(Number(row.solve_seconds) || 0)),
+        opened_concept: !!row.opened_concept,
+        opened_hint: !!row.opened_hint,
+        strokes: Array.isArray(row.strokes) ? row.strokes : [],
+        pad_height: Number(row.pad_height) || 260,
+        created_at: new Date(window.AttemptMerge.timeOf(row.updated_at) || Date.now()).toISOString()
+      }, row.id);
+      return saved.revision_no;
+    }
+
+    // Adds an archived answer. If another device already used this number for a different answer,
+    // takes the next free number instead of dropping this one. Sending the same one twice is harmless.
+    async insertRevision(revRow, attemptId = undefined) {
+      const { timeOf } = window.AttemptMerge;
+      let id = attemptId;
+      if (id === undefined) {
+        const { data: attRow } = await this.client
+          .from("question_attempts")
+          .select("id")
+          .eq("user_id", revRow.user_id)
+          .eq("question_id", revRow.question_id)
+          .maybeSingle();
+        id = attRow?.id || null;
+      }
+      let no = Number(revRow.revision_no) || 0;
+      for (let tries = 0; tries < 6; tries++) {
+        if (no > 0) {
+          const { data, error } = await this.client
+            .from("attempt_revisions")
+            .upsert(
+              { ...revRow, revision_no: no, attempt_id: id },
+              { onConflict: "user_id,question_id,revision_no", ignoreDuplicates: true }
+            )
+            .select();
+          if (error && String(error.code) !== "23505") throw error;
+          const saved = Array.isArray(data) ? data[0] : data;
+          if (saved) return saved;
+        }
+        const { data: list, error: listErr } = await this.client
+          .from("attempt_revisions")
+          .select("id, revision_no, created_at")
+          .eq("user_id", revRow.user_id)
+          .eq("question_id", revRow.question_id);
+        if (listErr) throw listErr;
+        const mine = (list || []).find((r) => Math.floor(timeOf(r.created_at)) === Math.floor(timeOf(revRow.created_at)));
+        if (mine) return { ...revRow, id: mine.id, revision_no: mine.revision_no };
+        no = (list || []).reduce((m, r) => Math.max(m, Number(r.revision_no) || 0), 0) + 1;
+      }
+      throw new Error("封存紀錄存不進雲端");
+    }
+
+    revisionRowOf(uid, raw) {
+      return {
+        user_id: uid,
+        question_id: raw.question_id,
+        revision_no: Number(raw.revision_no) || 1,
+        mode: raw.mode === "practice" ? "practice" : "review",
+        selected_options: Array.isArray(raw.selected_options) ? raw.selected_options : [],
+        is_correct: raw.is_correct ?? null,
+        duration_seconds: Math.max(0, Math.round(Number(raw.duration_seconds) || 0)),
+        opened_concept: !!raw.opened_concept,
+        opened_hint: !!raw.opened_hint,
+        strokes: Array.isArray(raw.strokes) ? raw.strokes : [],
+        pad_height: Number(raw.pad_height) || 260,
+        created_at: raw.created_at || new Date(raw._queued_at || Date.now()).toISOString()
+      };
+    }
+
+    async sendQueuedRevisions(uid, qId) {
+      if (!this.store) return;
+      for (const entry of await this.store.getPendingRevisions(uid)) {
+        if (entry.value?.question_id !== qId || this.isHeldQueueItem(entry.value)) continue;
+        await this.insertRevision(this.revisionRowOf(uid, entry.value));
+        await this.store.delPendingRevision(entry.key);
+      }
+    }
+
+    // Uploads what is unsent of one question. Uploads of one question run one after another, so
+    // a newer change always goes on top of an older one. Resolves to the saved row's updated_at,
+    // null when there was nothing to write. Throws when it could not be sent (still queued).
+    sendAttempt(qId, { late = false } = {}) {
+      const uid = this.user.id;
+      return this.serialUpload(`a::${qId}`, async () => {
+        const change = this.pendingPayloads.get(qId);
+        if (!change || this.user?.id !== uid) return null;
+        this.pendingPayloads.delete(qId);
+        this.sendingAttempts.set(qId, change);
+        let done = null;
+        try {
+          // Make sure the write-ahead copy is on disk first.
+          try { await this._walWrites.get(qId); } catch (_) {}
+          // 重練 made offline: its archived page goes up before the row is emptied.
+          if (change.retry) await this.sendQueuedRevisions(uid, qId);
+          // Written over a minute ago (offline, or a tab that slept): not "just now" any more.
+          done = await this.uploadAttemptChange(uid, qId, change, { late: late || Date.now() - (change.at || 0) > 60000 });
+        } catch (err) {
+          this.sendingAttempts.delete(qId);
+          this.pendingPayloads.set(qId, window.AttemptMerge.join(change, this.pendingPayloads.get(qId)));
+          await this.writeAttemptQueue(uid, qId);
+          throw err;
+        }
+        this.sendingAttempts.delete(qId);
+        if (done.inkStale) await this.keepStaleInk(uid, qId, change);
+        await this.writeAttemptQueue(uid, qId);
+        this.settleAttempt(uid, qId, change, done);
+        return done.wrote ? done.row?.updated_at || null : null;
+      });
+    }
+
+    // Ink written on the old page after another device started a new one (重練): it does not belong
+    // on the new page, so it stays on this device instead of being thrown away.
+    async keepStaleInk(uid, qId, change) {
+      try {
+        const key = `kept_ink::${uid}::${qId}`;
+        const list = (await this.store?.getKV(key)) || [];
+        list.push({ at: Date.now(), attempt_count: change.answer?.attempt_count || change.base?.attempt_count || 1, strokes: change.ink.strokes, pad_height: change.ink.pad_height });
+        await this.store?.setKV(key, list.slice(-3));
+      } catch (_) {}
+    }
+
+    // After an upload: the app's record and this device's saved list follow the cloud's row.
+    settleAttempt(uid, qId, change, { row, lost, inkMerged, inkStale }) {
+      if (!row) return;
+      const record = this._recordOf.get(qId);
+      const shown = record ? window.AttemptMerge.coreOf(record) : null;
+      this.adoptCloudRow(record, row);
+      const answer = Boolean(lost || (record && shown !== window.AttemptMerge.coreOf(record)));
+      const ink = Boolean(inkMerged || inkStale);
+      if (ink) this.detailCache.delete(`${uid}::${qId}`);
+      if (answer || ink) {
+        try { this.onAttemptReplaced(qId, { answer, ink }); } catch (_) {}
+      }
+      const { strokes, ...shownRow } = window.AttemptMerge.overlay(row, this.unsentAttempt(qId));
+      this._shownAttempts.set(qId, shownRow);
+      this.writeAttemptList(uid, qId, row.updated_at);
+    }
+
     async commitAttemptPayload(qId) {
-      const entry = this.pendingPayloads.get(qId);
-      if (!entry || !this.user) return null;
-      let savedAt = null;
-      const { payload, seq } = entry;
-      this.pendingPayloads.delete(qId);
+      if (!this.user) return null;
+      if (!this.pendingPayloads.has(qId)) {
+        // Already on its way with an earlier save; wait for that one.
+        try { await this._uploadChains.get(`a::${qId}`); } catch (_) {}
+        return null;
+      }
       const uid = this.user.id;
       const walKey = `a::${qId}`;
-      const isLatest = () => this.attemptSeq.get(qId) === seq;
-      // Make sure the write-ahead copy is on disk before we may delete it.
+      let savedAt = null;
       try { await this._walWrites.get(qId); } catch (_) {}
 
       if (!this.checkOnline() || !this.client) {
-        if (isLatest()) {
-          this.writeAheadKeys.delete(walKey);
-          await this.store?.putPendingAttempt(uid, qId, payload);
-        }
+        this.writeAheadKeys.delete(walKey);
+        await this.writeAttemptQueue(uid, qId);
         await this.refreshPendingCount();
         return null;
       }
 
       try {
-        const clean = this.cleanAttemptForUpsert(payload);
-        const { data: savedRows, error } = await this.serialUpload(walKey, () => this.client
-          .from("question_attempts")
-          .upsert(clean, { onConflict: "user_id,question_id" })
-          .select("updated_at"));
-        if (error) throw error;
-        savedAt = (Array.isArray(savedRows) ? savedRows[0]?.updated_at : savedRows?.updated_at) || null;
-        if (isLatest()) {
-          await this.store?.delPendingAttempt(uid, qId);
-          this.writeAheadKeys.delete(walKey);
-          this._walWrites.delete(qId);
-        }
+        savedAt = await this.sendAttempt(qId);
         this.lastSyncError = null;
-        await this.refreshPendingCount();
       } catch (err) {
         if (isLikelyNetworkError(err)) {
           this.isOnline = false;
           if (typeof navigator !== "undefined" && navigator.onLine !== false) {
             this.scheduleReplayRetry();
           }
+        } else if (err?.tryAgain) {
+          this.scheduleReplayRetry();
         } else {
           this.lastSyncError = this.formatSyncError(err);
         }
-        // Keep it queued (now counted as pending); a newer save is already queued itself.
-        if (isLatest()) {
-          this.writeAheadKeys.delete(walKey);
-          await this.store?.putPendingAttempt(uid, qId, payload);
-        }
-        await this.refreshPendingCount();
+        // Stays queued, now counted as pending.
+        this.writeAheadKeys.delete(walKey);
       }
+      if (!this.unsentAttempt(qId)) {
+        this.writeAheadKeys.delete(walKey);
+        this._walWrites.delete(qId);
+      }
+      await this.refreshPendingCount();
       return savedAt;
     }
 
@@ -1844,20 +2289,7 @@
               await this.store.delPendingRevision(entry.key);
               continue;
             }
-            const revRow = {
-              user_id: uid,
-              question_id: raw.question_id,
-              revision_no: Number(raw.revision_no) || 1,
-              mode: raw.mode === "practice" ? "practice" : "review",
-              selected_options: Array.isArray(raw.selected_options) ? raw.selected_options : [],
-              is_correct: raw.is_correct ?? null,
-              duration_seconds: Math.max(0, Math.round(Number(raw.duration_seconds) || 0)),
-              opened_concept: !!raw.opened_concept,
-              opened_hint: !!raw.opened_hint,
-              strokes: Array.isArray(raw.strokes) ? raw.strokes : [],
-              pad_height: Number(raw.pad_height) || 260,
-              created_at: raw.created_at || new Date().toISOString()
-            };
+            const revRow = this.revisionRowOf(uid, raw);
             if (this.mockMode) {
               window.__QUIZ_MOCK__.revisions = window.__QUIZ_MOCK__.revisions || [];
               const exists = window.__QUIZ_MOCK__.revisions.some(
@@ -1870,19 +2302,7 @@
             }
             if (!this.client) break;
             try {
-              const { data: attRow } = await this.client
-                .from("question_attempts")
-                .select("id")
-                .eq("user_id", uid)
-                .eq("question_id", revRow.question_id)
-                .maybeSingle();
-              const { error } = await this.client
-                .from("attempt_revisions")
-                .upsert(
-                  { ...revRow, attempt_id: attRow?.id || null },
-                  { onConflict: "user_id,question_id,revision_no", ignoreDuplicates: true }
-                );
-              if (error && String(error.code) !== "23505") throw error;
+              await this.insertRevision(revRow);
               await this.store.delPendingRevision(entry.key);
               synced++;
             } catch (err) {
@@ -1915,25 +2335,17 @@
               if (idx >= 0) list[idx] = { ...list[idx], ...payload, updated_at: new Date().toISOString() };
               else list.push({ ...payload, updated_at: new Date().toISOString() });
               await this.store.delPendingAttempt(uid, payload.question_id);
+              this.pendingPayloads.delete(payload.question_id);
               synced++;
               continue;
             }
             if (!this.client) break;
             try {
-              const done = await this.serialUpload(`a::${qid}`, async () => {
-                // Read the queue again now: a newer save may have replaced this entry
-                // (or uploaded and removed it) since the list was read.
-                const raw = await this.store.get("pending_attempts", entry.key);
-                if (!raw || this.saveTimers.has(qid)) return false;
-                const fresh = this.cleanAttemptForUpsert({ ...raw, user_id: uid });
-                const { error } = await this.client
-                  .from("question_attempts")
-                  .upsert(fresh, { onConflict: "user_id,question_id" });
-                if (error) throw error;
-                const now = await this.store.get("pending_attempts", entry.key);
-                if (now && now._queued_at === raw._queued_at) await this.store.delPendingAttempt(uid, qid);
-                return true;
-              });
+              this.adoptQueuedAttempt(listed);
+              if (!this.pendingPayloads.has(qid)) continue;
+              await this.sendAttempt(qid, { late: true });
+              const done = !this.unsentAttempt(qid);
+              if (done) this.writeAheadKeys.delete(`a::${qid}`);
               if (done) synced++;
             } catch (err) {
               if (isLikelyNetworkError(err)) {
@@ -2301,9 +2713,35 @@
 
       const uid = this.user.id;
       const qId = question.id;
-      const detail = await this.loadQuestionDetail(qId);
+      // Another device may have gone on with this question since this card was drawn: archive the
+      // answer as it is in the cloud now, not this device's older copy.
+      let staleInk = false;
+      if (this.checkOnline() && !this.mockMode && this.client && !this.unsentAttempt(qId)) {
+        try {
+          const row = await this.fetchAttemptRow(uid, qId);
+          if (row) {
+            const older = window.AttemptMerge.normalize(currentRecord).attempt_count < (Number(row.attempt_count) || 1);
+            staleInk = this._inkSeen.get(qId)?.at !== row.updated_at;
+            this.noteCloudRow(row);
+            this.adoptCloudRow(currentRecord, row);
+            // Already restarted there and still empty: use that page.
+            if (older && !window.AttemptMerge.hasWork(row)) {
+              const page = await this.loadQuestionDetail(qId, true);
+              return { attempt: { ...currentRecord, strokes: page.strokes, teacher_strokes: page.teacher_strokes || [] }, revisions: page.revisions };
+            }
+          }
+        } catch (err) {
+          if (!isLikelyNetworkError(err)) throw err;
+          this.isOnline = false;
+        }
+      }
+      const detail = await this.loadQuestionDetail(qId, staleInk);
+      if (staleInk && !detail._loadFailed) {
+        currentRecord.strokes = detail.strokes;
+        currentRecord.pad_height = detail.pad_height;
+      }
       const maxExistingRev = (detail.revisions || []).reduce((m, r) => Math.max(m, Number(r.revision_no) || 0), 0);
-      const nextRevNo = maxExistingRev + 1;
+      let nextRevNo = maxExistingRev + 1;
       const revisionRow = {
         user_id: uid,
         question_id: qId,
@@ -2337,24 +2775,10 @@
         detail.revisions = [...(detail.revisions || []), localInserted];
       } else {
         try {
-          const { data: attRow } = await this.client
-            .from("question_attempts")
-            .select("id")
-            .eq("user_id", uid)
-            .eq("question_id", qId)
-            .maybeSingle();
-
-          const { data: inserted, error } = await this.client
-            .from("attempt_revisions")
-            .upsert(
-              { ...revisionRow, attempt_id: attRow?.id || null },
-              { onConflict: "user_id,question_id,revision_no", ignoreDuplicates: true }
-            )
-            .select()
-            .maybeSingle();
-          if (error && String(error.code) !== "23505") throw error;
+          const inserted = await this.insertRevision(revisionRow);
+          if (inserted?.revision_no) nextRevNo = Number(inserted.revision_no);
           const savedRev = inserted
-            ? { ...inserted, teacher_strokes: Array.isArray(inserted.teacher_strokes) ? inserted.teacher_strokes : archivedTeacherInk }
+            ? { ...localInserted, ...inserted, teacher_strokes: Array.isArray(inserted.teacher_strokes) ? inserted.teacher_strokes : archivedTeacherInk }
             : localInserted;
           detail.revisions = [...(detail.revisions || []), savedRev];
         } catch (err) {
@@ -2385,13 +2809,18 @@
         teacher_strokes: []
       };
 
+      // Same history as the old page, so the save below knows what 重練 changes.
+      if (this._recordSeen.has(currentRecord)) this._recordSeen.set(nextAttempt, this._recordSeen.get(currentRecord));
+
       detail.strokes = [];
       detail.teacher_strokes = [];
       detail.pad_height = 260;
       this.detailCache.set(`${uid}::${qId}`, detail);
       await this.store?.setDetail(uid, qId, detail);
 
-      this.scheduleSaveAttempt(question, nextAttempt, { immediate: true, ink: true });
+      this.scheduleSaveAttempt(question, nextAttempt, {
+        immediate: true, ink: true, leftInk: window.AttemptMerge.strokeKeys(revisionRow.strokes)
+      });
       await this.refreshPendingCount();
       return { attempt: nextAttempt, revisions: detail.revisions };
     }
