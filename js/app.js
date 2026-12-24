@@ -1205,6 +1205,7 @@
       badge.textContent = meta.text;
     }
     if (sync.isViewingStudent()) refreshTeacherStatusMarks();
+    slideEl.querySelector('[data-action="mastered"]')?.classList.toggle("hidden", !canMarkMastered(att));
     const revBar = slideEl.querySelector("[data-rev-bar]");
     const hasHistory = revBar?.dataset.hasHistory === "1";
     if (revBar && !sync.isViewingStudent()) {
@@ -1225,6 +1226,30 @@
     const hDot = slideEl.querySelector('[data-assist-note-dot="hint"]');
     if (cDot) cDot.classList.toggle("hidden", !(counts.concept > 0));
     if (hDot) hDot.classList.toggle("hidden", !(counts.hint > 0));
+  }
+
+  // 標記已攻克 is for a question in the 錯題本 that has been worked again, not for a blank page.
+  function canMarkMastered(att) {
+    return isInMistakeBook(att) && hasAttemptWork(att);
+  }
+
+  // After the star or 標記已攻克 (or its 復原): repaint this card's own controls. The card is not
+  // drawn again, so open panels, the scroll position and the ink stay as they are.
+  function repaintMistakeControls(q) {
+    const att = getAttempt(q);
+    const inBook = isInMistakeBook(att);
+    const slideEl = document.querySelector(`#questionDocStack .q-doc-item[data-qid="${CSS.escape(q.id)}"]`);
+    if (slideEl) {
+      const star = slideEl.querySelector('[data-action="star"]');
+      if (star) {
+        star.classList.toggle("active", inBook);
+        star.innerHTML = `${inBook ? STAR_FILLED : STAR_OUTLINE}<span>${inBook ? "已在錯題本" : "加入錯題本"}</span>`;
+      }
+      const area = slideEl.querySelector("[data-grade-area]");
+      if (area) area.innerHTML = autoGradeHtml(q, att);
+      updateCardStatusUI(slideEl, att);
+    }
+    if (state.view === "workspace") renderWorkspacePageDots();
   }
 
   function toggleQuestionBookmark(q, onAfter) {
@@ -1648,6 +1673,8 @@
     if (go === "mistakes") return openFilterExplorer({ originView: "subjects", scopeSubjectId: null, presetMistakes: true });
     if (go === "exams") return mockExam?.openLobby({ originView: "subjects", subjectId: null });
     if (go === "past") return openPastPapers();
+    if (go === "filter") return openFilterExplorer({ originView: "subjects", scopeSubjectId: null, presetMistakes: false });
+    if (go === "vocab") return vocabPage?.open();
     if (go === "profile") return profilePage?.open({ origin: "subjects" });
     if (go === "shop") return openShop();
     if (go === "news") return openReleaseNotes();
@@ -1663,7 +1690,8 @@
     const inPast = sync.isPastPaperSubject(state.currentSubjectId);
     if (state.view === "past" || (state.view === "chapters" && inPast)) return "past";
     if (state.view === "subjects" || state.view === "chapters") return "subjects";
-    if (state.view === "filter") return state.filterIsMistakes ? "mistakes" : "";
+    if (state.view === "filter") return state.filterIsMistakes ? "mistakes" : "filter";
+    if (state.view === "vocab") return "vocab";
     if (state.view === "exams") return sync.isPastPaperSubject(mockExam?.lobbySubjectId) ? "past" : "exams";
     if (state.view === "profile") return "profile";
     return "";
@@ -1686,6 +1714,7 @@
     document.getElementById("appDrawerName").textContent = name;
     document.getElementById("appDrawerSub").textContent = viewing ? "正在看這位學員的畫面" : (sync.user?.email || "");
     document.getElementById("appDrawerSwitch")?.classList.toggle("hidden", !sync.isTeacher());
+    drawer.querySelector('[data-go="vocab"]')?.classList.toggle("hidden", !vocabEntryVisible());
     const active = drawerActiveKey();
     drawer.querySelectorAll("[data-go]").forEach((b) => b.classList.toggle("active", b.dataset.go === active));
     closeSyncPopover();
@@ -1721,7 +1750,9 @@
     const allScopedQs = (sync.catalog.allActiveQuestions || scopedQs).filter((q) => visibleSubIds.has(q.subject_id));
     const mistakeCount = allScopedQs.filter((q) => isInMistakeBook(state.attempts[q.id])).length;
     const visibleExams = sync.getVisibleMockExams(null, { includePast: false });
-    const pastExams = sync.getVisiblePastSubjects().flatMap((s) => sync.getVisibleMockExams(s.id));
+    const pastSubjects = sync.getVisiblePastSubjects();
+    const pastExams = pastSubjects.flatMap((s) => sync.getVisibleMockExams(s.id));
+    const pastOpen = pastSubjects.some((s) => sync.visibleChapters(s).some(chapterHasQuestions));
 
     renderFeedbackCard(allScopedQs);
     announceNewFeedback(allScopedQs);
@@ -1840,7 +1871,9 @@
             <div class="quick-sub">大考中心歷屆考題・整卷計時或依單元練習</div>
           </div>
         </div>
-        <div class="quick-count-wrap"><div class="quick-count">${pastExams.length}</div><div class="quick-count-note">份整卷</div></div>
+        <div class="quick-count-wrap">${pastExams.length || pastOpen
+          ? `<div class="quick-count">${pastExams.length}</div><div class="quick-count-note">份整卷</div>`
+          : `<div class="quick-count-note">還沒開放</div>`}</div>
       </button>
       <button type="button" class="quick-card" id="subFilterCard">
         <div class="quick-card-left">
@@ -2403,6 +2436,19 @@
     }
   }
 
+  // A paper's tokens are given by the database when it is handed in: read the balance once the
+  // upload is through, so the number on the avatar is right on the marked paper already.
+  let paperTokenRun = 0;
+  async function refreshTokensAfterPaper(cid) {
+    const run = ++paperTokenRun;
+    for (let i = 0; i < 40; i += 1) {
+      await sleep(500);
+      if (run !== paperTokenRun) return;
+      if (!sync.pendingExamPayloads?.has(cid)) break;
+    }
+    await refreshTokens({ quiet: true });
+  }
+
   // --------------------------------------------------------------------------
   // 商店: for now only the token balance and a note that prizes are coming. Prizes,
   // prices and buying come later (Allen is redesigning the items), so no DB use here.
@@ -2450,6 +2496,19 @@
   // 每日單字（js/vocab.js）：還沒開放給學生之前只有老師看得到首頁「練習」裡的入口。
   // 資料庫還沒建表時 sync.loadVocabList 回傳 missing，入口就不出現。
   const vocabEntry = { open: false, missing: null };
+  // What this device saw last time, so the card is there with the others instead of pushing them down a second later.
+  function recallVocabEntry() {
+    if (vocabEntry.missing !== null || !sync?.user) return;
+    const seen = sync.readLocalJson("vocab_entry", null);
+    if (seen) { vocabEntry.open = !!seen.open; vocabEntry.missing = false; }
+  }
+  function vocabCountHtml() {
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" });
+    const t = sync.readLocalJson("vocab_today", null);
+    if (t?.day !== today || !(Number(t.left) < 5)) return `<div class="quick-count">5</div><div class="quick-count-note">題 / 天</div>`;
+    if (Number(t.left) > 0) return `<div class="quick-count">${Number(t.left)}</div><div class="quick-count-note">今天還剩</div>`;
+    return `<div class="quick-count" style="color:var(--ok);">✓</div><div class="quick-count-note">今天寫完了</div>`;
+  }
   function vocabEntryVisible() {
     if (!window.VocabPage || !sync?.user || sync.isViewingStudent()) return false;
     if (vocabEntry.missing !== false) return false;
@@ -2461,6 +2520,7 @@
   function paintVocabEntry() {
     const strip = document.getElementById("subjectQuickStrip");
     if (!strip) return;
+    recallVocabEntry();
     let card = document.getElementById("subVocabCard");
     if (!vocabEntryVisible()) { card?.remove(); return; }
     if (card) return;
@@ -2478,7 +2538,7 @@
           <div class="quick-sub">英文 7000 單・每天 5 題，答對一題 1 代幣${vocabEntry.open ? "" : "（只有管理員看得到）"}</div>
         </div>
       </div>
-      <div class="quick-count-wrap"><div class="quick-count">5</div><div class="quick-count-note">題 / 天</div></div>`;
+      <div class="quick-count-wrap">${vocabCountHtml()}</div>`;
     card.addEventListener("click", () => {
       window.withButtonLoading(card, () => vocabPage?.open());
     });
@@ -2519,9 +2579,11 @@
       return;
     }
     refreshVocabEntry.retried = false;
+    const before = JSON.stringify(vocabEntry);
     vocabEntry.missing = !!res.missing;
     vocabEntry.open = !!res.open;
-    document.getElementById("subVocabCard")?.remove();
+    sync.writeLocalJson("vocab_entry", vocabEntry.missing ? null : { open: vocabEntry.open });
+    if (before !== JSON.stringify(vocabEntry)) document.getElementById("subVocabCard")?.remove();
     if (state.view === "subjects") paintVocabEntry();
   }
 
@@ -3794,8 +3856,8 @@
           <div class="q-footer-actions">
             ${!sync.isViewingStudent()
               ? `<button type="button" class="btn sm ${showFooterRetryInitially ? "" : "hidden"}" data-action="new-retry" data-footer-retry>開新空白重練</button>` : ""}
-            ${(!sync.isViewingStudent() && isInMistakeBook(att))
-              ? `<button type="button" class="btn ok sm" data-action="mastered">標記已攻克</button>` : ""}
+            ${!sync.isViewingStudent()
+              ? `<button type="button" class="btn ok sm ${canMarkMastered(att) ? "" : "hidden"}" data-action="mastered">標記已攻克</button>` : ""}
             <button type="button" class="btn primary reveal-btn" data-action="reveal">
               <span data-reveal-label>${att.is_revealed ? "展開詳解" : "核對詳解"}</span>${revealCoinBadgeHtml(q, att)}
             </button>
@@ -4214,12 +4276,12 @@
 
     // Star bookmark toggle
     slideEl.querySelector('[data-action="star"]')?.addEventListener("click", () => {
-      toggleQuestionBookmark(q, () => renderWorkspace());
+      toggleQuestionBookmark(q, () => repaintMistakeControls(q));
     });
 
     // Mark mastered
     slideEl.querySelector('[data-action="mastered"]')?.addEventListener("click", () => {
-      markQuestionMastered(q, () => renderWorkspace());
+      markQuestionMastered(q, () => repaintMistakeControls(q));
     });
 
     // Dual independent assist pill toggles + full-width drawable panels
@@ -4294,6 +4356,7 @@
         slideEl.querySelectorAll(".opt-btn").forEach((b) => {
           b.classList.toggle("selected", curr.has(b.dataset.letter));
         });
+        paintRevealConfirm(); // the question may be open already: keep it saying what is picked now
         updateCardStatusUI(slideEl, att);
         sync.scheduleSaveAttempt(q, att);
       });
@@ -4325,9 +4388,9 @@
       confirmBar.classList.add("hidden");
       revealBtnEl()?.classList.remove("hidden");
     };
-    const askRevealConfirm = () => {
+    const paintRevealConfirm = () => {
       const picked = normChoiceList(att.selected_options);
-      const textEl = confirmBar.querySelector("[data-reveal-confirm-text]");
+      const textEl = confirmBar?.querySelector("[data-reveal-confirm-text]");
       if (textEl) {
         textEl.textContent = picked.length
           ? `你選的是 ${picked.join("、")}。確定要核對嗎？核對後會自動判對錯，這次的答案就不能再改。`
@@ -4335,6 +4398,9 @@
           ? "你還沒選答案。這題還沒發行，直接看詳解會記為答錯，但不會收進錯題本。"
           : "你還沒選答案。直接看詳解的話，這題會記為答錯並收進錯題本。";
       }
+    };
+    const askRevealConfirm = () => {
+      paintRevealConfirm();
       confirmBar.classList.remove("hidden");
       revealBtnEl()?.classList.add("hidden");
       confirmBar.querySelector('[data-action="reveal-confirm"]')?.focus({ preventScroll: true });
@@ -6169,6 +6235,7 @@
       toggleQuestionBookmark,
       markQuestionMastered,
       onExamProgress: recordExamProgress,
+      onScoreSaved: refreshTokensAfterPaper,
       showView,
       showToast,
       updateTeacherBanners,

@@ -247,6 +247,7 @@
       this.toggleQuestionBookmark = opts.toggleQuestionBookmark;
       this.markQuestionMastered = opts.markQuestionMastered;
       this.onExamProgress = opts.onExamProgress;
+      this.onScoreSaved = opts.onScoreSaved;
       this.showView = opts.showView;
       this.showToast = opts.showToast;
       this.updateTeacherBanners = opts.updateTeacherBanners;
@@ -2134,6 +2135,7 @@
           };
           this.recalculateTotals();
           this.sync.saveMockExamSession(this.currentSession, { immediate: true });
+          this.onScoreSaved?.(this.currentSession.client_session_id);
 
           // Auto-add to Mistake Book if not full credit
           if (clamped < points) {
@@ -2293,6 +2295,7 @@
       this.currentSession.status = "submitted";
       this.currentSession.submitted_at = new Date().toISOString();
       this.sync.saveMockExamSession(this.currentSession, { immediate: true });
+      this.onScoreSaved?.(this.currentSession.client_session_id);
       this.noteProgress();
 
       // Update local sessions list
