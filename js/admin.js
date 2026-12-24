@@ -1845,7 +1845,7 @@
         try {
           const n = await this.sync.setQuestionReview(qs.map((q) => q.id), "published");
           this.renderActiveTab();
-          this.showToast(`已發行 ${n} 題，學生重新整理後就看得到`, this.sync.publishUndoAction(qs.map((q) => q.id), () => this.renderActiveTab()));
+          this.showToast(`已發行 ${n} 題，學生重新整理後就看得到${this.sync.openedRowsNote(this.sync.lastPublishOpenedRows)}`, this.sync.publishUndoAction(qs.map((q) => q.id), () => this.renderActiveTab()));
         } catch (err) {
           UI.toastError("發行失敗", err);
         }
@@ -1917,7 +1917,7 @@
             await this.sync.setQuestionReview([qid], status, note);
             this.renderActiveTab();
             this.showToast(
-              status === "published" ? "已發行，學生重新整理後就看得到"
+              status === "published" ? `已發行，學生重新整理後就看得到${this.sync.openedRowsNote(this.sync.lastPublishOpenedRows)}`
                 : status === "draft" ? "已改回試寫，學生看不到這題"
                 : "已退回，學生看不到這題",
               status === "published" ? this.sync.publishUndoAction([qid], () => this.renderActiveTab()) : null

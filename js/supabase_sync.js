@@ -1021,6 +1021,63 @@
         && q.is_active !== false && q.review_status === "draft");
     }
 
+    // 整單元發行: a unit (concept row) is released with its practice questions. Its
+    // exam-only questions stay in 試寫, because a paper reaches students as soon as all of
+    // its questions are published, and releasing a unit must not release a paper too.
+    rowReviewSummary(rowId) {
+      const row = this.catalog.byRowId?.get(rowId) || null;
+      const qs = (this.catalog.questions || []).filter((q) => q.row_id === rowId && q.is_active !== false);
+      const practice = qs.filter((q) => !q.is_exam_only);
+      return {
+        row,
+        draft: practice.filter((q) => q.review_status === "draft"),
+        returned: practice.filter((q) => q.review_status === "returned"),
+        examDraft: qs.filter((q) => q.is_exam_only && q.review_status === "draft"),
+        closed: Boolean(row && row.is_active === false)
+      };
+    }
+
+    // Units that students can't open although they will hold a released practice question.
+    // Units of a chapter that is itself off (備用) are left alone.
+    closedRowsForQuestions(questionIds) {
+      const out = new Map();
+      for (const id of questionIds || []) {
+        const q = this.catalog.byQuestionId.get(String(id));
+        if (!q || q.is_exam_only || q.is_active === false) continue;
+        const row = this.catalog.byRowId?.get(q.row_id);
+        const ch = this.catalog.byChapterId?.get(q.chapter_id);
+        if (row && row.is_active === false && ch && ch.is_active !== false) out.set(row.id, row);
+      }
+      return [...out.values()];
+    }
+
+    async setRowsActive(rowIds, active) {
+      if (!this.isTeacher()) throw new Error("僅管理員可以開關單元");
+      if (!this.requireOnline("開關單元")) throw new Error("離線模式無法開關單元");
+      const ids = Array.from(new Set((rowIds || []).map(String))).filter(Boolean);
+      if (!ids.length) return 0;
+      if (this.mockMode) {
+        const idSet = new Set(ids);
+        (window.__QUIZ_MOCK__.bundle.concept_rows || []).forEach((r) => { if (idSet.has(String(r.id))) r.is_active = !!active; });
+      } else {
+        const { error } = await this.client.from("concept_rows").update({ is_active: !!active }).in("id", ids);
+        if (error) throw error;
+      }
+      for (const id of ids) {
+        const row = this.catalog.byRowId?.get(id);
+        if (row) row.is_active = !!active;
+      }
+      return ids.length;
+    }
+
+    // Text for the toast after a publish that also opened units (empty when none).
+    openedRowsNote(rowIds) {
+      const rows = (rowIds || []).map((id) => this.catalog.byRowId?.get(id)).filter(Boolean);
+      if (!rows.length) return "";
+      if (rows.length === 1) return `；「${rows[0].title || rows[0].id}」這組也打開給學生了`;
+      return `；這 ${rows.length} 組也打開給學生了`;
+    }
+
     // 整份發行: a paper is released as a whole. Draft questions in it get published
     // together; returned ones stay back (the paper then stays hidden from students).
     examReviewSummary(ex) {
@@ -1054,12 +1111,19 @@
     }
 
     // The 復原 on the toast after a publish: puts exactly those questions back to 試寫.
+    // It is made right after the publish, so it also closes again the units that publish opened.
     publishUndoAction(questionIds, rerender) {
       const ids = Array.from(new Set((questionIds || []).map(String))).filter(Boolean);
       if (!ids.length) return null;
+      const openedRows = (this.lastPublishOpenedRows || []).slice();
+      this.lastPublishOpenedRows = [];
       return async () => {
         try {
           const n = await this.revertToTrial(ids);
+          // Close a unit again only if it has no released practice question left.
+          const toClose = openedRows.filter((rid) => !(this.catalog.questions || []).some((q) =>
+            q.row_id === rid && !q.is_exam_only && q.is_active !== false && this.isQuestionPublished(q)));
+          if (toClose.length) await this.setRowsActive(toClose, false);
           if (typeof rerender === "function") rerender();
           window.__APP_TOAST__?.(`已把 ${n} 題改回試寫，學生看不到了`);
         } catch (err) {
@@ -1083,6 +1147,9 @@
       const ids = Array.from(new Set((questionIds || []).map(String))).filter(Boolean);
       if (!ids.length) return 0;
       const patch = { review_status: status, review_note: status === "returned" ? String(note || "").trim() : "" };
+      // A released question is only seen when its unit is open, so publishing opens it too.
+      const rowsToOpen = status === "published" ? this.closedRowsForQuestions(ids) : [];
+      this.lastPublishOpenedRows = [];
       if (this.mockMode) {
         const idSet = new Set(ids);
         window.__QUIZ_MOCK__.bundle.questions.forEach((q) => { if (idSet.has(String(q.id))) Object.assign(q, patch); });
@@ -1100,6 +1167,10 @@
       for (const id of ids) {
         const q = this.catalog.byQuestionId.get(id);
         if (q) Object.assign(q, patch, { reviewed_at: new Date().toISOString() });
+      }
+      if (rowsToOpen.length) {
+        await this.setRowsActive(rowsToOpen.map((r) => r.id), true);
+        this.lastPublishOpenedRows = rowsToOpen.map((r) => r.id);
       }
       return ids.length;
     }
