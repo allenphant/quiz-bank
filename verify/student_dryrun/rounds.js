@@ -254,6 +254,91 @@
       const names = $$("#examsGrid article h3").map((h) => h.textContent.trim());
       ok("學生看到兩份新考卷", names.filter((n) => /新章節|現成題目/.test(n)).length === 2, names.join("、"));
     },
+    // Findings 7 to 22 of the first round: ?as=1&reset=1&run=findings
+    async findings() {
+      const S = window.__SYNC__;
+      await home();
+      // 15 and 21
+      const v = await until(() => $("#subVocabCard"), "vocab card");
+      ok("還沒寫每日單字：5 題 / 天", /5\s*題 \/ 天/.test(v.innerText));
+      ok("沒有開放的歷屆試題：寫還沒開放", /還沒開放/.test($("#subPastCard").innerText), $("#subPastCard .quick-count-wrap").innerText.replace(/\s+/g, " "));
+      await press("#viewSubjects .app-menu-btn", "menu"); await nap(300);
+      const nav = $$("#appDrawerNav .sb-nav-btn").filter(vis).map((b) => b.innerText.trim());
+      ok("選單有跨科篩選和每日單字", nav.includes("跨科篩選") && nav.includes("每日單字"), nav.join("、"));
+      await press('#appDrawerNav [data-go="vocab"]'); await inView("viewVocab");
+      // 14
+      await press('[data-vc="rem-open"]'); await nap(1500);
+      const rem = $(".vc-rem-card").innerText.replace(/\s+/g, " ");
+      ok("學生看不到伺服器測試和診斷", !/伺服器|權限|背景程式|資料庫/.test(rem), rem);
+      await stopAt("reminder");
+      for (let i = 0; i < 5; i += 1) { await press('[data-vc="pick"]', "word " + i); await nap(1200); const nx = $('[data-vc="next"]'); if (vis(nx)) nx.click(); await nap(400); }
+      await press("#viewVocab .topbar button:not(.app-menu-btn)", "vocab back"); await inView("viewSubjects"); await nap(600);
+      ok("寫完五題：卡片寫今天寫完了", /今天寫完了/.test($("#subVocabCard").innerText), $("#subVocabCard .quick-count-wrap").innerText.replace(/\s+/g, " "));
+      // 9, 10, 16
+      const a = await chapter("選修化學", "氣體");
+      await press(() => $("button.enter-ch-btn", a)); await inView("viewWorkspace");
+      await until(() => $$("#questionDocStack .q-doc-item .opt-btn").length, "cards"); await nap(1200);
+      const sk = byText("button", "略過")(); if (sk) sk.click(); await nap(300);
+      const cards = $$("#questionDocStack .q-doc-item"), c = cards.filter((x) => $("[data-reveal-confirm]", x))[1];
+      const el = () => $(`#questionDocStack .q-doc-item[data-qid="${CSS.escape(c.dataset.qid)}"]`);
+      const txt = () => $("[data-reveal-confirm-text]", el()).textContent;
+      await press(() => $('.q-footer [data-action="reveal"]', c));
+      ok("沒選就按核對：說還沒選", /還沒選答案/.test(txt()));
+      $$(".opt-btn", c)[1].click(); await nap(200);
+      ok("補選之後，字跟著變", /你選的是/.test(txt()) && !/還沒選/.test(txt()), txt());
+      const q = cat().byQuestionId.get(c.dataset.qid), wrong = $$(".opt-btn", c).find((b) => !q.answer_keys.includes(b.dataset.letter));
+      wrong.click(); await nap(200);
+      await press(() => $('[data-action="reveal-confirm"]', c)); await nap(2500);
+      const mastered = () => $('[data-action="mastered"]', el());
+      $('[data-assist-toggle="concept"]', c).click(); await nap(400);
+      const y = scrollY, open = () => !$("[data-sol-panel]", el()).classList.contains("hidden") && !$('[data-assist-panel="concept"]', el()).classList.contains("hidden");
+      ok("詳解和基礎觀念都打開了", open());
+      await press(() => $('[data-action="star"]', el())); await nap(500);
+      ok("按星號移出：詳解還開著，是同一張卡片", open() && el() === c && /加入錯題本/.test($('[data-action="star"]', c).innerText) && !vis(mastered()));
+      byText("button", "復原")()?.click(); await nap(500);
+      ok("復原：回到錯題本", open() && el() === c && /已在錯題本/.test($('[data-action="star"]', c).innerText) && vis(mastered()));
+      mastered().click(); await nap(600);
+      ok("標記已攻克：詳解還開著", open() && el() === c && !vis(mastered()), $("[data-q-status-badge]", c).innerText);
+      byText("button", "復原")()?.click(); await nap(500);
+      const saved = (await db("select bookmarked, review_status from question_attempts where question_id=$1", [q.id]))[0];
+      await nap(1200);
+      say("     雲端：" + JSON.stringify(saved));
+      const fresh = cards.filter((x) => $("[data-reveal-confirm]", x))[2];
+      $('[data-action="star"]', fresh).click(); await nap(400);
+      ok("空白的題目加進錯題本：沒有「標記已攻克」", !vis($('[data-action="mastered"]', fresh)));
+      $$(".opt-btn", fresh)[0].click(); await nap(400);
+      ok("動筆或選了答案：按鈕出現", vis($('[data-action="mastered"]', fresh)));
+      // 8
+      const wide = $$(".math-block").filter((b) => vis(b) && b.scrollWidth > b.clientWidth + 2);
+      say(`     畫面上太寬的算式 ${wide.length} 個`);
+      if (wide[0]) { wide[0].scrollIntoView({ block: "center" }); }
+      await stopAt("wide");
+      // 13
+      document.documentElement.setAttribute("data-theme", "dark");
+      const b = $("#offlineBanner"); b.classList.remove("hidden"); b.classList.add("sync-error"); $("#offlineBannerText").textContent = "尚有 3 筆離線紀錄等待同步";
+      ok("深色模式的橫幅底下有不透明的顏色", getComputedStyle(b).backgroundColor === getComputedStyle($(".q-card")).backgroundColor || !/, 0(\.\d+)?\)$/.test(getComputedStyle(b).backgroundColor), getComputedStyle(b).backgroundColor);
+      await stopAt("banner");
+      b.classList.add("hidden"); document.documentElement.setAttribute("data-theme", "light");
+      // 7 and the exam toolbar
+      await press("#wsBackBtn"); await inView("viewChapters");
+      await press(byText("#viewChapters button", "本科模擬考卷")); await inView("viewExams");
+      await press(() => $("[data-start-exam]", $$("#examsGrid article").find((x) => /模擬卷 A/.test(x.textContent)))); await inView("viewExamPaper"); await nap(1000);
+      const dock = $("#examPencilDock");
+      ok(innerWidth > 640 ? "考卷工具列一行" : "考卷工具列（手機可以多行）", innerWidth <= 640 || dock.offsetHeight < 60, `高 ${dock.offsetHeight} 寬 ${dock.offsetWidth} / ${dock.parentElement.clientWidth}，內容 ${dock.scrollWidth}`);
+      await stopAt("examdock");
+      for (const s of $$("#examDocStack .exam-q-slide")) {
+        const qq = cat().byQuestionId.get(s.dataset.qid);
+        if ($(".opt-btn:not([data-subq-id])", s)) for (const l of qq.answer_keys) $(`.opt-btn[data-letter="${l}"]`, s)?.click();
+      }
+      await nap(1500);
+      const before = badge();
+      await press("#examSubmitBtn"); await until(dialog, "hand-in question"); $("[data-ui-ok]").click();
+      await until(() => $("#examDocStack .opt-btn.correct"), "marked paper");
+      const t0 = Date.now(); while (badge() === before && Date.now() - t0 < 12000) await nap(100);
+      const ses = (await db("select total_score from mock_exam_sessions where status='submitted' and user_id=$1", [S.user.id]))[0];
+      ok("交卷後，代幣數字在成績頁就變了", badge() > before, `${before} → ${badge()}，${Date.now() - t0} ms，${ses.total_score} 分`);
+      ok("成績頁的工具列也是一行", innerWidth <= 640 || dock.offsetHeight < 60, dock.offsetHeight);
+    },
     // The student before anything is published: ?as=1&drafts=1&reset=1&run=closed
     async closed() {
       await home();
