@@ -487,6 +487,7 @@
       practiceClock.stop();
       cardZoomPan?.resetZoom({ silent: true, animate: false });
       document.getElementById("wsClockPill").classList.add("hidden");
+      window.Calculator?.close();
     }
     if (state.view === "examPaper" && viewName !== "examPaper") {
       mockExam?.cleanupPaper();

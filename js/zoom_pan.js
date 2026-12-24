@@ -212,6 +212,8 @@
   function getFingerTouches(touchList) {
     const out = [];
     for (let i = 0; i < touchList.length; i++) {
+      // A finger on the floating calculator is not half of a pinch on the card
+      if (touchList[i].target?.closest?.("#calcWindow")) continue;
       if (!isStylusTouch(touchList[i])) out.push(touchList[i]);
     }
     return out;

@@ -4191,6 +4191,111 @@ body.tb-bottom #examDocStack .exam-q-slide {
   body.tb-bottom #viewExamPaper { padding-bottom: 0; }
 }
 
+/* 浮動計算機 (js/calculator.js): practice page only. Above the pen toolbar (60), below its
+   popovers (65), dialogs and settings. Its height never changes while typing, so the keys stay
+   under the finger. */
+.dock-btn.is-on { background: var(--surface-muted); color: var(--fg); border-color: var(--primary); }
+.calc-window {
+  position: fixed;
+  z-index: 62;
+  width: 304px;
+  max-width: calc(100vw - 16px);
+  padding: 0 10px 10px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  color: var(--fg);
+  /* read by js bounds(): how far to stay from the top and bottom edge of this device */
+  scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 14px);
+  scroll-margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.calc-window button { touch-action: none; -webkit-tap-highlight-color: transparent; }
+.calc-head {
+  position: relative;
+  height: 38px;
+  margin: 0 -10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+}
+.calc-window.dragging,
+.calc-window.dragging .calc-head { cursor: grabbing; }
+.calc-grip { width: 44px; height: 5px; border-radius: 999px; background: var(--border-strong); }
+.calc-close {
+  position: absolute;
+  right: 2px;
+  top: 0;
+  width: 46px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.calc-close.is-pressed { color: var(--fg); }
+.calc-screen { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 8px; touch-action: none; cursor: grab; }
+.calc-ac { flex: 0 0 50px; }
+.calc-lines { flex: 1 1 auto; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.calc-expr {
+  height: 52px;
+  overflow: hidden;
+  font-size: 17px;
+  line-height: 26px;
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+.calc-expr.small { font-size: 13.5px; line-height: 17.3px; }
+.calc-num { white-space: nowrap; color: var(--fg); }
+.calc-num small { font-size: 0.8em; margin: 0 1px; }
+.calc-expr sup,
+.calc-result sup { font-size: 0.7em; line-height: 0; vertical-align: 0.45em; }
+.calc-slot { opacity: 0.6; }
+.calc-result { height: 34px; font-size: 25px; font-weight: 600; line-height: 34px; white-space: nowrap; overflow: hidden; }
+.calc-result.error { font-size: 14.5px; font-weight: 500; color: var(--err); }
+.calc-keys { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.calc-key {
+  height: 46px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+.calc-key.f { background: var(--surface-muted); font-size: 16px; }
+.calc-key.o { background: var(--surface-muted); font-size: 22px; }
+.calc-key.eq { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); font-size: 22px; }
+.calc-key sup { font-size: 0.68em; line-height: 0; }
+.calc-key.is-pressed { background: var(--border-strong); }
+.calc-key.eq.is-pressed { background: var(--primary-hover); opacity: 0.75; }
+/* A phone held sideways: lower keys so the whole window fits */
+@media (max-height: 430px) {
+  .calc-head { height: 30px; }
+  .calc-close { height: 30px; }
+  .calc-screen { margin-bottom: 5px; }
+  .calc-expr { height: 40px; font-size: 14.5px; line-height: 20px; }
+  .calc-expr.small { font-size: 11px; line-height: 13.3px; }
+  .calc-result { height: 28px; line-height: 28px; font-size: 21px; }
+  .calc-keys { gap: 4px; }
+  .calc-key { height: 38px; }
+}
+
 /* 文字大小: pages outside the question cards only (cards stay 792px wide for the ink) */
 body.ui-scaled .hub-wrap,
 body.ui-scaled .settings-body { zoom: var(--ui-scale, 1); }
