@@ -50,6 +50,8 @@
   // a short page comes back. PAGE_SIZE must not exceed the project's API
   // "Max rows" setting, or paging stops after the first page.
   const PAGE_SIZE = 1000;
+  // Whole questions are 6 to 8 KB each (stem, figures, 詳解), so they come 100 at a time.
+  const QUESTION_BATCH = 100;
 
   // buildQuery must return a fresh, fully ordered query builder on every call
   // (builders are single-use), ending with a unique tie-breaker such as id so
@@ -529,7 +531,7 @@
         this.students = mock.students || [];
         await this.store?.setKV("last_auth_session", { user: this.user, profile: this.profile, savedAt: Date.now() });
         this.hydrateCatalog(mock.bundle);
-        await this.store?.setKV("catalog_bundle", mock.bundle);
+        await this.saveCatalogCopy(mock.bundle);
         this.offlineReady = true;
         await this.refreshPendingCount();
         return { mode: "cloud", user: this.user, profile: this.profile };
@@ -584,7 +586,7 @@
       try {
         const [saved, bundle, meta] = await Promise.all([
           this.store.getKV("last_auth_session"),
-          this.store.getKV("catalog_bundle"),
+          this.readCatalogCopy(),
           this.store.getKV(`attempts_meta::${user.id}`)
         ]);
         if (!saved?.profile || saved.user?.id !== user.id) return null;
@@ -595,6 +597,7 @@
           this.profile.allowed_subjects = null;
         }
         this.hydrateCatalog(bundle);
+        this._catalogRaw = bundle;
         this.offlineReady = true;
         this.fastBoot = true;
         await this.refreshPendingCount();
@@ -626,7 +629,7 @@
     async tryOfflineBoot() {
       if (!this.store) return null;
       const saved = await this.store.getKV("last_auth_session");
-      const savedBundle = await this.store.getKV("catalog_bundle");
+      const savedBundle = await this.readCatalogCopy();
       if (!saved?.user || !savedBundle) return null;
       if (savedBundle.owner && savedBundle.owner !== saved.user.id) return null;
 
@@ -767,7 +770,7 @@
         await this.client.auth.signOut();
       }
       await this.store?.delKV("last_auth_session");
-      await this.store?.delKV("catalog_bundle");
+      await this.dropCatalogCopy();
       this.fastBoot = false;
       this.authExpired = false;
       this.user = null;
@@ -786,6 +789,81 @@
     // ------------------------------------------------------------------------
     // Catalog (Supabase + Full IndexedDB Offline Mirror)
     // ------------------------------------------------------------------------
+    // The copy on this device: one small record with everything but the questions, and one record per
+    // chapter with its questions, so a changed question rewrites its own chapter and not the whole bank.
+    async readCatalogCopy() {
+      const store = this.store;
+      if (!store) return null;
+      const meta = await store.getKV("catalog_meta");
+      if (!meta) return store.getKV("catalog_bundle"); // saved by a version before 144: all in one record
+      const parts = await Promise.all(Object.keys(meta.parts || {}).map((id) => store.getKV(`catalog_part::${id}`)));
+      const { parts: _parts, ...rest } = meta;
+      const byId = new Map(); // a save cut off halfway can leave a moved question in two chapters
+      for (const part of parts) for (const q of Array.isArray(part) ? part : []) byId.set(q.id, q);
+      return { ...rest, questions: [...byId.values()] };
+    }
+
+    async saveCatalogCopy(bundle) {
+      const store = this.store;
+      if (!store) return;
+      const byChapter = new Map();
+      for (const q of bundle.questions || []) {
+        const id = String(q.chapter_id || "");
+        if (!byChapter.has(id)) byChapter.set(id, []);
+        byChapter.get(id).push(q);
+      }
+      const old = await store.getKV("catalog_meta");
+      const same = old && old.owner === bundle.owner ? old.parts || {} : {};
+      const parts = {};
+      for (const [id, qs] of byChapter) {
+        parts[id] = qs.map((q) => `${q.id}@${q.updated_at || ""}`).sort().join("|");
+        if (same[id] !== parts[id]) await store.setKV(`catalog_part::${id}`, qs);
+      }
+      const { questions: _qs, ...rest } = bundle;
+      await store.setKV("catalog_meta", { ...rest, parts });
+      for (const id of Object.keys(old?.parts || {})) {
+        if (!(id in parts)) await store.delKV(`catalog_part::${id}`);
+      }
+      await store.delKV("catalog_bundle");
+    }
+
+    async dropCatalogCopy() {
+      if (!this.store) return;
+      await this._catalogSaving;
+      const meta = await this.store.getKV("catalog_meta");
+      await this.store.delKV("catalog_meta");
+      for (const id of Object.keys(meta?.parts || {})) await this.store.delKV(`catalog_part::${id}`);
+      await this.store.delKV("catalog_bundle");
+      this._catalogRaw = null;
+    }
+
+    // Every question this account may see. First only id and updated_at (the database moves updated_at on
+    // every change), then the questions that are new or changed since the copy in `have`. One that is
+    // no longer in the list (taken back, or not for this account) drops out.
+    async fetchQuestions(have = []) {
+      const list = await fetchAllPages(() => this.client.from("questions").select("id, updated_at").order("id", { ascending: true }));
+      if (list.error) return list;
+      const known = new Map();
+      for (const q of have) known.set(q.id, q);
+      const want = list.data.filter((r) => known.get(r.id)?.updated_at !== r.updated_at).map((r) => r.id);
+      const batches = [];
+      for (let i = 0; i < want.length; i += QUESTION_BATCH) batches.push(want.slice(i, i + QUESTION_BATCH));
+      let error = null;
+      const worker = async () => {
+        while (batches.length && !error) {
+          const res = await this.client.from("questions").select("*").in("id", batches.shift());
+          if (res.error) { error = res.error; return; }
+          for (const q of res.data || []) known.set(q.id, q);
+        }
+      };
+      await Promise.all([worker(), worker(), worker(), worker()]);
+      if (error) return { data: null, error };
+      const data = list.data.map((r) => known.get(r.id)).filter(Boolean);
+      // Same order as the database gives: sort_order, then id.
+      data.sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+      return { data, error: null, fetched: want.length };
+    }
+
     // A saved catalog is used only by the account it was saved for.
     bundleUsable(bundle) {
       return !!bundle && (!bundle.owner || bundle.owner === this.user?.id);
@@ -800,7 +878,7 @@
       if (this.catalog.loaded && !force) return this.catalog;
 
       if (!this.checkOnline() || !this.client) {
-        const cached = await this.store?.getKV("catalog_bundle");
+        const cached = await this.readCatalogCopy();
         if (cached && this.bundleUsable(cached)) {
           this.hydrateCatalog(cached);
           this.offlineReady = true;
@@ -812,11 +890,13 @@
 
       this.onStatusChange("saving", "載入題庫資料中...");
       try {
+        const mine = (b) => (b && this.user?.id && b.owner === this.user.id ? b.questions || [] : null);
+        const have = mine(this._catalogRaw) || mine(await this.readCatalogCopy()) || [];
         const [subRes, chRes, rowRes, qRes, examRes] = await Promise.all([
           fetchAllPages(() => this.client.from("subjects").select("*").order("sort_order", { ascending: true }).order("id", { ascending: true })),
           fetchAllPages(() => this.client.from("chapters").select("*").order("sort_order", { ascending: true }).order("id", { ascending: true })),
           fetchAllPages(() => this.client.from("concept_rows").select("*").order("sort_order", { ascending: true }).order("id", { ascending: true })),
-          fetchAllPages(() => this.client.from("questions").select("*").order("sort_order", { ascending: true }).order("id", { ascending: true })),
+          this.fetchQuestions(have),
           fetchAllPages(() => this.client.from("mock_exams").select("*").order("sort_order", { ascending: true }).order("id", { ascending: true }))
             .then((r) => r)
             .catch((e) => ({ data: [], error: e }))
@@ -841,14 +921,22 @@
         };
         try { this.onBeforeCatalogSwap?.(); } catch (_) {}
         this.hydrateCatalog(bundle);
-        await this.store?.setKV("catalog_bundle", bundle);
-        this.offlineReady = true;
-        this.emitConnectivity();
+        this._catalogRaw = bundle;
+        // Saved after the screen is ready. One save at a time, and only the newest one waiting.
+        this._catalogToSave = bundle;
+        this._catalogSaving = (this._catalogSaving || Promise.resolve()).then(async () => {
+          const next = this._catalogToSave;
+          if (!next || next.owner !== this.user?.id) return;
+          this._catalogToSave = null;
+          await this.saveCatalogCopy(next);
+          this.offlineReady = true;
+          this.emitConnectivity();
+        }).catch((err) => { try { console.warn("[sync] saving the offline copy failed", err); } catch (_) {} });
         return this.catalog;
       } catch (err) {
         if (isLikelyNetworkError(err)) {
           this.isOnline = false;
-          const cached = await this.store?.getKV("catalog_bundle");
+          const cached = await this.readCatalogCopy();
           if (cached && this.bundleUsable(cached)) {
             this.hydrateCatalog(cached);
             this.offlineReady = true;
