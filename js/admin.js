@@ -1753,7 +1753,7 @@
                           ${(q.tags || []).map((t) => `<span class="badge">${F.escapeHtml(t)}</span>`).join("")}
                         </div>
                       </td>
-                      <td style="max-width:300px; font-size:13px;">${F.escapeHtml(F.stripHtml(q.stem_html).slice(0, 68))}...</td>
+                      <td style="max-width:300px;"><div class="filter-item-stem" style="font-size:13px;">${F.stemPreviewHtml(q.stem_html)}</div></td>
                       <td style="white-space:nowrap;">
                         <span class="badge">${F.getTypeLabel(q.question_type)}</span>
                         ${q.has_visual ? `<span class="badge info">附圖表</span>` : ""}

@@ -2952,7 +2952,7 @@
   // Unified Mistake Notebook & Multi-Tag Filter Explorer
   // --------------------------------------------------------------------------
   const FILTER_PAGE = 40; // rows of the result list drawn at a time
-  const CHIP_LIMIT = { chapters: 14, categories: 14, tags: 14 };
+  const CHIP_LIMIT = { chapters: 10, categories: 8, tags: 8 };
   async function openFilterExplorer({ originView = "subjects", scopeSubjectId = null, presetMistakes = false }) {
     state.filterOriginView = originView;
     state.filterScopeSubjectId = scopeSubjectId;
@@ -3177,7 +3177,7 @@
               ${att?.attempt_count > 1 ? `<span class="badge">已練 ${att.attempt_count} 次</span>` : ""}
               ${(att?.teacher_note || "").trim() ? `<span class="badge info">有批註</span>` : ""}
             </div>
-            <div class="filter-item-stem">${F.escapeHtml(F.stripHtml(q.stem_html))}</div>
+            <div class="filter-item-stem">${F.stemPreviewHtml(q.stem_html)}</div>
           </div>
           <div class="filter-item-right">
             <button type="button" class="star-btn ${starred ? "active" : ""}" data-star-qid="${F.escapeHtml(q.id)}" title="${starred ? "移出錯題本" : "加入錯題本"}">
