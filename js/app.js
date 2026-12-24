@@ -5380,7 +5380,44 @@
       const activeQ = getActiveQuestion();
       if (activeQ) state.inkControllers.get(activeQ.id)?.expandPad?.();
     });
-    bindInstantDockAction(document.getElementById("dockClear"), () => state.activeInk?.clearInk());
+    // 清除 asks first (Allen, Dec 24), and says which area: only the area written on last is
+    // cleared, which can be 基礎觀念, 解題思路 or 詳解 and not the question itself.
+    const clearQuestionText = (ink) => {
+      const [qId, area] = String(ink.key).split("::");
+      const n = state.wsMode === "chapter" ? getCurrentSlides().findIndex((q) => q.id === qId) + 1 : 0;
+      const q = n ? `第 ${n} 題` : "這題";
+      const marking = sync.isViewingStudent();
+      const what = marking ? "紅筆批改" : "筆跡";
+      const place = { assist_bar: "「基礎觀念」和「解題思路」按鈕旁邊", concept: "「基礎觀念」", hint: "「解題思路」", sol: "詳解" }[area];
+      return {
+        title: place ? `清除${q}${place}的${what}？` : `清除${q}的${what}？`,
+        message: [
+          place ? "只清這一區，題目和作答區的不受影響。" : "題目、選項和作答區的會一起清掉，觀念、思路和詳解的不受影響。",
+          marking ? "學員原本的筆跡也不受影響。" : "",
+          "清除後可以按「復原」拿回來。"
+        ].join("")
+      };
+    };
+    let clearAsking = false;
+    bindInstantDockAction(document.getElementById("dockClear"), (e) => {
+      // The ink in use when the button is pressed: scrolling behind the question can't change it
+      const ink = state.activeInk?.optOwner || state.activeInk;
+      if (!ink || clearAsking || ink.previewMode || ink.isReadOnly()) return;
+      if (![ink, ink.optPeer].some((c) => c?.strokes.length)) return;
+      clearAsking = true;
+      const ask = async () => {
+        try {
+          const yes = await UI.confirm({ ...clearQuestionText(ink), okText: "清除", danger: true });
+          if (!yes) return;
+          // The question was drawn again meanwhile (a newer answer came in from another device)
+          if (!ink.stageEl.isConnected) showToast("題目剛剛更新了，請再按一次「清除」");
+          else ink.clearInk();
+        } finally { clearAsking = false; }
+      };
+      // The Pencil acts on touch: let that press end before the question opens under it
+      if (e?.pointerType === "pen") requestAnimationFrame(ask);
+      else ask();
+    });
     bindInstantDockAction(document.getElementById("dockFinger"), () => {
       state.tool.fingerDraw = !state.tool.fingerDraw;
       document.getElementById("dockFinger").classList.toggle("active", state.tool.fingerDraw);
