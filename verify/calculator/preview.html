@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>計算機測試頁</title></head>
+<body><p>載入中…</p>
+<script>
+/*
+  浮動計算機的畫面測試。Opens the real app with made-up questions (the app's own __QUIZ_MOCK__ mode):
+  no sign-in, no cloud, and nothing kept on the device (storage lives in memory only).
+    ?theme=dark &bar=bottom &left=1 &align=hand   settings to try
+    ?check=1                                       runs the checks in checks.js and lists them
+    ?page=<file>                                   html to test instead of ../../index.html
+  grid.html opens this page at many screen sizes one after the other.
+*/
+(async () => {
+  const p = new URLSearchParams(location.search);
+  const root = new URL("../../", location.href).href;
+  const page = /^[\w.-]+\.html$/.test(p.get("page") || "") ? new URL(p.get("page"), location.href).href : root + "index.html";
+  const set = {
+    device: { themeMode: p.get("theme") === "dark" ? "dark" : "light", toolbarPos: p.get("bar") === "bottom" ? "bottom" : "top", toolbarAlign: p.get("align") || "center" },
+    account: { settings: { leftHanded: p.get("left") === "1" } }
+  };
+  function shim(set, checks) {
+    const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(String(k), String(v)); }, removeItem: (k) => { m.delete(k); }, clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
+    Object.defineProperty(window, "localStorage", { value: mem() });
+    Object.defineProperty(window, "sessionStorage", { value: mem() });
+    try { Object.defineProperty(window, "indexedDB", { value: undefined }); } catch (_) {}
+    try { navigator.serviceWorker.register = () => Promise.reject(new Error("off in the test page")); } catch (_) {}
+    localStorage.setItem("quiz_bank_device_settings_v1", JSON.stringify(set.device));
+    localStorage.setItem("quiz_bank_account_settings_v1::u1", JSON.stringify(set.account));
+    localStorage.setItem("quiz_dock_tour_seen_v1", "1");
+    const q = (id, n, stem, extra) => ({
+      id, subject_id: "s1", chapter_id: "c1", row_id: "r1", sort_order: n, is_active: true, review_status: "published",
+      title: "", stem, options: [], answer_keys: [], tags: [], answer_text: "2", difficulty: 2, version: 1,
+      solution: { final_answer: "略", prerequisite_concepts: ["測試"], thinking_strategy: ["測試"], detailed_steps: [] }, ...extra
+    });
+    window.__QUIZ_MOCK__ = {
+      user: { id: "u1", email: "test@example.com" },
+      profile: { id: "u1", email: "test@example.com", display_name: "測試", role: "student", allowed_subjects: null },
+      attempts: [], revisions: [], examSessions: [],
+      bundle: {
+        subjects: [{ id: "s1", name: "測試科目", title: "測試科目", sort_order: 1, is_active: true }],
+        chapters: [{ id: "c1", subject_id: "s1", title: "測試章", name: "測試章", sort_order: 1, is_active: true }],
+        concept_rows: [{ id: "r1", chapter_id: "c1", title: "凝固點下降", sort_order: 1, is_active: true }],
+        questions: [
+          q("t1", 1, "$0.100\\ m$ 的乙酸溶於苯，測得 $\\Delta T_f = 0.307\\ ^\\circ\\text{C}$。已知苯的 $K_f = 5.12\\ ^\\circ\\text{C}/m$，求凡特何夫因子 $i$。"),
+          q("t2", 2, "下列何者是 $1.8\\times10^{-5}$ 的平方根？", { type: "single", answer_keys: ["A"], options: [{ key: "A", text: "$4.2\\times10^{-3}$" }, { key: "B", text: "$9.0\\times10^{-6}$" }] })
+        ],
+        mock_exams: []
+      }
+    };
+    const wait = async (sel, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { const el = document.querySelector(sel); if (el && el.getClientRects().length) return el; await new Promise((r) => setTimeout(r, 60)); } throw new Error("沒等到 " + sel); };
+    window.addEventListener("load", async () => {
+      try {
+        (await wait(".enter-sub-btn")).click();
+        (await wait(".enter-ch-btn")).click();
+        await wait("#questionDocStack .q-card canvas");
+        await new Promise((r) => setTimeout(r, 900));
+        if (checks) {
+          const s = document.createElement("script");
+          s.src = "./verify/calculator/checks.js?t=" + Date.now();
+          document.body.appendChild(s);
+        }
+      } catch (e) { parent !== window ? parent.postMessage({ calcCheck: ["FAIL " + e.message] }, "*") : alert(e.message); }
+    });
+  }
+  let html = await (await fetch(page, { cache: "no-store" })).text();
+  const v = Date.now();
+  html = html.replace(/\?v=[\d.]+/g, `?v=${v}`)
+    .replace(/<head>/, `<head><base href="${root}"><script>(${shim.toString()})(${JSON.stringify(set)}, ${p.get("check") === "1"})<\/script>`);
+  document.open(); document.write(html); document.close();
+})();
+</script></body></html>

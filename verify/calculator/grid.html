@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>計算機：各種螢幕大小</title>
+<style>body{font:14px/1.5 -apple-system,"Noto Sans TC",sans-serif;margin:16px;background:#ddd;color:#111}.g{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}.b{background:#fff;padding:8px;border-radius:8px}.f{overflow:hidden;position:relative;border:1px solid #888}iframe{border:0;transform-origin:0 0;position:absolute;left:0;top:0}pre{font-size:11px;white-space:pre-wrap;margin:6px 0 0}</style></head>
+<body><h1 id="sum">測試中…</h1><div class="g" id="g"></div>
+<script>
+// Opens preview.html?check=1 at each size, one after the other. ?only=3 runs one; ?page= is passed on.
+const q = new URLSearchParams(location.search);
+const page = q.get("page") ? `&page=${encodeURIComponent(q.get("page"))}` : "";
+const list = [
+  [820, 1180, "iPad 直的・亮・工具列在上", ""],
+  [820, 1180, "iPad 直的・暗・工具列在下・左手", "&theme=dark&bar=bottom&left=1&align=hand"],
+  [834, 1194, "iPad 11 吋直的・工具列在下", "&bar=bottom"],
+  [768, 1024, "iPad mini 直的・左手", "&left=1&align=hand"],
+  [1180, 820, "iPad 橫的・亮・工具列在上", ""],
+  [1180, 820, "iPad 橫的・暗・工具列在下", "&theme=dark&bar=bottom"],
+  [1024, 768, "iPad 橫的（小）・左手", "&left=1&align=hand"],
+  [390, 844, "手機直的・亮", ""],
+  [390, 844, "手機直的・暗・工具列在下", "&theme=dark&bar=bottom"],
+  [360, 640, "小手機直的・左手", "&left=1"],
+  [844, 390, "手機橫的", ""],
+  [740, 360, "小手機橫的・工具列在下", "&bar=bottom"]
+].filter((_, i) => !q.get("only") || q.get("only").split(",").includes(String(i + 1)));
+(async () => {
+  let bad = 0, good = 0;
+  for (const [w, h, name, s] of list) {
+    const k = Math.min(1, 420 / w), box = document.createElement("div");
+    box.className = "b"; box.style.width = `${Math.max(300, w * k)}px`;
+    box.innerHTML = `<b>${name} ${w}×${h}</b><div class="f" style="width:${w * k}px;height:${h * k}px"><iframe width="${w}" height="${h}" style="transform:scale(${k})"></iframe></div><pre></pre>`;
+    document.getElementById("g").appendChild(box);
+    const f = box.querySelector("iframe");
+    const lines = await new Promise((done) => {
+      const on = (e) => { if (e.source === f.contentWindow && e.data.calcCheck) { removeEventListener("message", on); done(e.data.calcCheck); } };
+      addEventListener("message", on);
+      setTimeout(() => done(["FAIL 40 秒沒有回應"]), 40000);
+      f.src = `preview.html?check=1${s}${page}`;
+    });
+    bad += lines.filter((l) => l.startsWith("FAIL")).length;
+    good += lines.filter((l) => l.startsWith("ok")).length;
+    box.querySelector("pre").textContent = lines.filter((l) => !l.startsWith("ok")).join("\n") + `\n${lines.filter((l) => l.startsWith("ok")).length} ok`;
+    document.getElementById("sum").textContent = `測試中… ${good} 項通過、${bad} 項沒過`;
+  }
+  document.getElementById("sum").textContent = `測試完成：${good} 項通過、${bad} 項沒過`;
+})();
+</script></body></html>
