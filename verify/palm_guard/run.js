@@ -90,7 +90,7 @@ const cases = {
     w.flush();
     const target = w.W.scrollY;
     w.tick(200);
-    w.W.scrollTo(0, 0); // something outside the App's code moves the page
+    w.browserScroll(0); // something outside the App's code moves the page
     w.flush();
     ok("拉回縮放結束的位置", Math.abs(w.W.scrollY - target) <= 2, `${target} / ${w.W.scrollY}`);
     ok("紀錄寫了「縮放結束後頁面被拉走」", has(w, "zoom-end"));
@@ -101,7 +101,7 @@ const cases = {
     pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20);
     pinch(w, [[250, 640], [520, 420]], [[360, 560], [420, 520]], 20, { ids: [3, 4] });
     w.flush(); w.tick(2000);
-    w.W.scrollTo(0, 0);
+    w.browserScroll(0);
     w.flush();
     ok("不拉回", w.W.scrollY === 0, w.W.scrollY);
     ok("紀錄寫了「被捲到最上面」", has(w, "top"));
@@ -130,6 +130,75 @@ const cases = {
     const p1 = w.T(8, 600, 900, 30), p2 = w.T(9, 640, 930, 30);
     w.start([t, p1], [p1]); w.start([t, p1, p2], [p2]);
     ok("收回到手掌碰到前", Math.abs(w.W.scrollY - startY) <= 2, `${startY} → ${w.W.scrollY}`);
+  },
+
+  "G1 縮回原大小後 0.3 秒內點「下一題」（App 自己捲到下一題）：不會被拉回": () => {
+    const w = makeWorld(root);
+    w.W.scrollTo(0, 3000);
+    pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20);
+    pinch(w, [[250, 640], [520, 420]], [[360, 560], [420, 520]], 20, { ids: [3, 4] });
+    w.flush(); w.tick(300);
+    w.tapElsewhere();
+    w.W.scrollTo({ top: 4800, behavior: "smooth" }); // scrollToQuestionIndex
+    w.flush(); w.tick(500);
+    ok("停在下一題", w.W.scrollY === 4800, w.W.scrollY);
+    ok("沒有「被拉走」的紀錄", !has(w, "zoom-end"));
+  },
+  "G2 縮放剛結束，App 自己捲動（沒有點任何東西，例如換頁回到上次位置）：不會被拉回": () => {
+    const w = makeWorld(root);
+    w.W.scrollTo(0, 3000);
+    pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20);
+    pinch(w, [[250, 640], [520, 420]], [[360, 560], [420, 520]], 20, { ids: [3, 4] });
+    w.flush(); w.tick(100);
+    w.W.scrollTo(0, 0); // showView → window.scrollTo(0, 0)
+    w.flush(); w.tick(500);
+    ok("停在 App 捲到的位置", w.W.scrollY === 0, w.W.scrollY);
+  },
+  "G3 甩動被限速的 2.5 秒內點「下一題」：App 的捲動不受限": () => {
+    const w = makeWorld(root);
+    w.W.scrollTo(0, 2000);
+    swipe(w, 1, 1000, [990, 960, 900, 800, 660, 500, 330, 150]);
+    w.glide(300);
+    w.tapElsewhere();
+    w.W.scrollTo({ top: 200 });
+    w.glide(500);
+    ok("停在 App 捲到的位置", w.W.scrollY === 200, w.W.scrollY);
+  },
+  "G4 縮放剛結束，打開詳解讓頁面變長（或變短讓 Safari 收回位置）：不會被拉回": () => {
+    const w = makeWorld(root);
+    w.W.scrollTo(0, 5200);
+    pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20);
+    pinch(w, [[250, 640], [520, 420]], [[360, 560], [420, 520]], 20, { ids: [3, 4] });
+    w.flush(); w.tick(100);
+    w.setContentHeight(4000); // the stack got shorter: Safari has to pull the page up
+    w.browserScroll(w.W.scrollY); // re-clamp
+    w.browserScroll(4000 + 500 - 1100);
+    w.flush(); w.tick(500);
+    ok("沒有被拉回原位", w.W.scrollY === 3400, w.W.scrollY);
+    ok("沒有「被拉走」的紀錄", !has(w, "zoom-end"));
+  },
+  "G5 縮放剛結束 0.3 秒內用筆寫字、筆靠近邊緣自動捲：不會被拉回": () => {
+    const w = makeWorld(root);
+    w.W.scrollTo(0, 3000);
+    pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20);
+    pinch(w, [[250, 640], [520, 420]], [[360, 560], [420, 520]], 20, { ids: [3, 4] });
+    w.flush(); w.tick(300);
+    w.penDownElsewhere();
+    const y0 = w.W.scrollY;
+    for (let i = 0; i < 20; i++) { w.W.scrollBy(0, 10); w.tick(16); } // the pen's auto-scroll
+    ok("自動捲動保留", w.W.scrollY === y0 + 200, `${y0} → ${w.W.scrollY}`);
+    ok("沒有「被拉走」的紀錄", !has(w, "zoom-end"));
+  },
+  "G6 縮放剛結束、筆剛落下但還沒自動捲時，Safari 才把頁面拉走：也不拉回（筆的動作優先）": () => {
+    const w = makeWorld(root);
+    w.W.scrollTo(0, 3000);
+    pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20);
+    pinch(w, [[250, 640], [520, 420]], [[360, 560], [420, 520]], 20, { ids: [3, 4] });
+    w.flush(); w.tick(200);
+    w.penDownElsewhere();
+    w.browserScroll(2500);
+    w.flush();
+    ok("寫字時頁面不被 App 搬動", w.W.scrollY === 2500, w.W.scrollY);
   },
 
   // ---------- 一指捲動：手掌的大力甩動限速，正常滑動不變 ----------
