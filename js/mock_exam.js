@@ -728,13 +728,15 @@
 
         // 整份發行 (staff only): the paper reaches students once every question is released.
         const review = this.sync.canSeeTrialQuestions() ? this.sync.examReviewSummary(ex) : null;
-        const reviewHtml = review && (review.draft.length || review.returned.length)
+        const openOnly = Boolean(review) && ex.is_active === false && this.sync.isExamReleased(ex);
+        const reviewHtml = review && (review.draft.length || review.returned.length || openOnly)
           ? `<div class="exam-review-row">
                <div class="exam-review-text">
                  <span class="badge warn">試寫</span>
-                 ${review.draft.length ? `${review.draft.length} 題還在試寫` : ""}${review.draft.length && review.returned.length ? "、" : ""}${review.returned.length ? `${review.returned.length} 題已退回` : ""}，學生還看不到這份考卷
+                 ${openOnly ? "題目都發行了，考卷還沒打開" : ""}${review.draft.length ? `${review.draft.length} 題還在試寫` : ""}${review.draft.length && review.returned.length ? "、" : ""}${review.returned.length ? `${review.returned.length} 題已退回` : ""}，學生還看不到這份考卷
                </div>
-               ${review.draft.length ? `<button type="button" class="btn primary sm" data-publish-exam="${F.escapeHtml(ex.id)}">整份發行（${review.draft.length} 題）</button>` : ""}
+               ${review.draft.length ? `<button type="button" class="btn primary sm" data-publish-exam="${F.escapeHtml(ex.id)}">整份發行（${review.draft.length} 題）</button>`
+                 : openOnly ? `<button type="button" class="btn primary sm" data-publish-exam="${F.escapeHtml(ex.id)}">打開這份考卷</button>` : ""}
              </div>`
           : "";
 
@@ -764,12 +766,15 @@
           const ex = this.sync.catalog.byMockExamId.get(btn.dataset.publishExam);
           if (!ex) return;
           const { draft, returned } = this.sync.examReviewSummary(ex);
-          if (!draft.length) return;
+          const openOnly = !draft.length && ex.is_active === false && this.sync.isExamReleased(ex);
+          if (!draft.length && !openOnly) return;
           const skipNote = returned.length ? `\n\n有 ${returned.length} 題已退回，不會一起發行；它們發行前學生還是看不到這份考卷。` : "";
           if (!await UI.confirm({
-            title: "整份發行給學生？",
-            message: `把「${ex.title}」的 ${draft.length} 題試寫題整份發行給學生。${skipNote}`,
-            okText: "發行"
+            title: openOnly ? "把這份考卷打開給學生？" : "整份發行給學生？",
+            message: openOnly
+              ? `「${ex.title}」的題目都已經發行了，打開後學生就能考這份。`
+              : `把「${ex.title}」的 ${draft.length} 題試寫題整份發行給學生。${skipNote}`,
+            okText: openOnly ? "打開" : "發行"
           })) return;
           await window.withButtonLoading(btn, async () => {
             try {
