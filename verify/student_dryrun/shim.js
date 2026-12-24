@@ -1,5 +1,5 @@
 /*
-  Dry run page (student.html): the real app from this branch, the real supabase-js, and a stand-in
+  Dry run page (one.html, made by build.py): the real app from this branch, the real supabase-js, and a stand-in
   server in the page itself (backend.js). Signed in as a made-up student; the live project is never
   called: the address below does not exist, and anything else that looks like Supabase is refused.
     #k=<key>                 opens the packed questions (seed.enc.json)
@@ -38,11 +38,10 @@
   window.__DRY_CONFIG__ = () => { window.CHEM_CONFIG.SUPABASE_URL = URL_; window.CHEM_CONFIG.SUPABASE_ANON_KEY = "dryrun"; };
 
   const realFetch = window.fetch.bind(window);
-  const here = document.currentScript.src.replace(/shim\.js.*$/, "");
   async function seedJson() {
     const k = sessionStorage.getItem("dry_k");
     const raw = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-    const box = await (await realFetch(here + "seed.enc.json")).json();
+    const box = JSON.parse(document.getElementById("drySeed").textContent);
     const key = await crypto.subtle.importKey("raw", raw(k.replace(/-/g, "+").replace(/_/g, "/")), "AES-GCM", false, ["decrypt"]);
     const gz = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw(box.iv) }, key, raw(box.data));
     return JSON.parse(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
@@ -50,7 +49,7 @@
   let backend = null;
   const ready = () => backend || (backend = (async () => {
     const { PGlite } = await import("https://cdn.jsdelivr.net/npm/@electric-sql/pglite@0.3.14/dist/index.js");
-    const { makeBackend } = await import(here + "backend.js");
+    const { makeBackend } = await import("data:text/javascript;base64," + window.__DRY_BE__);
     const name = "idb://qb-dry-" + localStorage.getItem(stamp);
     const db = new PGlite(name, { relaxedDurability: true });
     const seeded = (await db.query("select to_regclass('public.vocab_words') is not null ok")).rows[0].ok;
