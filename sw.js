@@ -30,6 +30,7 @@ const LOCAL_SHELL_ASSETS = [
   "./js/cue_arrows.js",
   "./js/timer.js",
   "./js/attempt_merge.js",
+  "./js/exam_merge.js",
   "./js/supabase_sync.js",
   "./js/mock_exam.js",
   "./js/admin.js",

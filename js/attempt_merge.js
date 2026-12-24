@@ -291,7 +291,7 @@
   }
 
   window.AttemptMerge = {
-    normalize, coreOf, hasWork, timeOf, strokeKeys, mergeStrokes, diff, join, fromOldQueueItem, plan, overlay,
+    canonical, normalize, coreOf, hasWork, timeOf, strokeKeys, mergeStrokes, diff, join, fromOldQueueItem, plan, overlay,
     ANSWER_FIELDS, MARK_FIELDS
   };
 })();
