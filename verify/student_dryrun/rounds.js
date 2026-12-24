@@ -202,6 +202,68 @@
         await until(() => $$(".qb-edit-btn").length === 1, "one result");
       });
       await stopAt("manager");
+    },
+    // A chapter and papers that are not open yet. ?as=9&drafts=1&reset=1&run=drafts, then ?as=1&run=opened (no reset).
+    async drafts() {
+      const state = async () => (await db(`select (select string_agg(id, ' ' order by id) from chapters where id like 'dr_%' and is_active) ch, (select string_agg(id, ' ' order by id) from concept_rows where id like 'dr_%' and is_active) r,
+        (select string_agg(id, ' ' order by id) from mock_exams where id like 'dr_%' and is_active) ex, (select string_agg(id, ' ' order by id) from questions where id like 'dr_%' and review_status = 'published') q`))[0];
+      const show = (s) => [s.ch, s.r, s.ex, s.q].map((x) => x || "無").join(" | ");
+      const toast = () => $$("[class*=toast]").filter(vis).map((e) => e.innerText.replace(/\s+/g, " ").trim()).filter(Boolean).pop() || "";
+      const sure = async () => { await until(dialog, "question"); const t = dialog().innerText.replace(/\s+/g, " "); $("[data-ui-ok]").click(); return t; };
+      await home();
+      const card = () => $$("#chapterGrid article").find((a) => a.textContent.includes("新的章節"));
+      const a = await chapter("選修化學", "新的章節");
+      ok("老師看得到還沒打開的章節", /學生還看不到/.test(a.innerText) && !$("button.enter-ch-btn", a).disabled, a.innerText.replace(/\s+/g, " ").slice(0, 120));
+      ok("備用章節不列", !$$("#chapterGrid article").some((x) => /備用/.test(x.textContent)));
+      a.scrollIntoView({ block: "center" });
+      await stopAt("card");
+      await press(() => $("button.enter-ch-btn", a)); await inView("viewWorkspace");
+      await until(() => $$("#questionDocStack .q-doc-item .opt-btn").length, "cards"); await nap(1200);
+      const c = $$("#questionDocStack .q-doc-item")[0];
+      const r = await answer(c, true);
+      ok("試寫：可以作答、對答案，不給代幣", r.after === r.before && cat().byQuestionId.get(c.dataset.qid).id.startsWith("dr_"), `${r.before} → ${r.after}`);
+      await press(byText("#viewWorkspace button", "目錄")); await until(() => $("[data-publish-row]"), "publish button"); await nap(400);
+      await stopAt("toc");
+      $("[data-publish-row]").click();
+      say("     問的話：" + await sure()); await nap(1500);
+      let s = await state();
+      ok("發行一組：章節和那組一起打開，考卷沒有", s.ch === "dr_ch" && s.r?.split(" ").length === 1 && !s.ex, show(s));
+      say("     提示：" + toast());
+      const undo = byText("button", "復原")(); if (undo) undo.click(); await nap(1500);
+      s = await state(); ok("按復原：都收回", !s.ch && !s.r && !s.q, show(s));
+      $("#conceptDrawer")?.classList.remove("open");
+      await press("#wsBackBtn"); await inView("viewChapters");
+      await press(() => card()?.querySelector(".publish-ch-btn")); say("     問的話：" + await sure()); await nap(1800);
+      s = await state();
+      ok("整章發行：章節、兩組、題目到齊的考卷都打開", s.ch === "dr_ch" && s.r?.split(" ").length === 2 && s.ex === "dr_exam" && s.q?.split(" ").length === 8, show(s));
+      say("     提示：" + toast());
+      ok("卡片上的「學生還看不到」不見了", !/學生還看不到/.test(card().innerText));
+      await press(byText("#viewChapters button", "本科模擬考卷")); await inView("viewExams");
+      const ex = () => $$("#examsGrid article").find((x) => /現成題目/.test(x.textContent));
+      ok("題目都發行、還沒打開的考卷：有按鈕", /打開這份考卷/.test((await until(ex, "paper")).innerText), $(".exam-review-row", ex())?.innerText.replace(/\s+/g, " "));
+      ex().scrollIntoView({ block: "center" }); await stopAt("exam");
+      await press(() => $("[data-publish-exam]", ex())); say("     問的話：" + await sure()); await nap(1200);
+      s = await state(); ok("考卷打開了", s.ex === "dr_exam dr_exam2" && !/打開這份考卷/.test(ex().innerText), show(s) + "｜" + toast());
+    },
+    // The student after that.
+    async opened() {
+      await home();
+      const a = await chapter("選修化學", "新的章節");
+      ok("學生看到新章節，題數對", /6 題/.test(a.innerText) && !/試寫|還看不到/.test(a.innerText), a.innerText.replace(/\s+/g, " ").slice(0, 100));
+      await press(byText("#viewChapters button", "本科模擬考卷")); await inView("viewExams");
+      const names = $$("#examsGrid article h3").map((h) => h.textContent.trim());
+      ok("學生看到兩份新考卷", names.filter((n) => /新章節|現成題目/.test(n)).length === 2, names.join("、"));
+    },
+    // The student before anything is published: ?as=1&drafts=1&reset=1&run=closed
+    async closed() {
+      await home();
+      await chapter("選修化學", "氣體");
+      const all = $$("#chapterGrid article h3").map((h) => h.textContent.trim());
+      ok("學生看不到還沒打開的章節和備用", !all.some((t) => /新的章節|暫時移出/.test(t)), all.join("、"));
+      await press(byText("#viewChapters button", "本科模擬考卷")); await inView("viewExams"); await nap(500);
+      const names = $$("#examsGrid article h3").map((h) => h.textContent.trim());
+      ok("學生看不到還沒打開的考卷", !names.some((n) => /新章節|現成題目/.test(n)), names.join("、"));
+      ok("題庫裡也沒有這些題目", !cat().questions.some((q) => /^dr_|spare/.test(q.id + q.chapter_id)), cat().questions.length);
     }
   };
   window.addEventListener("load", async () => {
