@@ -58,8 +58,25 @@
     pinchDecideMs: 900,    // still undecided after this long: a resting hand
     pinchJumpPx: 110,      // a contact jumping this far before the pinch is decided
     pinchPalmRadius: 200,  // a contact this big is a palm even in a two-finger press
-    pinchMinDist: 60       // zoom is measured from at least this gap, so a pinch that
+    pinchMinDist: 60,      // zoom is measured from at least this gap, so a pinch that
                            // starts with the fingers almost touching zooms smoothly
+    // One-finger scrolling at normal size is the browser's own (with its glide after
+    // the finger lifts). Two kinds of swipe are reined in, never a normal flick:
+    flingJumpPx: 70,       // the contact jumps this far in one event (40 ms or less): a
+                           // palm's centre hopping. If the browser hasn't started scrolling,
+                           // the app scrolls it itself at most ownMaxStepPx per event.
+    ownMaxStepPx: 40,
+    ownScrollAfterPenMs: 300, // a swipe starting this soon after the pen lifted (the writing
+                           // hand) is also scrolled by the app, at the same limit
+    palmFlingMaxPx: 400,   // after a palm-like swipe, the glide may carry the page this far
+    flingMaxPxPerMs: 7,    // any release faster than this (7000 px/s, beyond a hard thumb
+    flingMaxPx: 1500,      // flick) may glide at most this far
+    flingGuardMs: 2500,
+    // Ending a zoom: for this long, if the page is pulled more than zoomEndSlackPx away
+    // from where the zoom left it while no finger is down, it is put back.
+    zoomEndGuardMs: 900,
+    zoomEndSlackPx: 120,
+    panUndoMs: 300         // a palm cutting into a zoomed pan undoes it only this soon after it began
   };
 
   // Small log of times the touch screen was ignored or the page stalled, newest last,
@@ -271,11 +288,26 @@
         this.applyTransform({ animate: false });
         this.onZoomChange(this.scale);
         this.scheduleSettle();
-      } else if (g && g.type === "pan" && g.moved) {
-        this.tx = g.startTx;
+      } else if (g && g.type === "pinch_pending" && g.prev?.type === "pan" && g.prev.moved &&
+          Date.now() - (g.prev.startAt || 0) < PALM.panUndoMs) {
+        // A palm landing while a pan has only just begun: undo that pan too.
+        this.tx = g.prev.startTx;
         this.applyTransform({ animate: false });
-        window.scrollTo(0, Math.max(0, g.startScrollY));
+        window.scrollTo(0, Math.max(0, g.prev.startScrollY));
         this.scheduleSettle();
+      } else if (g && g.type === "pan" && g.moved) {
+        // Undo only a pan that has just begun (a palm landing and dragging). A long
+        // pan was the reader's own: undoing it threw the page back to where the pan
+        // started, as far as the top. Leave the page where it is.
+        if (Date.now() - (g.startAt || 0) < PALM.panUndoMs) {
+          this.tx = g.startTx;
+          this.applyTransform({ animate: false });
+          window.scrollTo(0, Math.max(0, g.startScrollY));
+          this.scheduleSettle();
+        } else {
+          touchLog("palm", `移動中停下，不拉回（已移動 ${Math.round(Math.abs(window.scrollY - g.startScrollY))} px）`);
+          this.finishPan();
+        }
       }
       this.gesture = { type: "palm", evidence: false, at: Date.now(), why };
     }
@@ -336,6 +368,132 @@
       } else if (g.type === "pan" && g.moved) {
         this.finishPan();
       }
+    }
+
+    // ---- One-finger scroll at normal size: watch it, rein in palm-like swipes ----
+    startScrollTrack(e, t) {
+      if (this.isFingerDrawOn() || this.isLassoDragging()) { this.scrollTrack = null; return; }
+      const now = Date.now();
+      const Q = window.QuestionInkController;
+      const sincePen = now - (Q?._penUpAt || 0);
+      const tr = { id: t.identifier, samples: [{ t: now, y: t.clientY }], mode: "native", palmLike: false, capped: 0 };
+      // Right after writing, the touch is most likely the writing hand: the app scrolls it
+      // itself (no glide, at most ownMaxStepPx per event). A tap on a button stays a tap.
+      if (sincePen < PALM.ownScrollAfterPenMs && !isLoneButtonTap(e)) {
+        tr.mode = "own";
+        tr.palmLike = true;
+        tr.why = "剛寫完字";
+        if (e.cancelable) e.preventDefault();
+      }
+      this.scrollTrack = tr;
+    }
+
+    // Returns true when the move was handled here (the app scrolled it).
+    moveScrollTrack(e, fingers) {
+      const tr = this.scrollTrack;
+      if (!tr || this.gesture || fingers.length !== 1 || fingers[0].identifier !== tr.id) return false;
+      const t = fingers[0];
+      const now = Date.now();
+      const prev = tr.samples[tr.samples.length - 1];
+      const step = t.clientY - prev.y;
+      const dt = Math.max(1, now - prev.t);
+      tr.samples.push({ t: now, y: t.clientY });
+      if (tr.samples.length > 12) tr.samples.shift();
+      // A jump is one step far bigger than the step before it. A real flick speeds up
+      // over several events, so its steps grow gradually.
+      const prevStep = tr.lastStep || 0;
+      tr.lastStep = Math.abs(step);
+      if (Math.abs(step) >= PALM.flingJumpPx && Math.abs(step) >= 3 * Math.max(prevStep, 10) && dt <= 40) {
+        tr.palmLike = true;
+        if (!tr.why) tr.why = `接觸點一下跳 ${Math.round(Math.abs(step))} px`;
+        if (tr.mode === "native" && e.cancelable) tr.mode = "own";
+      }
+      if (tr.mode !== "own") return false;
+      if (e.cancelable) e.preventDefault();
+      const want = -step;
+      const applied = clamp(want, -PALM.ownMaxStepPx, PALM.ownMaxStepPx);
+      tr.capped += Math.abs(want - applied);
+      if (applied) window.scrollTo(0, Math.max(0, window.scrollY + applied));
+      return true;
+    }
+
+    endScrollTrack(e, fingers) {
+      const now = Date.now();
+      this.activeTouches = fingers.length;
+      if (fingers.length === 0) this.lastTouchEndAt = now;
+      const tr = this.scrollTrack;
+      if (!tr) return;
+      const ended = Array.from(e.changedTouches || []).some((t) => t.identifier === tr.id);
+      if (!ended) return;
+      this.scrollTrack = null;
+      if (tr.mode === "own") {
+        if (tr.capped >= 1) touchLog("speed", `${tr.why || ""}，少捲 ${Math.round(tr.capped)} px`);
+        return;
+      }
+      // Release speed from the last ~80 ms of the finger's path (px per ms; up is negative).
+      const last = tr.samples[tr.samples.length - 1];
+      let first = last;
+      for (let i = tr.samples.length - 1; i >= 0; i--) {
+        if (last.t - tr.samples[i].t > 80) break;
+        first = tr.samples[i];
+      }
+      const v = last.t > first.t ? (last.y - first.y) / (last.t - first.t) : 0;
+      const speed = Math.abs(v);
+      const maxPx = tr.palmLike ? PALM.palmFlingMaxPx : speed > PALM.flingMaxPxPerMs ? PALM.flingMaxPx : 0;
+      if (!maxPx || speed < 0.3) return;
+      this.flingGuard = {
+        fromY: window.scrollY,
+        dir: v < 0 ? 1 : -1, // finger up: the page scrolls down
+        maxPx,
+        speed: speed.toFixed(1),
+        why: tr.palmLike ? (tr.why || "像手掌") : "速度太快",
+        until: now + PALM.flingGuardMs
+      };
+    }
+
+    // Stop the browser's own glide, then put the page at y.
+    forceScroll(y) {
+      const root = document.documentElement;
+      const prev = root.style.overflow;
+      root.style.overflow = "hidden";
+      window.scrollTo(0, Math.max(0, y));
+      requestAnimationFrame(() => {
+        root.style.overflow = prev;
+        window.scrollTo(0, Math.max(0, y));
+      });
+    }
+
+    onWindowScroll() {
+      const y = window.scrollY;
+      const now = Date.now();
+      const zg = this.zoomEndGuard;
+      if (zg && now > zg.until) this.zoomEndGuard = null;
+      else if (zg && !this.gesture && !this.activeTouches && Math.abs(y - zg.target) > PALM.zoomEndSlackPx) {
+        this.zoomEndGuard = null;
+        touchLog("zoom-end", `頁面位置 ${Math.round(y)} 拉回 ${Math.round(zg.target)}`);
+        this.forceScroll(zg.target);
+        this.lastScrollY = zg.target;
+        return;
+      }
+      const fg = this.flingGuard;
+      if (fg && now > fg.until) this.flingGuard = null;
+      else if (fg && !this.activeTouches) {
+        const moved = (y - fg.fromY) * fg.dir;
+        if (moved > fg.maxPx) {
+          this.flingGuard = null;
+          const stop = fg.fromY + fg.dir * fg.maxPx;
+          touchLog("fling", `${fg.why}，放開時每毫秒 ${fg.speed} px，滑行 ${Math.round(moved)} px 停在 ${fg.maxPx} px`);
+          this.forceScroll(stop);
+          this.lastScrollY = stop;
+          return;
+        }
+      }
+      // The page landing at the very top with no finger down and no glide from a recent
+      // touch: likely the system's scroll-to-top (a tap on the status bar). Logged only.
+      if (y <= 2 && (this.lastScrollY || 0) >= 600 && !this.activeTouches && now - (this.lastTouchEndAt || 0) > 1500) {
+        touchLog("top", `從 ${Math.round(this.lastScrollY)} 到 0`);
+      }
+      this.lastScrollY = y;
     }
 
     // Remember where each finger was, and return the farthest any finger moved since
@@ -515,6 +673,7 @@
       // 2. Compute exact scroll target to preserve pixel-for-pixel vertical anchor
       const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
       const targetScrollY = clamp(Math.round(window.scrollY - pendingTy), 0, maxScrollY);
+      this.lastZoomTarget = targetScrollY;
 
       // 3. Apply transform (ty = 0, no competing CSS transition) and scrollTo in the exact same frame
       this.applyTransform({ animate: false, visualTy: 0 });
@@ -609,6 +768,7 @@
       if (!silent) {
         const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
         const targetScrollY = clamp(Math.round(desiredScrollY), 0, maxScrollY);
+        this.lastZoomTarget = targetScrollY;
         window.scrollTo(0, targetScrollY);
         // iPadOS Safari guard: WebKit may clamp scrollY asynchronously after host height shrinks or touchend finishes
         requestAnimationFrame(() => {
@@ -653,12 +813,19 @@
       if (this.resetPillEl) {
         this.resetPillEl.addEventListener("click", () => this.resetZoom({ animate: false }));
       }
+      this.lastScrollY = window.scrollY || 0;
+      window.addEventListener("scroll", () => this.onWindowScroll(), { passive: true });
 
       // Touch gestures on document host (strictly ignore Apple Pencil stylus!)
       this.hostEl.addEventListener("touchstart", (e) => {
         if (!this.hostEl || !this.contentEl) return;
         const fingers = getFingerTouches(e.touches);
         this.trackJump(fingers);
+        this.activeTouches = fingers.length;
+        // A new touch is a new intention: the guards of the last gesture stand down.
+        this.zoomEndGuard = null;
+        this.flingGuard = null;
+        if (fingers.length !== 1) this.scrollTrack = null;
         // Every touch on the screen just landed: whatever gesture is still open lost
         // its touch end (the touched part of the page was redrawn and the end never
         // reached here). Close it instead of carrying a "hand" into this touch.
@@ -704,6 +871,10 @@
           return;
         }
 
+        if (fingers.length === 1 && this.getZoom() <= 1.01 && !this.gesture) {
+          this.startScrollTrack(e, fingers[0]);
+        }
+
         if (fingers.length === 1 && this.getZoom() > 1.01) {
           if (this.gesture?.type === "pinch_ending") return;
           if (this.isFingerDrawOn() || this.isLassoDragging()) return;
@@ -715,6 +886,7 @@
             startY: t.clientY,
             startTx: this.tx,
             startScrollY: window.scrollY,
+            startAt: Date.now(),
             moved: false
           };
         }
@@ -725,6 +897,7 @@
         const fingers = getFingerTouches(e.touches);
         if (fingers.length === 0) return;
         const far = this.trackJump(fingers);
+        if (this.moveScrollTrack(e, fingers)) return;
         let gt = this.gesture?.type;
 
         if (gt === "pinch_pending") {
@@ -839,6 +1012,7 @@
 
       const finishPinchCommit = (anchorY) => {
         this.gesture = null;
+        this.lastZoomTarget = null;
         if (this.getZoom() < 1.06) {
           this.resetZoom({ animate: false, anchorClientY: anchorY ?? null });
         } else {
@@ -846,11 +1020,14 @@
           this.commitVerticalOffset();
           this.scheduleSettle();
         }
+        const target = this.lastZoomTarget ?? window.scrollY;
+        this.zoomEndGuard = { target, until: Date.now() + PALM.zoomEndGuardMs };
       };
 
       const onTouchEnd = (e) => {
         const fingers = getFingerTouches(e.touches);
         this.trackJump(fingers);
+        this.endScrollTrack(e, fingers);
         if (!this.gesture) return;
         const prevGesture = this.gesture;
 
