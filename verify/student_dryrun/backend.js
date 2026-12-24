@@ -79,6 +79,16 @@ export async function makeBackend(db, seed, { onLog = () => {} } = {}) {
       }
       const table = p.slice("/rest/v1/".length);
       if (![...colType.keys()].some((k) => k.startsWith(table + "."))) return out(404, { code: "PGRST205", message: "Could not find the table " + table });
+      // The one embedded read a student's screen makes: 我的單字本 (progress rows with their word inside).
+      const em = /^(.*),vocab_words!inner\(([^)]*)\)$/.exec((u.searchParams.get("select") || "").replace(/\s+/g, ""));
+      if (table === "vocab_progress" && em && method === "GET") {
+        const mine = em[1].split(",").map((c) => "p." + ident(c)).join(", ");
+        const word = em[2].split(",").map((c) => `'${c}', w.${ident(c)}`).join(", ");
+        const v = (k) => String(u.searchParams.get(k) || "").replace(/^eq\./, "");
+        const r = await run(uid, (tx) => tx.query(`select to_jsonb(x) j from (select ${mine}, jsonb_build_object(${word}) vocab_words from public.vocab_progress p join public.vocab_words w on w.id = p.word_id
+          where p.user_id = $1::uuid and p.in_notebook and w.list_id = $2 order by p.added_at desc) x`, [v("user_id"), v("vocab_words.list_id")]));
+        return out(200, r.rows.map((x) => x.j));
+      }
       const prefer = h("prefer"), args = [], where = [];
       for (const [k, v] of u.searchParams) if (!RESERVED.has(k)) where.push(cond(table, k, v, args));
       const W = where.length ? " where " + where.join(" and ") : "";
