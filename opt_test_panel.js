@@ -31,7 +31,8 @@
   function rect(el){return el.getBoundingClientRect()}
   function sel(id){return [].map.call(card(id).querySelectorAll(".opt-btn.selected"),function(b){return b.dataset.letter}).join("")}
   function saved(id){ return main(id).exportState().strokes; }
-  btn("geo",function(){ S.forEach(function(c,k){ if(!/::below$/.test(k)) return; var id=k.replace(/^p:|::below$/g,""); var g=c.optGeo,o=window.__OLDGEO__[id]; if(!g||!o){log(k+" none");return} log(id+" padTop "+g.padTop+"/"+o.pad[1]+" optTop "+g.optTop+"/"+o.opts[0][1]+" shift "+g.padShift); (window.__G=window.__G||{})[id]={padTop:o.pad[1],stem:o.stem,opts:o.opts,padShift:g.padShift}; }); log(JSON.stringify(window.__G)); });
+  (function poll(){ var m=null; try{m=main("t1")}catch(e){} if(m&&m.optGeo&&m.optGeo.key!==window.__K){ window.__K=m.optGeo.key; log("geo t1 @"+Math.round(performance.now())+" "+m.optGeo.key+" shift "+m.optGeo.padShift+" y0 "+((m.strokes[1]||{pts:[{}]}).pts[0].y)+" fonts "+document.fonts.status); } requestAnimationFrame(poll); })();
+  btn("geo",function(){ S.forEach(function(c,k){ if(!/::below$/.test(k)) return; var id=k.replace(/^p:|::below$/g,""); var g=c.optGeo,o=window.__OLDGEO__[id]; if(!g||!o){log(k+" none");return} log(id+" key "+g.key+" padTop "+g.padTop+"/"+o.pad[1]+" optTop "+g.optTop+"/"+o.opts[0][1]+" shift "+g.padShift); (window.__G=window.__G||{})[id]={padTop:o.pad[1],stem:o.stem,opts:o.opts,padShift:g.padShift}; }); log(JSON.stringify(window.__G)); });
   btn("places",function(){places("now")});
   btn("write",async function(){
     var m=main("t1"),b=card("t1").querySelectorAll(".opt-btn"); await see(b[0]);
