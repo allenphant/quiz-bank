@@ -1049,6 +1049,8 @@ button {
   border: 1.5px solid #a1a1aa;
   transition: transform 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
 }
+/* The dot is small; the finger may land above or below it. */
+.page-dot::before { content: ""; position: absolute; inset: -9px -1px; }
 @media (hover: hover) and (pointer: fine) {
   .page-dot:hover::after {
     border-color: var(--fg);
@@ -2737,6 +2739,16 @@ body:not(.hand-left) .zoom-reset-pill { right: auto; left: 18px; }
 .math-block .katex-display {
   margin: 0;
 }
+/* A formula wider than its box: the edge that hides more of it gets a soft shadow. Only the
+   background changes, so nothing moves under the ink that is already on the page. */
+.math-block {
+  background:
+    linear-gradient(to right, var(--surface-muted) 40%, transparent) left / 36px 100% no-repeat local,
+    linear-gradient(to left, var(--surface-muted) 40%, transparent) right / 36px 100% no-repeat local,
+    linear-gradient(to right, rgba(113, 113, 122, 0.45), transparent) left / 14px 100% no-repeat scroll,
+    linear-gradient(to left, rgba(113, 113, 122, 0.45), transparent) right / 14px 100% no-repeat scroll,
+    var(--surface-muted);
+}
 .math-block .katex {
   font-size: 1.14em;
 }
@@ -2897,7 +2909,7 @@ body.is-teacher .math-render-error::before {
   max-width: calc(100vw - 24px);
   padding: 6px 14px;
   border-radius: 16px;
-  background: var(--warn-bg);
+  background: linear-gradient(var(--warn-bg), var(--warn-bg)), var(--surface); /* the dark colours are see-through */
   border: 1px solid var(--warn-border);
   box-shadow: var(--shadow-lg);
   color: var(--warn);
@@ -2917,12 +2929,12 @@ body.tb-bottom:has(.update-banner.show) .offline-banner {
   bottom: calc(max(14px, env(safe-area-inset-bottom, 0px)) + 118px);
 }
 .offline-banner.syncing {
-  background: var(--info-bg);
+  background: linear-gradient(var(--info-bg), var(--info-bg)), var(--surface); /* the dark colours are see-through */
   border-color: var(--info-border);
   color: var(--info);
 }
 .offline-banner.sync-error {
-  background: var(--err-bg);
+  background: linear-gradient(var(--err-bg), var(--err-bg)), var(--surface); /* the dark colours are see-through */
   border-color: var(--err-border);
   color: var(--err);
 }
@@ -3850,6 +3862,19 @@ body.app-is-offline [data-action="save-note"] {
 @media (min-width: 641px) and (max-width: 800px) {
   #pencilDock .dock-btn[data-tool] { padding: 5px 9px; }
   #pencilDock .dock-btn[data-tool] .dock-text { display: none; }
+}
+/* The mock exam toolbar (no 計算機) the same way. */
+@media (min-width: 641px) and (max-width: 1000px) {
+  #examPencilDock { flex-wrap: nowrap; justify-content: flex-start; gap: 3px; padding: 5px 6px; border-radius: 999px; }
+  #examPencilDock .dock-group { flex-wrap: nowrap; gap: 2px; }
+  #examPencilDock .dock-group[aria-label="筆色"] { gap: 4px; }
+  #examPencilDock .dock-btn { padding: 5px 6px; gap: 3px; }
+  #examPencilDock .dock-btn:not([data-tool]):not(#examDockFinger) { padding: 5px 7.5px; }
+  #examPencilDock .dock-btn:not([data-tool]):not(#examDockFinger) .dock-text { display: none; }
+}
+@media (min-width: 641px) and (max-width: 800px) {
+  #examPencilDock .dock-btn[data-tool] { padding: 5px 9px; }
+  #examPencilDock .dock-btn[data-tool] .dock-text { display: none; }
 }
 
 /* 條件 → 公式 arrows (js/cue_arrows.js). The overlay covers the card in its own layout
