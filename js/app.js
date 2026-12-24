@@ -2817,7 +2817,7 @@
             ${sync.isViewingStudent() ? `<div class="hub-teacher-stats">${teacherCountsHtml(countTeacherStates(qs))}</div>` : ""}
           </div>
           <div class="hub-card-actions">
-            <button type="button" class="btn primary enter-ch-btn" data-ch="${F.escapeHtml(ch.id)}"${ch.rows.length ? "" : " disabled"}>${ch.rows.length ? resume.label : "尚無題目"}</button>
+            <button type="button" class="btn primary enter-ch-btn" data-ch="${F.escapeHtml(ch.id)}"${chapterHasQuestions(ch) ? "" : " disabled"}>${chapterHasQuestions(ch) ? resume.label : "題目還沒開放"}</button>
             ${trialN ? `<button type="button" class="btn publish-ch-btn" data-ch="${F.escapeHtml(ch.id)}">整章發行</button>` : ""}
           </div>
         </article>`;
@@ -2851,8 +2851,13 @@
     });
   }
 
+  // A chapter can have its groups set up while none of their questions is published yet.
+  function chapterHasQuestions(ch) {
+    return (ch?.rows || []).some((r) => (r.questions || []).length > 0);
+  }
+
   // Where the chapter card's button opens: the first set that still has a question
-  // not done, at that question. Nothing done yet: set 1. Everything done: set 1 again.
+  // not done, at that question. Nothing done yet: the first set that has questions. Everything done: set 1 again.
   function getChapterResumePoint(ch) {
     const rows = ch?.rows || [];
     let anyDone = false;
@@ -2863,7 +2868,7 @@
         else if (!firstOpen) firstOpen = { rowIdx, variantIdx };
       });
     });
-    if (!anyDone) return { rowIdx: 0, variantIdx: 0, label: "開始練習" };
+    if (!anyDone) return { rowIdx: firstOpen?.rowIdx || 0, variantIdx: 0, label: "開始練習" };
     if (!firstOpen) return { rowIdx: 0, variantIdx: 0, label: "從頭複習" };
     return { ...firstOpen, label: `繼續第 ${firstOpen.rowIdx + 1} 組` };
   }
@@ -3221,8 +3226,8 @@
     // A chapter with no questions yet used to open a blank page under the previous
     // chapter's title (or its old cards).
     const chk = sync.catalog.byChapterId.get(chapterId);
-    if (!chk || !chk.rows?.length) {
-      showToast("這一章還沒有題目");
+    if (!chapterHasQuestions(chk)) {
+      showToast("這一章的題目還沒開放");
       return;
     }
     state.wsMode = "chapter";
@@ -4288,9 +4293,11 @@
       }
 
       if (!att.is_revealed && !forceHide) {
+        // Before anything else changes: this saves the seconds so far, and that save would take the
+        // right/wrong mark with it. Then the save below finds nothing new, and no coin flies.
+        timeTracker.setPhase("review");
         att.is_revealed = true;
         const autoOk = canAutoMark(q) ? applyAutoMark() : null;
-        timeTracker.setPhase("review");
         updateCardStatusUI(slideEl, att);
         const saved = sync.scheduleSaveAttempt(q, att, { immediate: true });
         if (typeof autoOk === "boolean") {
