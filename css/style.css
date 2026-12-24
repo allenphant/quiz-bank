@@ -2475,7 +2475,7 @@ code { overflow-wrap: anywhere; }
 }
 /* Very short windows (phone on its side, split view): two sticky bars would
    leave almost no room to write, so the pen toolbar scrolls with the page there. */
-@media (max-width: 1000px) and (max-height: 500px) {
+@media (max-width: 820px) and (max-height: 500px) {
   .pencil-bar-wrap { position: static; }
 }
 /* Jumping to an exam question stops below both sticky bars */
@@ -3805,15 +3805,16 @@ body.app-is-offline [data-action="save-note"] {
 }
 
 
-/* Narrow screens: the pen toolbar wraps onto a second row instead of hiding
-   the sizes and 僅筆繪 off the right edge. One row needs about 1090px with 計算機 in it, and from
-   700px up the row can't be slid sideways, so an 11-inch iPad held upright (834) wraps too. */
-@media (min-width: 1001px) and (max-width: 1110px) {
+/* One row with 計算機 in it is 1006px wide (Allen: never two rows on an iPad because of it), so
+   screens too narrow for that sit the buttons closer together: 876px. */
+@media (min-width: 821px) and (max-width: 1110px) {
   .pencil-dock { gap: 3px; padding: 5px 6px; }
   .pencil-dock .dock-group { gap: 2px; }
   .pencil-dock .dock-btn { padding: 5px 6px; gap: 3px; }
 }
-@media (max-width: 1000px) {
+/* Narrow screens: the pen toolbar wraps onto a second row instead of hiding
+   the sizes and 僅筆繪 off the right edge */
+@media (max-width: 820px) {
   .pencil-dock {
     flex-wrap: wrap;
     justify-content: center;
@@ -4161,7 +4162,7 @@ body.app-is-offline [data-action="save-note"] {
 /* Pen toolbar: alignment (left / right hand) and position (top / bottom), per device */
 body.tb-align-left .pencil-dock { margin-left: 0; margin-right: auto; }
 body.tb-align-right .pencil-dock { margin-left: auto; margin-right: 0; }
-@media (max-width: 1000px) {
+@media (max-width: 820px) {
   body.tb-align-left .pencil-dock,
   body.tb-align-left .dock-group { justify-content: flex-start; }
   body.tb-align-right .pencil-dock,
@@ -4186,7 +4187,7 @@ body.tb-bottom #examDocStack .exam-q-slide {
   scroll-margin-top: calc(var(--ws-header-h, 58px) + 12px);
 }
 /* Very short windows keep the toolbar in the page, as with the top position */
-@media (max-width: 1000px) and (max-height: 500px) {
+@media (max-width: 820px) and (max-height: 500px) {
   body.tb-bottom .pencil-bar-wrap {
     position: static;
     border-top: 0;
