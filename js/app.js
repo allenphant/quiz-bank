@@ -5967,6 +5967,7 @@
     sync.onRealtimeEvent = (event, payload) => handleClassroomRealtimeEvent(event, payload);
     sync.onAttemptReplaced = (qId, info) => showNewerAnswer(qId, info);
     sync.onExamSubmittedElsewhere = (cid) => mockExam?.handleSubmittedElsewhere?.(cid);
+    sync.onExamReplaced = (cid) => mockExam?.showNewerPaper?.(cid);
     sync.onRealtimeStateChange = () => renderSyncPopoverContent();
     sync.onRealtimePeerJoined = () => {
       realtimeResenders.forEach((resend) => resend());

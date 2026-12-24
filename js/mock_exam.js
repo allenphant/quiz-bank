@@ -130,6 +130,41 @@
     return list;
   }
 
+  // Marks a paper from its answers, the way 交卷 does. js/supabase_sync.js calls it too, when the
+  // paper being handed in also holds answers that another device had saved.
+  function gradeItems(flatItems, itemResults) {
+    const items = { ...(itemResults || {}) };
+    let objective = 0;
+    let subjective = 0;
+    for (const entry of flatItems) {
+      const q = entry.question;
+      const prev = items[q.id] || {};
+      if (q.question_type !== "free_response") {
+        items[q.id] = scoreObjectiveQuestion(q, prev.selected || [], entry.points);
+        objective += Number(items[q.id].score) || 0;
+        continue;
+      }
+      if (entry.subQuestions && entry.subQuestions.length > 0) {
+        items[q.id] = { ...prev, ...scoreFreeSubQuestions(entry.subQuestions, prev.sub_selected || {}, entry.points) };
+      } else {
+        items[q.id] = {
+          ...prev,
+          score: prev.self_graded ? (Number(prev.score) || 0) : 0,
+          max_points: entry.points,
+          self_graded: Boolean(prev.self_graded),
+          is_correct: prev.self_graded ? (Number(prev.score) >= entry.points) : null
+        };
+      }
+      if (items[q.id].self_graded || items[q.id].auto_graded) subjective += Number(items[q.id].score) || 0;
+    }
+    return {
+      item_results: items,
+      objective_score: roundScore(objective),
+      subjective_score: roundScore(subjective),
+      total_score: roundScore(objective + subjective)
+    };
+  }
+
   // --------------------------------------------------------------------------
   // Exam card facts (模擬考卷列表 and 歷屆試題 cards): what a student wants before pressing
   // start — how hard, which units, which question types, and how they did before.
@@ -241,6 +276,14 @@
       this.scrollSpyRaf = 0;
       this.activeDotIndex = 0;
       this.allSolutionsExpanded = false;
+
+      this.sync.gradeExamPaper = (examId, items) => {
+        const exam = this.sync.catalog.byMockExamId.get(examId);
+        const flat = exam ? flattenExamItems(exam, this.sync.catalog.byQuestionId) : [];
+        // Every question must be here, or the score would come out too low.
+        const total = (exam?.sections || []).reduce((n, sec) => n + (sec.items || []).length, 0);
+        return flat.length && flat.length === total ? gradeItems(flat, items) : null;
+      };
 
       this.bindStaticEvents();
     }
@@ -553,7 +596,7 @@
       // Coming back to an open paper (tablet woke up, tab re-shown): if it was handed in
       // somewhere else meanwhile, switch to the handed-in version before saving anything.
       document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") this.checkSubmittedElsewhere();
+        if (document.visibilityState === "visible") this.pullNewerPaper();
       });
     }
 
@@ -877,6 +920,7 @@
         strokes_by_question: { ...(session.strokes_by_question || {}) },
         teacher_strokes_by_question: { ...(session.teacher_strokes_by_question || {}) }
       };
+      this.sync.rememberExam?.(this.currentSession);
       this.readOnlyMode = Boolean(readOnly || this.sync.isViewingStudent());
       this.teacherAnnotateMode = Boolean(this.sync.isTeacher() && this.sync.isViewingStudent());
       this.tool.color = this.teacherAnnotateMode ? "#dc2626" : (window.AppSettings?.get("penColor") || "#18181b");
@@ -896,29 +940,66 @@
       }
     }
 
-    async checkSubmittedElsewhere() {
+    // Asks the cloud whether another device went on with the open paper: its answers and ink come
+    // in, or, if it was handed in there, the handed-in paper opens. Returns true in that last case.
+    async pullNewerPaper({ limitMs = 0, drawNow = false } = {}) {
       const cur = this.currentSession;
-      if (!cur || cur.status !== "in_progress" || this.readOnlyMode || this.sync.mockMode) return;
-      if (!this.sync.checkOnline() || !this.sync.client || !this.sync.user) return;
+      if (!cur || this.readOnlyMode || this.sync.mockMode || !this.sync.refreshExam) return false;
       try {
-        const { data } = await this.sync.client
-          .from("mock_exam_sessions")
-          .select("status")
-          .eq("user_id", this.sync.user.id)
-          .eq("client_session_id", cur.client_session_id)
-          .maybeSingle();
-        if (data?.status === "submitted") {
+        const asked = this.sync.refreshExam(cur);
+        const res = limitMs
+          ? await Promise.race([asked, new Promise((r) => setTimeout(() => r(null), limitMs))])
+          : await asked;
+        // Slow network: the answer still counts when it comes, just not for this wait.
+        if (!res && limitMs) asked.then((late) => {
+          if (this.currentSession !== cur || cur.status !== "in_progress") return;
+          if (late.handedIn) this.handleSubmittedElsewhere(cur.client_session_id);
+          else if (late.changed) this.showNewerPaper(cur.client_session_id);
+        }).catch(() => {});
+        if (!res || this.currentSession !== cur) return false;
+        if (res.handedIn) {
           this.sync.examsSubmittedElsewhere.add(cur.client_session_id);
-          this.handleSubmittedElsewhere(cur.client_session_id);
+          await this.handleSubmittedElsewhere(cur.client_session_id);
+          return true;
         }
+        if (res.changed && drawNow) this.redrawPaper();
+        else if (res.changed) this.showNewerPaper(cur.client_session_id);
       } catch (_) {}
+      return false;
+    }
+
+    // Another device's answers or ink are now in this.currentSession: draw the paper again, once
+    // the pen has been still for a moment.
+    showNewerPaper(clientSessionId) {
+      if (this.currentSession?.client_session_id !== clientSessionId || this.readOnlyMode) return;
+      clearTimeout(this.newerPaperTimer);
+      this.newerPaperTimer = setTimeout(() => {
+        if (this.currentSession?.client_session_id !== clientSessionId || this.readOnlyMode) return;
+        let writing = Date.now() - (this.lastInkChangeAt || 0) < 1500;
+        this.forEachInkController((c) => { if (c.currentStroke || c.isLassoInteractionActive?.()) writing = true; });
+        if (writing || document.querySelector(".ui-dialog-layer")) return this.showNewerPaper(clientSessionId);
+        this.redrawPaper();
+        this.showToast("這份考卷在另一台裝置有較新的作答，已換成最新的");
+      }, 400);
+    }
+
+    redrawPaper() {
+      clearTimeout(this.newerPaperTimer);
+      const y = window.scrollY;
+      this.sync.adoptCloudExam?.(this.currentSession, undefined, { ink: true });
+      const idx = this.sessions.findIndex((x) => x.client_session_id === this.currentSession.client_session_id);
+      if (idx >= 0) this.sessions[idx] = { ...this.currentSession };
+      this.disposeInk();
+      this.renderExamPaper();
+      this.updateTimerDisplay();
+      requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "auto" }));
     }
 
     // The cloud already has this paper as handed in (another tablet, or an old tab
     // that was left open). Stop the clock and reopen the handed-in version.
     async handleSubmittedElsewhere(clientSessionId) {
       const cur = this.currentSession;
-      if (!cur || cur.client_session_id !== clientSessionId || cur.status === "submitted") return;
+      if (!cur || cur.client_session_id !== clientSessionId) return;
       if (this.timerHandle) {
         clearInterval(this.timerHandle);
         this.timerHandle = null;
@@ -929,6 +1010,8 @@
         fresh = await this.sync.loadMockExamSessionDetail(clientSessionId);
       } catch (_) {}
       if (!fresh || fresh.status !== "submitted") return;
+      // Handed in here too: only if the cloud kept the other device's paper.
+      if (cur.status === "submitted" && Date.parse(fresh.submitted_at) === Date.parse(cur.submitted_at)) return;
       const idx = this.sessions.findIndex((s) => s.client_session_id === clientSessionId);
       if (idx >= 0) this.sessions[idx] = { ...fresh };
       if (this.sync.user) this.sync.store?.putExamSession(this.sync.user.id, clientSessionId, fresh);
@@ -938,6 +1021,7 @@
     }
 
     cleanupPaper() {
+      clearTimeout(this.newerPaperTimer);
       this.resumeExam({ silent: true });
       if (this.timerHandle) {
         clearInterval(this.timerHandle);
@@ -1717,6 +1801,7 @@
           return;
         }
 
+        this.lastInkChangeAt = Date.now();
         this.currentSession.strokes_by_question[q.id] = {
           strokes: merged,
           pad_height: qExp.pad_height
@@ -2080,6 +2165,13 @@
 
     async confirmAndSubmit() {
       if (!this.currentSession || this.currentSession.status === "submitted" || this.readOnlyMode) return;
+      // Hand in the whole paper: first bring in what another device answered (3 s at most).
+      if (this.askingToHandIn) return;
+      this.askingToHandIn = true;
+      const already = await this.pullNewerPaper({ limitMs: 3000, drawNow: true });
+      this.askingToHandIn = false;
+      if (already) return;
+      if (!this.currentSession || this.currentSession.status === "submitted") return;
       const unansweredNums = [];
       for (const e of this.flatItems) {
         const r = this.currentSession.item_results[e.question.id];
@@ -2131,38 +2223,23 @@
       let wrongCollected = 0;
       let wrongCount = 0;
       let hasManualFree = false;
+      const graded = gradeItems(this.flatItems, this.currentSession.item_results);
+      this.currentSession.item_results = graded.item_results;
+      this.currentSession.objective_score = graded.objective_score;
+      this.currentSession.subjective_score = graded.subjective_score;
+      this.currentSession.total_score = graded.total_score;
       for (const entry of this.flatItems) {
         const q = entry.question;
-        const prev = this.currentSession.item_results[q.id] || {};
-        if (q.question_type === "free_response") {
-          if (entry.subQuestions && entry.subQuestions.length > 0) {
-            const graded = scoreFreeSubQuestions(entry.subQuestions, prev.sub_selected || {}, entry.points);
-            this.currentSession.item_results[q.id] = { ...prev, ...graded };
-            if (graded.score < entry.points) {
-              wrongCount += 1;
-              if (this.autoCollectMistake(q)) wrongCollected += 1;
-            }
-          } else {
-            hasManualFree = true;
-            this.currentSession.item_results[q.id] = {
-              ...prev,
-              score: prev.self_graded ? (Number(prev.score) || 0) : 0,
-              max_points: entry.points,
-              self_graded: Boolean(prev.self_graded),
-              is_correct: prev.self_graded ? (Number(prev.score) >= entry.points) : null
-            };
-          }
-        } else {
-          const graded = scoreObjectiveQuestion(q, prev.selected || [], entry.points);
-          this.currentSession.item_results[q.id] = graded;
-          if (graded.score < entry.points) {
-            wrongCount += 1;
-            if (this.autoCollectMistake(q)) wrongCollected += 1;
-          }
+        if (q.question_type === "free_response" && !(entry.subQuestions && entry.subQuestions.length > 0)) {
+          hasManualFree = true;
+          continue;
+        }
+        if (graded.item_results[q.id].score < entry.points) {
+          wrongCount += 1;
+          if (this.autoCollectMistake(q)) wrongCollected += 1;
         }
       }
 
-      this.recalculateTotals();
       this.currentSession.status = "submitted";
       this.currentSession.submitted_at = new Date().toISOString();
       this.sync.saveMockExamSession(this.currentSession, { immediate: true });
@@ -2344,5 +2421,5 @@
   }
 
   window.MockExamController = MockExamController;
-  window.MockExamScorer = { scoreObjectiveQuestion, roundScore, formatScoreNum };
+  window.MockExamScorer = { scoreObjectiveQuestion, gradeItems, roundScore, formatScoreNum };
 })();

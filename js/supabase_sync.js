@@ -207,8 +207,19 @@
       this.onAttemptReplaced = () => {};
       this.attemptSeq = new Map();
       this.examSaveTimers = new Map();
+      // 模擬考卷: the same rule as for answers (js/exam_merge.js). Per client_session_id: the change
+      // not sent yet, the one on its way, the paper object the app is editing, and the cloud's
+      // paper as last read or written.
       this.pendingExamPayloads = new Map();
-      this.examSeq = new Map();
+      this.sendingExams = new Map();
+      this._examRecordOf = new Map();
+      this._cloudExams = new Map();
+      this._examSeen = new WeakMap();   // paper object -> ExamMerge.remember() when loaded or saved
+      this._examInkKeys = new WeakMap(); // saved ink entry -> its stroke keys
+      // Marks a paper from its answers: (examId, itemResults) => { item_results, ..._score }. Set by js/mock_exam.js.
+      this.gradeExamPaper = null;
+      // (cid) => void: another device's answers or ink came into the open paper.
+      this.onExamReplaced = () => {};
       // Write-ahead: every save is put in the IndexedDB pending queue BEFORE it is
       // uploaded, and leaves the queue only after the upload succeeds. If the app is
       // closed mid-upload, the next start re-sends it instead of loading an older
@@ -453,6 +464,7 @@
       this.cancelRetryTimers();
       this.writeAheadKeys.clear();
       this.pendingPayloads.clear();
+      this.pendingExamPayloads.clear();
       const uid = this.user.id;
       const [atts, revs, exams] = await Promise.all([
         this.store.getPendingAttempts(uid),
@@ -1256,6 +1268,10 @@
       this._cloudRows.clear();
       this._cloudListRead = false;
       this._inkSeen.clear();
+      this.pendingExamPayloads.clear();
+      this.sendingExams.clear();
+      this._examRecordOf.clear();
+      this._cloudExams.clear();
     }
 
     rememberRecord(rec) {
@@ -2361,7 +2377,7 @@
         if (!hitNetworkError && !firstHardError && this.checkOnline()) {
           for (const entry of pendingExams) {
             if (this.isHeldQueueItem(entry.value)) continue;
-            const { _queued_at, _app_version: _ignoreVer, id: _ignoreId, updated_at: _ignoreUpd, ...examRow } = entry.value || {};
+            const { _queued_at, _app_version: _ignoreVer, id: _ignoreId, updated_at: _ignoreUpd, _change, _run, ...examRow } = entry.value || {};
             if (!examRow.client_session_id || !examRow.exam_id) {
               await this.store.del("pending_exam_sessions", entry.key);
               continue;
@@ -2383,19 +2399,11 @@
             const cid = examRow.client_session_id;
             if (this.examSaveTimers.has(cid)) continue;
             try {
-              const done = await this.serialUpload(`e::${cid}`, async () => {
-                // Read the queue again: a newer save of this paper may have replaced it.
-                const fresh = await this.store.get("pending_exam_sessions", entry.key);
-                if (!fresh || this.examSaveTimers.has(cid)) return false;
-                const { _queued_at: queuedAt, _app_version: _v, id: _i, updated_at: _u, ...row } = fresh;
-                const { error } = await this.client
-                  .from("mock_exam_sessions")
-                  .upsert({ ...row, user_id: uid }, { onConflict: "user_id,client_session_id" });
-                if (error) throw error;
-                const now = await this.store.get("pending_exam_sessions", entry.key);
-                if (now && now._queued_at === queuedAt) await this.store.delPendingExamSession(uid, cid);
-                return true;
-              });
+              this.adoptQueuedExam(entry.value);
+              if (!this.pendingExamPayloads.has(cid)) continue;
+              await this.sendExam(cid, { late: true });
+              const done = !this.unsentExam(cid);
+              if (done) this.writeAheadKeys.delete(`e::${cid}`);
               if (done) synced++;
             } catch (err) {
               if (isLikelyNetworkError(err)) {
@@ -2445,28 +2453,259 @@
         if (s?.client_session_id) byCid.set(s.client_session_id, s);
       }
       if (this.store && !this.isViewingStudent()) {
+        const pending = await this.store.getPendingExamSessions(targetUserId);
+        for (const entry of pending) if (!this.mockMode) this.adoptQueuedExam(entry.value);
         const localAll = await this.store.getExamSessions(targetUserId);
         for (const s of localAll) {
           if (!s?.client_session_id) continue;
           const prev = byCid.get(s.client_session_id);
-          if (!prev) {
-            byCid.set(s.client_session_id, s);
-          } else if (prev.status !== "submitted" && s.status === "submitted") {
-            byCid.set(s.client_session_id, s);
-          } else if (!(prev.status === "submitted" && s.status !== "submitted")
-            && new Date(s.updated_at || 0) >= new Date(prev.updated_at || 0)) {
-            byCid.set(s.client_session_id, s);
-          }
+          // The cloud's paper is the one to show; what is not sent yet goes on top of it below.
+          // This device's own copy counts only when the cloud has none, or was never told about 交卷.
+          if (!prev) byCid.set(s.client_session_id, s);
+          else if (prev.status !== "submitted" && s.status === "submitted" && !this.unsentExam(s.client_session_id)) byCid.set(s.client_session_id, s);
+          else if (this.mockMode && !(prev.status === "submitted" && s.status !== "submitted")
+            && new Date(s.updated_at || 0) >= new Date(prev.updated_at || 0)) byCid.set(s.client_session_id, s);
         }
-        const pending = await this.store.getPendingExamSessions(targetUserId);
         for (const entry of pending) {
-          const { _queued_at, _app_version, ...s } = entry.value || {};
-          if (s.client_session_id) byCid.set(s.client_session_id, SyncManager.pickExamCopy(byCid.get(s.client_session_id), s));
+          const { _queued_at, _app_version, _change, _run, ...s } = entry.value || {};
+          if (!s.client_session_id || (!this.mockMode && !this.isHeldQueueItem(entry.value))) continue;
+          byCid.set(s.client_session_id, SyncManager.pickExamCopy(byCid.get(s.client_session_id), s));
+        }
+        if (!this.mockMode) {
+          for (const cid of new Set([...this.pendingExamPayloads.keys(), ...this.sendingExams.keys()])) {
+            const cloud = (baseList || []).find((s) => s?.client_session_id === cid) || null;
+            byCid.set(cid, this.shownExam(cloud, cid) || byCid.get(cid));
+          }
         }
       }
       return [...byCid.values()].sort(
         (a, b) => new Date(b.updated_at || b.started_at || 0) - new Date(a.updated_at || a.started_at || 0)
       );
+    }
+
+    // ---- 模擬考卷：只送這台改過的部分 (js/exam_merge.js) ----
+    unsentExam(cid) {
+      return window.ExamMerge.join(this.sendingExams.get(cid), this.pendingExamPayloads.get(cid)) || null;
+    }
+
+    examPlanOptions(examId) {
+      return {
+        limitSeconds: (Number(this.catalog.byMockExamId?.get(examId)?.time_limit_minutes) || 40) * 60,
+        grade: (items) => {
+          try { return this.gradeExamPaper?.(examId, items) || null; } catch (_) { return null; }
+        }
+      };
+    }
+
+    // The cloud's paper with this device's unsent change on top.
+    shownExam(row, cid) {
+      const change = this.unsentExam(cid);
+      const shown = window.ExamMerge.overlay(row, change, this.examPlanOptions(row?.exam_id || change?.paper?.exam_id));
+      if (shown && change) shown.updated_at = new Date(Math.max(change.at || 0, new Date(row?.updated_at || 0).getTime() || 0)).toISOString();
+      return shown;
+    }
+
+    examInkKeys(entry) {
+      let keys = this._examInkKeys.get(entry);
+      if (!keys) {
+        keys = window.AttemptMerge.strokeKeys(entry?.strokes);
+        this._examInkKeys.set(entry, keys);
+      }
+      return keys;
+    }
+
+    // The app opened this paper object: later saves are compared with it.
+    rememberExam(session) {
+      if (session) this._examSeen.set(session, window.ExamMerge.remember(session));
+    }
+
+    // A change left in the queue by an earlier start of the app.
+    adoptQueuedExam(raw) {
+      const cid = raw?.client_session_id;
+      if (!cid || !raw.exam_id || this.isHeldQueueItem(raw) || raw._run === this.realtimeClientId) return;
+      const tag = `exam::${cid}::${raw._run || ""}::${raw._queued_at || 0}`;
+      if (this._adoptedQueue.has(tag)) return;
+      this._adoptedQueue.add(tag);
+      if (this.unsentExam(cid)) return;
+      const { _queued_at, _app_version, _change, _run, id, updated_at, teacher_strokes_by_question, ...paper } = raw;
+      this.pendingExamPayloads.set(cid, _change ? { ..._change, paper } : window.ExamMerge.fromOldQueueItem(paper, _queued_at));
+    }
+
+    noteCloudExam(row) {
+      const cid = row?.client_session_id;
+      if (!cid) return row;
+      const have = this._cloudExams.get(cid);
+      const { timeOf } = window.AttemptMerge;
+      if (have && timeOf(have.updated_at) > timeOf(row.updated_at)) return { ...have };
+      this._cloudExams.set(cid, row);
+      return row;
+    }
+
+    // Brings the open paper up to the cloud's, keeping what is unsent here and the seconds that
+    // have ticked since the last save. Another device's ink is only taken in with ink: true, right
+    // before the paper is drawn again: until then the canvases don't hold it, and the next stroke
+    // saved from them would look as if it had been erased here. Returns true when ink is waiting.
+    adoptCloudExam(record, row = this._cloudExams.get(record?.client_session_id), { ink: takeInk = false } = {}) {
+      if (!record || !row) return false;
+      let waiting = false;
+      const seen = this._examSeen.get(record);
+      const ticking = seen ? Math.max(0, (Number(record.duration_seconds) || 0) - seen.seconds) : 0;
+      const shown = this.shownExam(row, row.client_session_id);
+      const ink = {};
+      for (const [q, entry] of Object.entries(shown.strokes_by_question || {})) {
+        const mine = record.strokes_by_question?.[q];
+        if (mine && window.ExamMerge.sameInk(mine, entry)) ink[q] = mine;
+        else if (takeInk) ink[q] = entry;
+        else {
+          waiting = true;
+          if (mine) ink[q] = mine;
+        }
+      }
+      for (const f of ["id", "status", "submitted_at", "overtime_seconds", "objective_score", "subjective_score", "total_score", "updated_at"]) {
+        if (shown[f] !== undefined) record[f] = shown[f];
+      }
+      record.item_results = { ...(shown.item_results || {}) };
+      record.strokes_by_question = ink;
+      record.duration_seconds = Number(shown.duration_seconds) || 0;
+      this.rememberExam(record);
+      if (record.status !== "submitted") record.duration_seconds += ticking;
+      return waiting;
+    }
+
+    // Reads the open paper again. { changed, handedIn }: changed = another device's answers or ink
+    // came in; handedIn = it was handed in on another device while this one still had it open.
+    async refreshExam(record) {
+      const none = { changed: false, handedIn: false };
+      const cid = record?.client_session_id;
+      if (!cid || !this.user || this.mockMode || !this.client || this.isViewingStudent() || !this.checkOnline()) return none;
+      const uid = this.user.id;
+      const read = await this.fetchExamRow(uid, cid);
+      if (!read || this.user?.id !== uid) return none;
+      const row = this.noteCloudExam(read);
+      if (row.status === "submitted" && record.status !== "submitted") return { changed: true, handedIn: true };
+      const { canonical } = window.AttemptMerge;
+      const before = canonical(record.item_results || {});
+      const inkWaiting = this.adoptCloudExam(record, row);
+      return { changed: inkWaiting || before !== canonical(record.item_results), handedIn: false };
+    }
+
+    async fetchExamRow(uid, cid) {
+      const { data, error } = await this.client
+        .from("mock_exam_sessions")
+        .select("*")
+        .eq("user_id", uid)
+        .eq("client_session_id", cid)
+        .maybeSingle();
+      if (error) throw error;
+      return data || null;
+    }
+
+    // Queue on disk = what is unsent in memory (see writeAttemptQueue).
+    writeExamQueue(uid, cid) {
+      const key = `exam::${cid}`;
+      const run = (this._queueWrites.get(key) || Promise.resolve()).then(async () => {
+        if (!this.store || this.user?.id !== uid) return;
+        const change = this.unsentExam(cid);
+        if (!change) {
+          await this.store.delPendingExamSession(uid, cid);
+          return;
+        }
+        const { paper, ...rest } = change;
+        await this.store.putPendingExamSession(uid, cid, { ...paper, _change: rest, _run: this.realtimeClientId });
+      }).catch(() => {});
+      this._queueWrites.set(key, run);
+      run.then(() => { if (this._queueWrites.get(key) === run) this._queueWrites.delete(key); });
+      return run;
+    }
+
+    // Writes one change into the cloud's paper, only if that paper is still the one the change was
+    // laid over (updated_at). Returns { row, dropped, foreign }.
+    async uploadExamChange(uid, cid, change, { late = false } = {}) {
+      const EM = window.ExamMerge;
+      const options = this.examPlanOptions(change.paper.exam_id);
+      let row = this._cloudExams.get(cid);
+      for (let tries = 0; tries < 6; tries++) {
+        if (row === undefined) row = await this.fetchExamRow(uid, cid);
+        const plan = EM.plan(row, change, { late, ...options });
+        if (plan.dropped) return { row, dropped: true, foreign: true };
+        if (!plan.insert && !Object.keys(plan.write).length) return { row, dropped: false, foreign: plan.foreign };
+        let query;
+        if (plan.insert) {
+          query = this.client.from("mock_exam_sessions")
+            .upsert({ ...plan.write, user_id: uid }, { onConflict: "user_id,client_session_id", ignoreDuplicates: true });
+        } else {
+          for (const [q, i] of Object.entries(change.ink)) {
+            const entry = change.paper.strokes_by_question?.[q];
+            if (entry) i.tried = [...new Set([...(i.tried || []), ...this.examInkKeys(entry)])];
+          }
+          if (plan.write.duration_seconds !== undefined) change.sent = { from: Number(row.duration_seconds) || 0, to: plan.write.duration_seconds };
+          query = this.client.from("mock_exam_sessions")
+            .update(plan.write)
+            .eq("user_id", uid)
+            .eq("client_session_id", cid)
+            .eq("updated_at", row.updated_at);
+        }
+        const { data, error } = await query.select("id, status, submitted_at, updated_at");
+        if (error) throw error;
+        const saved = Array.isArray(data) ? data[0] : data;
+        if (saved) {
+          return { row: this.noteCloudExam({ ...(row || {}), ...plan.write, user_id: uid, ...saved }), dropped: false, foreign: plan.foreign };
+        }
+        row = undefined; // another device wrote first: read it again
+      }
+      throw Object.assign(new Error("這份考卷剛在另一台裝置更新，稍後再存一次"), { tryAgain: true });
+    }
+
+    // Uploads what is unsent of one paper, one upload at a time. Throws when it could not be sent (still queued).
+    sendExam(cid, { late = false } = {}) {
+      const uid = this.user.id;
+      const walKey = `e::${cid}`;
+      return this.serialUpload(walKey, async () => {
+        let change = this.pendingExamPayloads.get(cid);
+        if (!change || this.user?.id !== uid) return;
+        // The pen can move a stroke while this is on its way: send a copy of the ink as it is now.
+        const ink = { ...(change.paper.strokes_by_question || {}) };
+        for (const q of Object.keys(change.ink)) {
+          if (!ink[q]) continue;
+          const copy = JSON.parse(JSON.stringify(ink[q]));
+          this._examInkKeys.set(ink[q], this.examInkKeys(copy));
+          ink[q] = copy;
+        }
+        change = { ...change, paper: { ...change.paper, strokes_by_question: ink } };
+        this.pendingExamPayloads.delete(cid);
+        this.sendingExams.set(cid, change);
+        let done = null;
+        try {
+          try { await this._walWrites.get(walKey); } catch (_) {}
+          done = await this.uploadExamChange(uid, cid, change, { late: late || Date.now() - (change.at || 0) > 60000 });
+        } catch (err) {
+          this.sendingExams.delete(cid);
+          this.pendingExamPayloads.set(cid, window.ExamMerge.join(change, this.pendingExamPayloads.get(cid)));
+          await this.writeExamQueue(uid, cid);
+          throw err;
+        }
+        this.sendingExams.delete(cid);
+        if (done.dropped) {
+          // Handed in on another device: that paper stays. This device keeps its own copy to itself.
+          const left = window.ExamMerge.join(change, this.pendingExamPayloads.get(cid));
+          this.pendingExamPayloads.delete(cid);
+          this.examsSubmittedElsewhere.add(cid);
+          try { await this.store?.setKV(`kept_exam::${uid}::${cid}`, { at: Date.now(), paper: left.paper }); } catch (_) {}
+        }
+        await this.writeExamQueue(uid, cid);
+        await this.settleExam(uid, cid, done);
+      });
+    }
+
+    async settleExam(uid, cid, { row, dropped, foreign }) {
+      if (!row) return;
+      const record = this._examRecordOf.get(cid);
+      if (!dropped) this.adoptCloudExam(record, row);
+      try { await this.store?.putExamSession(uid, cid, this.shownExam(row, cid)); } catch (_) {}
+      try {
+        if (dropped) this.onExamSubmittedElsewhere(cid);
+        else if (foreign) this.onExamReplaced(cid);
+      } catch (_) {}
     }
 
     async loadMockExamSessions(targetUserIdOverride = null) {
@@ -2493,8 +2732,10 @@
           if (isMissingTableError(error)) return this.mergePendingExamSessions(targetUserId, []);
           throw error;
         }
-        if (!this.isViewingStudent() && this.store && Array.isArray(data)) {
-          for (const row of data) {
+        const own = !this.isViewingStudent() && targetUserId === this.user?.id;
+        const rows = own ? (data || []).map((row) => this.noteCloudExam(row)) : (data || []);
+        if (own && this.store) {
+          for (const row of rows) {
             if (row?.client_session_id) {
               const hasPend = await this.store.get("pending_exam_sessions", `${targetUserId}::${row.client_session_id}`);
               if (!hasPend) {
@@ -2503,7 +2744,7 @@
             }
           }
         }
-        return this.mergePendingExamSessions(targetUserId, data || []);
+        return this.mergePendingExamSessions(targetUserId, rows);
       } catch (err) {
         if (isLikelyNetworkError(err)) {
           this.isOnline = false;
@@ -2540,14 +2781,12 @@
           if (isMissingTableError(error)) return null;
           throw error;
         }
-        // Unsynced work on this device (still queued) wins over the cloud copy,
-        // except that it never turns a handed-in paper back into 作答中.
-        if (!this.isViewingStudent() && this.store) {
-          const pend = await this.store.get("pending_exam_sessions", `${targetUserId}::${clientSessionId}`);
-          if (pend) {
-            const { _queued_at, _app_version, ...pendRow } = pend;
-            return SyncManager.pickExamCopy(data, pendRow);
-          }
+        // Work not sent yet from this device goes on top of the cloud's paper.
+        if (!this.isViewingStudent() && targetUserId === this.user?.id) {
+          const row = data ? this.noteCloudExam(data) : null;
+          if (this.store) this.adoptQueuedExam(await this.store.get("pending_exam_sessions", `${targetUserId}::${clientSessionId}`));
+          const shown = this.shownExam(row, clientSessionId);
+          if (shown) return shown;
         }
         return data || (await this.store?.get("exam_sessions", `${targetUserId}::${clientSessionId}`));
       } catch (_) {
@@ -2575,21 +2814,26 @@
         subjective_score: Number((Number(session.subjective_score) || 0).toFixed(2)),
         total_score: Number((Number(session.total_score) || 0).toFixed(2)),
         max_score: Number((Number(session.max_score) || 100).toFixed(2)),
-        item_results: session.item_results && typeof session.item_results === "object" ? session.item_results : {},
-        strokes_by_question: session.strokes_by_question && typeof session.strokes_by_question === "object" ? session.strokes_by_question : {}
+        // Copies: the app goes on editing its own while this waits to be sent.
+        item_results: session.item_results && typeof session.item_results === "object" ? { ...session.item_results } : {},
+        strokes_by_question: session.strokes_by_question && typeof session.strokes_by_question === "object" ? { ...session.strokes_by_question } : {}
       };
 
       const localCopy = { ...payload, updated_at: new Date().toISOString() };
-      const seq = (this.examSeq.get(cid) || 0) + 1;
-      this.examSeq.set(cid, seq);
-      this.pendingExamPayloads.set(cid, payload);
+      const onlineNow = this.checkOnline();
+      if (!this.mockMode) {
+        const change = window.ExamMerge.diff(this._examSeen.get(session) || null, payload, (e) => this.examInkKeys(e));
+        this._examRecordOf.set(cid, session);
+        this.rememberExam(session);
+        if (change) this.pendingExamPayloads.set(cid, window.ExamMerge.join(this.pendingExamPayloads.get(cid), change));
+        else if (!this.pendingExamPayloads.has(cid)) return;
+      }
       this.store?.putExamSession(uid, cid, localCopy);
 
-      const onlineNow = this.checkOnline();
       // Write-ahead (see writeAheadKeys): queued before upload, removed after success.
       if (!this.mockMode && onlineNow) {
         this.writeAheadKeys.add(`e::${cid}`);
-        this._walWrites.set(`e::${cid}`, this.store?.putPendingExamSession(uid, cid, payload));
+        this._walWrites.set(`e::${cid}`, this.writeExamQueue(uid, cid));
       }
       if (this.mockMode) {
         if (!onlineNow) {
@@ -2608,12 +2852,16 @@
       }
 
       if (!onlineNow) {
-        this.store?.putPendingExamSession(uid, cid, payload).then(() => this.refreshPendingCount());
+        this.writeAheadKeys.delete(`e::${cid}`);
+        this.writeExamQueue(uid, cid).then(() => this.refreshPendingCount());
         return;
       }
 
       this.onStatusChange("saving", "儲存模擬考紀錄中...");
-      if (this.examSaveTimers.has(cid)) clearTimeout(this.examSaveTimers.get(cid));
+      if (this.examSaveTimers.has(cid)) {
+        clearTimeout(this.examSaveTimers.get(cid));
+        this.examSaveTimers.delete(cid);
+      }
       if (immediate) {
         this.commitMockExamSession(cid);
       } else {
@@ -2626,79 +2874,40 @@
     }
 
     async commitMockExamSession(cid) {
-      const payload = this.pendingExamPayloads.get(cid);
-      if (!payload || !this.user) return;
-      this.pendingExamPayloads.delete(cid);
+      if (!this.pendingExamPayloads.has(cid) || !this.user) return;
       const uid = this.user.id;
-      const seq = this.examSeq.get(cid);
       const walKey = `e::${cid}`;
-      const isLatest = () => this.examSeq.get(cid) === seq;
       try { await this._walWrites.get(walKey); } catch (_) {}
-      if (payload.status !== "submitted" && this.examsSubmittedElsewhere.has(cid)) {
-        this.writeAheadKeys.delete(walKey);
-        await this.store?.delPendingExamSession(uid, cid);
-        return;
-      }
 
       if (!this.checkOnline() || !this.client) {
-        if (isLatest()) {
-          this.writeAheadKeys.delete(walKey);
-          await this.store?.putPendingExamSession(uid, cid, payload);
-        }
+        this.writeAheadKeys.delete(walKey);
+        await this.writeExamQueue(uid, cid);
         await this.refreshPendingCount();
         return;
       }
 
       try {
-        const { data: savedRow, error } = await this.serialUpload(walKey, () => this.client
-          .from("mock_exam_sessions")
-          .upsert(payload, { onConflict: "user_id,client_session_id" })
-          .select("status")
-          .maybeSingle());
-        if (!error && payload.status === "in_progress" && savedRow?.status === "submitted") {
-          // The database kept the handed-in paper (see 20261211_keep_submitted_exam.sql).
-          // Stop this device from treating it as still in progress.
-          this.examsSubmittedElsewhere.add(cid);
-          this.writeAheadKeys.delete(walKey);
-          await this.store?.delPendingExamSession(uid, cid);
-          await this.refreshPendingCount();
-          this.onExamSubmittedElsewhere(cid);
-          return;
-        }
-        if (error) {
-          if (isMissingTableError(error)) {
-            this.lastSyncError = this.formatSyncError(error);
-            if (isLatest()) {
-              this.writeAheadKeys.delete(walKey);
-              await this.store?.putPendingExamSession(uid, cid, payload);
-            }
-            await this.refreshPendingCount();
-            return;
-          }
-          throw error;
-        }
-        if (isLatest()) {
-          await this.store?.delPendingExamSession(uid, cid);
-          this.writeAheadKeys.delete(walKey);
-          this._walWrites.delete(walKey);
-        }
+        await this.sendExam(cid);
         this.lastSyncError = null;
-        await this.refreshPendingCount();
       } catch (err) {
         if (isLikelyNetworkError(err)) {
           this.isOnline = false;
           if (typeof navigator !== "undefined" && navigator.onLine !== false) {
             this.scheduleReplayRetry();
           }
+        } else if (err?.tryAgain) {
+          this.scheduleReplayRetry();
         } else {
           this.lastSyncError = this.formatSyncError(err);
         }
-        if (isLatest()) {
-          this.writeAheadKeys.delete(walKey);
-          await this.store?.putPendingExamSession(uid, cid, payload);
-        }
-        await this.refreshPendingCount();
+        // Stays queued, now counted as pending.
+        this.writeAheadKeys.delete(walKey);
       }
+      if (!this.unsentExam(cid)) {
+        this.writeAheadKeys.delete(walKey);
+        this._walWrites.delete(walKey);
+      }
+      await this.refreshPendingCount();
     }
 
     // ------------------------------------------------------------------------
