@@ -28,21 +28,23 @@
     localStorage.setItem("quiz_bank_account_settings_v1::u1", JSON.stringify(set.account));
     localStorage.setItem("quiz_dock_tour_seen_v1", "1");
     const q = (id, n, stem, extra) => ({
-      id, subject_id: "s1", chapter_id: "c1", row_id: "r1", sort_order: n, is_active: true, review_status: "published",
-      title: "", stem, options: [], answer_keys: [], tags: [], answer_text: "2", difficulty: 2, version: 1,
-      solution: { final_answer: "略", prerequisite_concepts: ["測試"], thinking_strategy: ["測試"], detailed_steps: [] }, ...extra
+      id, subject_id: "s1", chapter_id: "c1", row_id: "r1", variant_label: "", label: "測試 " + n, sort_order: n,
+      question_type: "free_response", has_visual: false, tags: [], stem_html: stem, given_text: "", svg_markup: "",
+      options: [], answer_text: "0.600", answer_keys: [], is_active: true, version: 1, is_exam_only: false, review_status: "published",
+      solution: { final_answer: "0.600", prerequisite_concepts: ["測試"], thinking_strategy: ["測試"], core_formulas: [], steps: [{ title: "Step 1", body: "測試" }] }, ...extra
     });
     window.__QUIZ_MOCK__ = {
       user: { id: "u1", email: "test@example.com" },
       profile: { id: "u1", email: "test@example.com", display_name: "測試", role: "student", allowed_subjects: null },
+      get remoteVersion() { return window.CHEM_CONFIG?.APP_VERSION; },
       attempts: [], revisions: [], examSessions: [],
       bundle: {
         subjects: [{ id: "s1", name: "測試科目", title: "測試科目", sort_order: 1, is_active: true }],
-        chapters: [{ id: "c1", subject_id: "s1", title: "測試章", name: "測試章", sort_order: 1, is_active: true }],
-        concept_rows: [{ id: "r1", chapter_id: "c1", title: "凝固點下降", sort_order: 1, is_active: true }],
+        chapters: [{ id: "c1", subject_id: "s1", code: "CH 0", title: "測試章", subtitle: "", description: "", checks: [], overview: [], sort_order: 1, is_active: true }],
+        concept_rows: [{ id: "r1", chapter_id: "c1", cat_id: 1, cat_short: "", title: "凝固點下降", summary: "", sort_order: 1, is_active: true }],
         questions: [
           q("t1", 1, "$0.100\\ m$ 的乙酸溶於苯，測得 $\\Delta T_f = 0.307\\ ^\\circ\\text{C}$。已知苯的 $K_f = 5.12\\ ^\\circ\\text{C}/m$，求凡特何夫因子 $i$。"),
-          q("t2", 2, "下列何者是 $1.8\\times10^{-5}$ 的平方根？", { type: "single", answer_keys: ["A"], options: [{ key: "A", text: "$4.2\\times10^{-3}$" }, { key: "B", text: "$9.0\\times10^{-6}$" }] })
+q("t2", 2, "下列何者是 $1.8\\times10^{-5}$ 的平方根？", { question_type: "single_choice", answer_text: "(A)", answer_keys: ["A"], options: ["(A) $4.2\\times10^{-3}$", "(B) $9.0\\times10^{-6}$"] })
         ],
         mock_exams: []
       }
