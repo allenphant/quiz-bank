@@ -445,7 +445,7 @@
       const one = cat().questions.find((q) => q.id === "ch2_gas_q01") || cat().questions.find((q) => q.answer_keys?.length);
       const file = (word) => {
         const mk = (n) => { const q = { ...one, id: "imp_q" + n, chapter_id: "imp_c", row_id: "imp_r", sort_order: n, stem_html: `${word} $x^2+${n}$`, review_status: "draft", is_exam_only: false }; ["updated_at", "created_at", "reviewed_at", "legacy_chapter_id", "legacy_question_no"].forEach((k) => delete q[k]); return q; };
-        return { subjects: [{ id: "imp_s", name: "匯入科目", title: "匯入科目", is_active: true, grant_new_students: false, sort_order: 50 }], chapters: [{ id: "imp_c", subject_id: "imp_s", code: "第 1 章", title: "匯入的章節", is_active: true, sort_order: 1 }],
+        return { subjects: [{ id: "imp_s", title: "匯入科目", is_active: true, grant_new_students: false, sort_order: 50 }], chapters: [{ id: "imp_c", subject_id: "imp_s", code: "第 1 章", title: "匯入的章節", is_active: true, sort_order: 1 }],
           concept_rows: [{ id: "imp_r", chapter_id: "imp_c", title: "匯入的觀念", cat_id: 1, cat_short: "匯入", summary: "", is_active: true, sort_order: 1, subject_id: "imp_s" }], questions: [mk(1), mk(2), mk(3)] };
       };
       const choose = (b) => { const i = $("#seedImportFileInput"), dt = new DataTransfer(); dt.items.add(new File([JSON.stringify(b)], "x.json", { type: "application/json" })); i.files = dt.files; i.dispatchEvent(new Event("change")); };
