@@ -171,12 +171,19 @@
             copyText: check.lines.join("\n"),
             copyLabel: "複製清單"
           })) return;
+          const overlap = this.sync.importOverlap(bundle).questions.size;
+          if (overlap && !await UI.confirm({
+            title: `${overlap} 題已經在題庫裡`,
+            message: `這份 JSON 的 ${bundle.questions.length} 題裡，有 ${overlap} 題題庫裡已經有了。繼續的話，這幾題的題目和詳解會換成檔案裡的內容，你在網站上改過的字也會被蓋掉。\n\n發行狀態、章節和考卷有沒有打開，都不會變。`,
+            okText: "更新內容",
+            cancelText: "先不要匯入"
+          })) return;
           const res = await this.sync.importSeedBundle(bundle);
           let removedMsg = "";
           const stale = res.staleQuestionIds || [];
           if (stale.length && await UI.confirm({
             title: `下架 ${stale.length} 題？`,
-            message: `這份 JSON 裡少了 ${stale.length} 題目前上架中的題目（同一科目）。\n\n`
+            message: `這份 JSON 有的章節裡，題庫現在多了 ${stale.length} 題上架中的題目，檔案裡沒有。\n\n`
               + "要把這些題目下架嗎？作答紀錄和筆跡都會保留，之後可以在題庫管理按「恢復」。\n\n"
               + "如果這份 JSON 本來就只有部分題目，請按「不要下架」。",
             okText: "下架",
@@ -188,7 +195,8 @@
           await this.refresh();
           const trialN = bundle.questions.filter((q) => this.sync.catalog.byQuestionId.get(String(q.id))?.review_status === "draft").length;
           const trialMsg = trialN ? `，其中 ${trialN} 題在試寫區，通過才會發行給學生` : "";
-          this.showToast(`已匯入 ${res.questions} 題${removedMsg}${trialMsg}（遷移舊作答 ${res.migrated} 筆）`);
+          const updatedMsg = res.updated ? `（${res.updated} 題本來就有，更新了內容，發行狀態沒變）` : "";
+          this.showToast(`已匯入 ${res.questions} 題${updatedMsg}${removedMsg}${trialMsg}${res.migrated ? `（遷移舊作答 ${res.migrated} 筆）` : ""}`);
         } catch (err) {
           UI.toastError("匯入失敗", err);
         }
