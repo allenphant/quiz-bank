@@ -1117,6 +1117,7 @@ button {
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface-muted);
+  color: var(--fg);
   font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -5617,6 +5618,7 @@ textarea.ui-dialog-input { min-height: 88px; resize: vertical; }
   min-width: 20px; padding: 0 6px; border-radius: 999px; font-size: 12px; line-height: 20px;
   background: var(--warn-bg); color: var(--warn);
 }
+.vc-tab.active .vc-tab-count { background: var(--primary-fg); color: var(--primary); }
 .vc-empty { text-align: center; padding: 40px 12px; color: var(--fg-muted); }
 .vc-empty p { margin: 6px 0; }
 .vc-muted { color: var(--fg-muted); font-size: 13px; }
