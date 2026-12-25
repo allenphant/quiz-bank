@@ -2150,7 +2150,11 @@
       return;
     }
     const amount = Number(row?.amount) || 0;
-    if (!row || amount <= 0) return;
+    if (!row || amount <= 0) {
+      // No coin for the question itself (it gives one only once), but 訂正成功 may have come in.
+      refreshTokens().catch(() => {});
+      return;
+    }
     markTokenShown(uid, row.id);
     // Keep showing the old balance on the avatar until the coin lands on it.
     const shownBefore = currentTokenBalanceText();
