@@ -4068,6 +4068,20 @@
       return true;
     }
 
+    // What the bank has already of a file's rows. A second import may bring newer text, but never
+    // changes what students can see: 發行狀態 and 開關 stay as they are now.
+    importOverlap(bundle) {
+      const here = {
+        subjects: this.catalog.bySubjectId, chapters: this.catalog.byChapterId, concept_rows: this.catalog.byRowId,
+        questions: this.catalog.byQuestionId, mock_exams: this.catalog.byMockExamId
+      };
+      const out = {};
+      for (const [table, map] of Object.entries(here)) {
+        out[table] = new Set((Array.isArray(bundle?.[table]) ? bundle[table] : []).map((r) => String(r?.id)).filter((id) => map?.has(id)));
+      }
+      return out;
+    }
+
     async importSeedBundle(bundle) {
       if (!this.isTeacher()) throw new Error("僅管理員可匯入題庫");
       if (!this.requireOnline("匯入題庫資料")) throw new Error("離線模式無法匯入題庫");
@@ -4101,22 +4115,44 @@
         });
       }
 
-      // Questions that are live now, in the subjects this file covers, but missing from the file.
-      // Returned to the caller, which asks before taking them down (the file may be partial on purpose).
-      const bundleSubjectIds = new Set(bundle.subjects.map((s) => String(s.id)));
+      // Questions that are live now, in the chapters this file has questions for, but missing from the
+      // file. Returned to the caller, which asks before taking them down. Other chapters of the subject
+      // are left out: a file usually brings a few new chapters, not the whole subject.
+      const bundleChapterIds = new Set(bundle.questions.map((q) => String(q.chapter_id)));
       const bundleQuestionIds = new Set(bundle.questions.map((q) => String(q.id)));
       const staleQuestionIds = (this.catalog.questions || [])
         .filter((q) => q.is_active !== false
-          && bundleSubjectIds.has(String(q.subject_id))
+          && bundleChapterIds.has(String(q.chapter_id))
           && !bundleQuestionIds.has(String(q.id)))
         .map((q) => q.id);
 
+      // Read what is there now, not what this page loaded earlier: something may have been published since.
+      await this.loadCatalog(true);
+      const known = this.importOverlap(bundle);
+      const KEEP = ["is_active", "review_status", "review_note", "reviewed_at", "grant_new_students"];
       let written = 0;
       for (const st of steps) {
         if (!st.rows.length) continue;
+        // One request takes one set of columns, so rows that exist already go separately, and so do
+        // rows whose file has other columns (a missing column would be written as empty).
+        const groups = new Map();
+        for (const row of st.rows) {
+          let r = row;
+          if (known[st.table].has(String(row.id))) {
+            r = { ...row };
+            KEEP.forEach((k) => { delete r[k]; });
+          }
+          const cols = Object.keys(r).sort().join();
+          if (!groups.has(cols)) groups.set(cols, []);
+          groups.get(cols).push(r);
+        }
         const chunkSize = 25;
-        for (let i = 0; i < st.rows.length; i += chunkSize) {
-          const chunk = st.rows.slice(i, i + chunkSize);
+        const chunks = [...groups.values()].flatMap((rows) => {
+          const out = [];
+          for (let i = 0; i < rows.length; i += chunkSize) out.push(rows.slice(i, i + chunkSize));
+          return out;
+        });
+        for (const chunk of chunks) {
           const { error } = await this.client
             .from(st.table)
             .upsert(chunk, { onConflict: "id" });
@@ -4139,7 +4175,7 @@
       } catch (_) {}
 
       await this.loadCatalog(true);
-      return { questions: bundle.questions.length, migrated, staleQuestionIds };
+      return { questions: bundle.questions.length, updated: known.questions.size, migrated, staleQuestionIds };
     }
 
     // Soft-take-down many questions at once (attempts and ink are kept; "恢復" brings one back).
