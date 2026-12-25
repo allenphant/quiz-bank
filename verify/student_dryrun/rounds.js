@@ -455,7 +455,7 @@
     const log = (window.__DRY_LOG__ || []).filter((l) => !/^(req|busy)$/.test(l.kind) && !/ResizeObserver loop/.test(l.x)).slice(-12);
     say(`-- log`); log.forEach((l) => say(`${l.at} ${l.kind}: ${l.x.slice(0, 220)}`));
     say(`formulas on screen: ${$$(".katex").length}, broken ${$$(".katex-error, .formula-broken").length}`);
-    const p = document.createElement("section"); p.id = "dryOut"; p.style.cssText = "position:fixed;left:0;right:0;bottom:0;max-height:100vh;z-index:2147483647;background:#fff;color:#111;font:12px/1.4 monospace;overflow:auto;white-space:pre-wrap;padding:8px;border-top:3px solid #111";
+    const p = document.createElement("section"); p.id = "dryOut"; p.style.cssText = "position:fixed;left:0;right:0;bottom:0;max-height:100vh;z-index:2147483647;background:#fff;color:#111;font:12px/1.4 monospace;overflow:auto;white-space:pre-wrap;padding:8px;border-top:3px solid #111" + (lines.length > 50 ? ";font-size:9.5px;line-height:1.3;columns:2;word-break:break-all" : "");
     for (const l of [`RUN ${name}: ${bad ? bad + " BAD" : "all OK"}, ${Math.round((Date.now() - t0) / 1000)} s, ${innerWidth}x${innerHeight}`, ...lines, "RUN DONE"]) { const d = document.createElement("p"); d.style.margin = 0; d.textContent = l; p.appendChild(d); }
     // Only the result is read out by a test tool; the app stays on screen for a picture.
     [...document.body.children].forEach((e) => e.setAttribute("aria-hidden", "true"));
