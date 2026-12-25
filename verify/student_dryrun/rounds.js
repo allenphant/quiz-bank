@@ -435,7 +435,7 @@
       await step("斷網開單字", async () => { await go("vocab", "viewVocab"); await nap(1500); });
       await step("斷網寫題目", async () => { await go("subjects", "viewSubjects"); await chapter("選修化學", "氣體"); await press(() => $("button.enter-ch-btn", $$("#chapterGrid article").find((a) => /氣體/.test(a.textContent)))); await inView("viewWorkspace"); await until(() => cards().length, "cards"); await nap(900); const c = cards().filter((x) => $("[data-reveal-confirm]", x) && !$("[data-sol-panel]:not(.hidden)", x)).pop(); $(".opt-btn", c)?.click(); await nap(1200); });
       await step("恢復連線", async () => { window.__DRY_OFFLINE__ = false; Object.defineProperty(navigator, "onLine", { value: true, configurable: true }); window.dispatchEvent(new Event("online")); await nap(7000); });
-      await step("登出", async () => { await back("viewSubjects"); await press(() => $$(".app-menu-btn").find(vis)); await nap(300); await press("#appDrawer .logout-btn"); await nap(1500); if (dialog()) { say("     問的話：" + dialog().innerText.replace(/\s+/g, " ")); $("[data-ui-ok]").click(); await nap(2500); } });
+      if (par.get("out") === "1") await step("登出", async () => { await back("viewSubjects"); await press(() => $$(".app-menu-btn").find(vis)); await nap(300); await press("#appDrawer .logout-btn"); await nap(1500); if (dialog()) { say("     問的話：" + dialog().innerText.replace(/\s+/g, " ")); $("[data-ui-ok]").click(); await nap(2500); } });
     },
     // The student before anything is published: ?as=1&drafts=1&reset=1&run=closed
     async closed() {
