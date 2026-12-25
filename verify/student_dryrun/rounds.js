@@ -415,7 +415,7 @@
       await step("錯題本有題目", async () => { await back("viewSubjects"); await go("mistakes", "viewFilter"); });
       await step("從錯題本練習", async () => { await press("#startFilteredPracticeBtn"); await nap(700); if (dialog()) { say("     問的話：" + dialog().innerText.replace(/\s+/g, " ")); $("[data-ui-ok]").click(); } await inView("viewWorkspace"); await until(() => cards().length, "cards"); await nap(900); });
       await step("開新空白重練", async () => { await press(() => $$('[data-action="new-retry"]').find(vis)); await nap(1500); if (dialog()) { say("     問的話：" + dialog().innerText.replace(/\s+/g, " ")); $("[data-ui-ok]").click(); await nap(1500); } });
-      await step("重練答對", async () => { const c = cards().find((x) => $("[data-reveal-confirm]", x)); await answer(c, true); c.scrollIntoView(); });
+      await step("重練答對", async () => { const c = cards().find((x) => $("[data-reveal-confirm]", x)); await answer(c, true); const t = await until(() => /訂正成功/.test($("#toastText")?.textContent || "") && $("#toastText").textContent, "訂正成功 toast", 6000).catch(() => ""); ok("訂正成功的代幣當場就說", Boolean(t), t); c.scrollIntoView(); });
       await step("標記已攻克之後的錯題本", async () => { await press(() => $$('[data-action="mastered"]').find(vis)); await nap(500); await back("viewFilter"); });
       await step("篩選沒有結果", async () => { await back("viewSubjects"); await press("#subFilterCard"); await inView("viewFilter"); byText("#filterPanel .chip", "多選題")()?.click(); await nap(200); byText("#filterPanel .chip", "已攻克")()?.click(); await nap(300); });
       await step("模擬考列表", async () => { await back("viewSubjects"); await go("exams", "viewExams"); });
@@ -423,6 +423,7 @@
       await step("暫停", async () => { const slides = $$("#examDocStack .exam-q-slide"); $(".opt-btn", slides[0]).click(); await press(() => $("#examPauseBtn") || $("#examTimerPill") || byText("#viewExamPaper button", "暫停")(), "pause"); });
       await step("繼續、沒寫完就交卷", async () => { await press("#examResumeBtn"); await nap(400); await press("#examSubmitBtn"); await until(dialog, "question"); say("     問的話：" + dialog().innerText.replace(/\s+/g, " ")); });
       await step("成績頁", async () => { $("[data-ui-ok]").click(); await until(() => $("#examDocStack .opt-btn.correct, #examDocStack .opt-btn.missed-correct"), "marked", 30000); await nap(1500); });
+      await step("題號圓點", async () => { const w = $("#examPageDots"), d = $(".ws-dot.active", w), r = d.getBoundingClientRect(), R = w.getBoundingClientRect(); ok("圓點外圈沒有被切掉", r.top - 4 >= R.top && r.bottom + 4 <= R.bottom, `${Math.round(r.top - R.top)} / ${Math.round(R.bottom - r.bottom)}，列高 ${Math.round(w.parentElement.getBoundingClientRect().height)}`); });
       await step("成績頁一題的詳解", async () => { const b = byText("#examDocStack button", "展開詳解")(); b.click(); b.scrollIntoView(); });
       await step("成績頁最下面", async () => { scrollTo(0, 1e7); });
       await step("成績頁到錯題本", async () => { scrollTo(0, 0); await press(byText("#viewExamPaper button", "前往錯題本")); await inView("viewFilter"); });
