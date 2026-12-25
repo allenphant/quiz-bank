@@ -438,6 +438,33 @@
       await step("恢復連線", async () => { window.__DRY_OFFLINE__ = false; Object.defineProperty(navigator, "onLine", { value: true, configurable: true }); window.dispatchEvent(new Event("online")); await nap(7000); });
       if (par.get("out") === "1") await step("登出", async () => { await back("viewSubjects"); await press(() => $$(".app-menu-btn").find(vis)); await nap(300); await press("#appDrawer .logout-btn"); await nap(1500); if (dialog()) { say("     問的話：" + dialog().innerText.replace(/\s+/g, " ")); $("[data-ui-ok]").click(); await nap(2500); } });
     },
+    // 題庫管理 > 匯入題庫 JSON, twice. ?as=9&reset=1&run=importer
+    async importer() {
+      await home();
+      const toastText = () => $("#toastText")?.textContent || "";
+      const one = cat().questions.find((q) => q.id === "ch2_gas_q01") || cat().questions.find((q) => q.answer_keys?.length);
+      const file = (word) => {
+        const mk = (n) => { const q = { ...one, id: "imp_q" + n, chapter_id: "imp_c", row_id: "imp_r", sort_order: n, stem_html: `${word} $x^2+${n}$`, review_status: "draft", is_exam_only: false }; ["updated_at", "created_at", "reviewed_at", "legacy_chapter_id", "legacy_question_no"].forEach((k) => delete q[k]); return q; };
+        return { subjects: [{ id: "imp_s", name: "匯入科目", title: "匯入科目", is_active: true, grant_new_students: false, sort_order: 50 }], chapters: [{ id: "imp_c", subject_id: "imp_s", code: "第 1 章", title: "匯入的章節", is_active: true, sort_order: 1 }],
+          concept_rows: [{ id: "imp_r", chapter_id: "imp_c", title: "匯入的觀念", cat_id: 1, cat_short: "匯入", summary: "", is_active: true, sort_order: 1, subject_id: "imp_s" }], questions: [mk(1), mk(2), mk(3)] };
+      };
+      const choose = (b) => { const i = $("#seedImportFileInput"), dt = new DataTransfer(); dt.items.add(new File([JSON.stringify(b)], "x.json", { type: "application/json" })); i.files = dt.files; i.dispatchEvent(new Event("change")); };
+      await press(() => $$(".app-menu-btn").find(vis)); await nap(300); await press('[data-go="admin"]'); await inView("viewAdmin"); await nap(1500);
+      if (!vis($('[data-tab="questions"]'))) await press("#mobileMenuBtn"); await press('[data-tab="questions"]'); await until(() => $("#qbSearchInput"), "question manager"); await nap(500);
+      const st = async () => (await db("select id, review_status, stem_html from questions where id like 'imp_%' order by id")).map((r) => r.id.slice(-1) + r.review_status[0] + r.stem_html.slice(0, 3)).join(" ");
+      choose(file("第一版"));
+      await until(() => /已匯入 3 題/.test(toastText()), "first import", 40000);
+      ok("第一次匯入：不用多問，3 題試寫", (await st()) === "1d第一版 2d第一版 3d第一版", toastText());
+      await window.__SYNC__.setQuestionReview(["imp_q1", "imp_q2"], "published");
+      $("#toastText").textContent = "";
+      choose(file("第二版")); await until(dialog, "question"); say("     問的話：" + dialog().innerText.replace(/\s+/g, " "));
+      await stopAt("dialog");
+      $("[data-ui-cancel]").click(); await nap(800);
+      ok("按「先不要匯入」：什麼都沒變", (await st()) === "1p第一版 2p第一版 3d第一版", await st());
+      choose(file("第二版")); await until(dialog, "question"); $("[data-ui-ok]").click();
+      await until(() => /已匯入 3 題/.test(toastText()), "second import", 40000);
+      ok("再匯入一次：內容換了，已發行的沒有變回試寫", (await st()) === "1p第二版 2p第二版 3d第二版", toastText());
+    },
     // The student before anything is published: ?as=1&drafts=1&reset=1&run=closed
     async closed() {
       await home();
