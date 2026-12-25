@@ -9,7 +9,7 @@
   let bad = 0;
   const say = (x) => lines.push(x);
   const ok = (label, good, info = "") => { if (!good) bad += 1; say(`${good ? "OK " : "BAD"} ${label}${info !== "" ? `  [${info}]` : ""}`); };
-  async function until(fn, what, ms = 20000) {
+  async function until(fn, what, ms = /[?&]run=tour/.test(location.search) ? 9000 : 20000) {
     const t0 = Date.now();
     for (;;) {
       let v = null; try { v = fn(); } catch (_) {}
@@ -384,7 +384,7 @@
         a.forEach((x) => say("     " + x.slice(0, 200))); if (c.length) say("     字太淡：" + c.join("；")); errs.slice(0, 3).forEach((l) => { bad += 1; say(`     ${l.kind}: ${l.x.slice(0, 200)}`); });
         if (hold && k >= skipTo) { window.__TOUR_AT__ = label; document.title = "TOUR " + k + " " + label; await new Promise((r) => { const h = (e) => { if (e.key === "F10") { e.preventDefault(); window.removeEventListener("keydown", h, true); r(); } }; window.addEventListener("keydown", h, true); }); }
       };
-      const back = async (v) => { for (let i = 0; i < 6 && view() !== v; i += 1) { const b = $$(`#${view()} .topbar button`).find((x) => vis(x) && !x.classList.contains("app-menu-btn") && /返回|首頁|章節|科目|清單|歷屆/.test(x.innerText + (x.getAttribute("aria-label") || ""))); if (!b) break; b.click(); await nap(900); if (dialog()) { $("[data-ui-ok]")?.click(); await nap(600); } if (vis($("#examPauseOverlay"))) { $("#examPauseExitBtn").click(); await nap(900); } } if (view() !== v) throw new Error("still on " + view()); };
+      const back = async (v) => { for (let i = 0; i < 6 && view() !== v; i += 1) { const b = $$(`#${view()} .topbar button`).find((x) => vis(x) && !x.matches(".app-menu-btn, .sync-pill, .avatar-menu-btn") && (/Back/.test(x.id) || /返回|首頁|章節|科目|清單|歷屆/.test(x.innerText + (x.getAttribute("aria-label") || "")))); if (!b) break; b.click(); await nap(900); if (dialog()) { $("[data-ui-ok]")?.click(); await nap(600); } if (vis($("#examPauseOverlay"))) { $("#examPauseExitBtn").click(); await nap(900); } } if (view() !== v) throw new Error("still on " + view()); };
       const go = async (key, v) => { await press(() => $$(".app-menu-btn").find(vis), "menu"); await nap(300); await press(`#appDrawerNav [data-go="${key}"]`); if (v) await inView(v); };
       const noTour = async () => { await nap(1300); const s = byText("button", "略過")() || byText("button", "之後再說")(); if (s) s.click(); };
       await home();
@@ -409,7 +409,7 @@
       await step("解題思路和箭頭", async () => { $('[data-assist-toggle="hint"]', cards()[0]).click(); });
       await step("選擇題答錯看詳解", async () => { const c = cards().find((x) => $("[data-reveal-confirm]", x)); await answer(c, false); c.scrollIntoView(); });
       await step("詳解中段", async () => { const p = $$("[data-sol-panel]").find(vis); p.scrollIntoView(); });
-      await step("目錄", async () => { await press(byText("#viewWorkspace button", "目錄")); });
+      await step("目錄", async () => { await press(".ws-nav-toc"); });
       await step("第 3 章手寫題", async () => { $("#conceptDrawer .btn.icon-only, #conceptDrawer [aria-label*=關閉]")?.click(); await nap(400); $("#conceptDrawer").classList.remove("open"); await back("viewChapters"); await press(() => $("button.enter-ch-btn", $$("#chapterGrid article").find((a) => /液態/.test(a.textContent)))); await inView("viewWorkspace"); await until(() => cards().length, "cards"); await nap(1200); });
       await step("手寫題自評答錯", async () => { let c = cards().find((x) => !$("[data-reveal-confirm]", x)); for (let i = 0; !c && i < 8; i += 1) { const f = cards()[0].dataset.qid; byText("#wsNextSet button", "下一組")().click(); await until(() => cards()[0]?.dataset.qid !== f, "next"); await nap(900); c = cards().find((x) => !$("[data-reveal-confirm]", x)); } $('.q-footer [data-action="reveal"]', c).click(); await nap(900); await press(() => $('[data-action="self-grade"][data-result="wrong"]', c)); await nap(1500); });
       await step("錯題本有題目", async () => { await back("viewSubjects"); await go("mistakes", "viewFilter"); });
