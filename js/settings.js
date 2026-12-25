@@ -757,7 +757,7 @@
       <section class="settings-card">
         <h3>本站網址</h3>
         <div class="settings-row">
-          <label>網址<span class="settings-hint">傳給學生，或在別台裝置打開</span></label>
+          <label>網址<span class="settings-hint">${sm?.isTeacher?.() ? "傳給學生，或在別台裝置打開" : "要在別台裝置打開時用"}</span></label>
           <div class="settings-inline">
             <span class="settings-site-url">${esc(siteUrl())}</span>
             <button type="button" class="btn sm primary" data-copy-site-url="1">複製</button>

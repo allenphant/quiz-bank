@@ -5001,7 +5001,9 @@ body.app-drawer-open { overflow: hidden; }
 .ws-dot.active:not(.dot-answered):not(.dot-ok):not(.dot-warn):not(.dot-err) { background: #18181b; border-color: #18181b; box-shadow: none; }
 [data-theme="dark"] .ws-dot { background: #27272a; border-color: #71717a; }
 [data-theme="dark"] .ws-dot.active:not(.dot-answered):not(.dot-ok):not(.dot-warn):not(.dot-err) { background: #fafafa; border-color: #fafafa; }
-#examPageDots { position: relative; padding: 0 6px; gap: 0; }
+/* The row scrolls sideways, which cuts off what sticks out above and below: room for the ring
+   around the dot in view and for the finger, taken back by the margin so the bar keeps its height. */
+#examPageDots { position: relative; padding: 9px 6px; margin: -9px 0; gap: 0; }
 
 /* 計時：圓角膠囊 */
 .ws-topbar .clock-pill { height: 32px; border-radius: 999px; padding: 0 12px; }
@@ -5714,7 +5716,7 @@ textarea.ui-dialog-input { min-height: 88px; resize: vertical; }
 .vc-sdot.on { background: var(--ok); }
 .vc-book-more { display: none; padding: 0 14px 14px; }
 .vc-book-row.open .vc-book-more { display: block; }
-.vc-source { margin-top: 24px; color: var(--fg-subtle); font-size: 12px; line-height: 1.6; }
+.vc-source { margin-top: 24px; color: var(--fg-muted); font-size: 12px; line-height: 1.6; }
 .vc-rem-bar {
   width: 100%; display: flex; align-items: center; gap: 8px; margin-bottom: 12px; padding: 10px 12px;
   border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); color: var(--fg-muted);
