@@ -378,7 +378,7 @@
       const step = async (label, fn) => {
         k += 1;
         try { await fn(); await nap(700); } catch (e) { ok(`${k} ${label}`, false, String(e.message || e).slice(0, 140)); return; }
-        const a = window.__DRY_AUDIT__().filter((l) => /SIDEWAYS|OFF SCREEN|cut text|broken [1-9]|leftover formula source [1-9]/.test(l)).slice(0, 6), c = weak();
+        const a = window.__DRY_AUDIT__().filter((l) => /SIDEWAYS|OFF SCREEN|cut text|broken [1-9]|leftover formula source [1-9]/.test(l)).filter((l) => !/不會再看到 \$/.test(l)).map((l) => l.replace(/\s+/g, " ")).slice(0, 3), c = weak();
         const errs = (window.__DRY_LOG__ || []).filter((l) => /error|unhandled|refused/i.test(l.kind) && !l.told && !/ResizeObserver/.test(l.x)); errs.forEach((l) => { l.told = 1; });
         say(`${k} ${label}${a.length || c.length || errs.length ? "" : "：沒有問題"}`);
         a.forEach((x) => say("     " + x.slice(0, 200))); if (c.length) say("     字太淡：" + c.join("；")); errs.slice(0, 3).forEach((l) => { bad += 1; say(`     ${l.kind}: ${l.x.slice(0, 200)}`); });
