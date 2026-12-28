@@ -825,6 +825,14 @@
         <span>切換到管理後台</span>
       </button>
     </div>
+    <!-- 只有管理員看得到（js/app.js openAppDrawer）：直接打開學員管理的新增表單 -->
+    <div class="sb-switch hidden" id="appDrawerStudents" aria-label="學員">
+      <div class="sb-label">學員</div>
+      <button type="button" class="sb-nav-btn" data-go="newStudent" id="appDrawerNewStudentBtn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M19 8v6"></path><path d="M22 11h-6"></path></svg>
+        <span>新增學員</span>
+      </button>
+    </div>
     <div class="sb-label">導覽</div>
     <nav class="sb-nav" id="appDrawerNav">
       <button type="button" class="sb-nav-btn" data-go="subjects">
@@ -900,6 +908,14 @@
           <button type="button" class="sb-nav-btn" id="adminToPracticeBtn">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
             <span class="sb-hide">切換到答題畫面</span>
+          </button>
+        </div>
+
+        <div class="sb-switch" aria-label="學員">
+          <div class="sb-label">學員</div>
+          <button type="button" class="sb-nav-btn" id="adminNewStudentBtn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M19 8v6"></path><path d="M22 11h-6"></path></svg>
+            <span class="sb-hide">新增學員</span>
           </button>
         </div>
 

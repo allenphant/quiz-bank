@@ -1685,6 +1685,12 @@
       showView("admin");
       return admin.open();
     }
+    if (go === "newStudent") {
+      if (!sync.isTeacher() || !sync.requireOnline("新增學員")) return;
+      sync.viewingStudentId = null;
+      showView("admin");
+      return admin.openNewStudent();
+    }
   }
 
   function drawerActiveKey() {
@@ -1715,6 +1721,7 @@
     document.getElementById("appDrawerName").textContent = name;
     document.getElementById("appDrawerSub").textContent = viewing ? "正在看這位學員的畫面" : (sync.user?.email || "");
     document.getElementById("appDrawerSwitch")?.classList.toggle("hidden", !sync.isTeacher());
+    document.getElementById("appDrawerStudents")?.classList.toggle("hidden", !sync.isTeacher());
     drawer.querySelector('[data-go="vocab"]')?.classList.toggle("hidden", !vocabEntryVisible());
     const active = drawerActiveKey();
     drawer.querySelectorAll("[data-go]").forEach((b) => b.classList.toggle("active", b.dataset.go === active));

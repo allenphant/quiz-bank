@@ -109,6 +109,8 @@
       this.newStudentOpen = false;
       this.newStudentResult = null;
       this.newStudentSubjects = [];
+      this.newStudentSubjectsPicked = false;
+      this.overviewLoaded = false;
       this.subjectModalState = null;
 
       this.bindShellEvents();
@@ -156,9 +158,11 @@
         this.renderActiveTab();
       });
 
+      document.getElementById("adminNewStudentBtn")?.addEventListener("click", () => this.openNewStudent({ reload: false }));
+
       document.getElementById("adminSubjectSelect")?.addEventListener("change", (e) => {
         this.selectedSubjectId = e.target.value;
-        this.renderActiveTab();
+        this.renderKeepingNewStudent();
       });
 
       // 儀表板的「重新整理資料」在右上角狀態圓點點開的視窗裡（js/app.js）
@@ -250,9 +254,64 @@
       await this.sync.loadCatalog(true);
       this.populateSubjectSelect();
       this.overviewData = await this.sync.fetchAdminOverview();
+      this.overviewLoaded = true;
       this.tokenData = null;
       this.checkData = null;
-      this.renderActiveTab();
+      this.renderKeepingNewStudent();
+    }
+
+    // 左側選單的「新增學員」：跳到學員管理，直接打開新增表單。
+    // The form needs only the subject list, which the practice screen already has, so it shows at
+    // once and the student list fills in under it. A form already being filled in stays as it is.
+    async openNewStudent({ reload = true } = {}) {
+      const filling = this.activeTab === "students" && document.getElementById("newStudentForm");
+      this.activeTab = "students";
+      this.updateNavState();
+      if (!filling) {
+        this.startNewStudent();
+        this.renderActiveTab();
+      }
+      this.showNewStudentForm();
+      if (!reload && this.overviewLoaded) return;
+      try {
+        await this.open("students");
+      } catch (err) {
+        UI.toastError("學員名單沒有載入", err); // the form still works
+        const wrap = document.getElementById("studentListWrap");
+        if (wrap && !this.overviewLoaded) wrap.innerHTML = `<div class="empty-state">學員名單沒有載入，請按右上角的狀態圓點，再按「重新整理資料」。</div>`;
+      }
+    }
+
+    startNewStudent() {
+      this.newStudentOpen = true;
+      this.newStudentResult = null;
+      this.newStudentSubjects = this.defaultNewStudentSubjects();
+      this.newStudentSubjectsPicked = false;
+    }
+
+    defaultNewStudentSubjects() {
+      return this.getAllSubjects().filter((s) => s.grant_new_students).map((s) => s.id);
+    }
+
+    showNewStudentForm() {
+      const form = document.getElementById("newStudentForm");
+      if (!form) return;
+      form.scrollIntoView?.({ block: "start" });
+      const empty = [...form.querySelectorAll("input[required]")].find((el) => !el.value);
+      empty?.focus({ preventScroll: true });
+    }
+
+    // Draws the tab again, but leaves the 新增學員 form alone while it is open, so half-typed
+    // text and the keyboard stay (重新整理, 篩選科目, 停用, 恢復).
+    renderKeepingNewStudent() {
+      if (this.activeTab !== "students" || !document.getElementById("newStudentForm")) {
+        this.renderActiveTab();
+        return;
+      }
+      if (!this.newStudentSubjectsPicked) this.newStudentSubjects = this.defaultNewStudentSubjects();
+      const summary = document.getElementById("newStudentSubSummary");
+      if (summary) summary.innerHTML = this.subjectSummaryHtml(this.newStudentSubjects);
+      this.refreshStudentList();
     }
 
     populateSubjectSelect() {
@@ -1245,7 +1304,6 @@
     }
 
     buildStudentsHtml() {
-      const archivedCount = (this.overviewData.students || []).filter((s) => s.role === "student" && s.is_archived).length;
       return `
         <div class="panel-card">
           <div class="panel-head">
@@ -1259,11 +1317,7 @@
             </div>
           </div>
           <div id="newStudentWrap">${this.buildNewStudentHtml()}</div>
-          ${archivedCount ? `
-            <label class="account-archived-toggle">
-              <input type="checkbox" id="showArchivedChk" ${this.showArchived ? "checked" : ""}>
-              <span>顯示已停用的學員（${archivedCount}）</span>
-            </label>` : ""}
+          <div id="studentArchivedWrap">${this.buildArchivedToggleHtml()}</div>
           <div id="studentListWrap">${this.buildStudentListHtml()}</div>
           <div class="stu-footnote">
             停用的學員不能登入，作答紀錄、筆跡和模考都會保留，隨時可以按「恢復」。老師與題庫帳號請到 Supabase 後台管理。
@@ -1272,7 +1326,17 @@
       `;
     }
 
+    buildArchivedToggleHtml() {
+      const n = (this.overviewData.students || []).filter((s) => s.role === "student" && s.is_archived).length;
+      return n ? `
+            <label class="account-archived-toggle">
+              <input type="checkbox" id="showArchivedChk" ${this.showArchived ? "checked" : ""}>
+              <span>顯示已停用的學員（${n}）</span>
+            </label>` : "";
+    }
+
     buildStudentListHtml() {
+      if (!this.overviewLoaded) return `<div class="empty-state">正在載入學員名單…</div>`;
       const practiceQs = this.getScopedQuestions().filter((q) => q.is_active !== false && !q.is_exam_only && this.sync.isQuestionPublished(q));
       const scopeSub = this.selectedSubjectId;
       const term = this.studentSearch.trim().toLowerCase();
@@ -1422,6 +1486,10 @@
           <div>名稱：${F.escapeHtml(r.display_name || "—")}</div>
           <div>帳號：<code>${F.escapeHtml(r.email)}</code></div>
           <div>密碼：<code>${F.escapeHtml(r.password)}</code></div>
+          <div class="account-result-actions">
+            <button type="button" class="btn sm" id="newStudentCopyBtn">複製帳號和密碼</button>
+            <button type="button" class="btn sm" id="newStudentDoneBtn">關閉</button>
+          </div>
           <div class="account-hint">關掉這個區塊後就看不到這組密碼了；忘記的話可以再按「重設密碼」。</div>
         </div>` : "";
       if (!this.newStudentOpen) return resultHtml;
@@ -1565,6 +1633,8 @@
       const wrap = document.getElementById("studentListWrap");
       if (!wrap) return;
       wrap.innerHTML = this.buildStudentListHtml();
+      const archived = document.getElementById("studentArchivedWrap");
+      if (archived) archived.innerHTML = this.buildArchivedToggleHtml();
       this.bindStudentRowEvents();
     }
 
@@ -1573,15 +1643,17 @@
         this.studentSearch = e.target.value;
         this.refreshStudentList(); // 只重畫名單，新增學員表單裡填到一半的資料不會被清掉
       });
-      document.getElementById("showArchivedChk")?.addEventListener("change", (e) => {
+      document.getElementById("studentArchivedWrap")?.addEventListener("change", (e) => {
+        if (e.target.id !== "showArchivedChk") return;
         this.showArchived = e.target.checked;
         this.refreshStudentList();
       });
       document.getElementById("newStudentToggleBtn")?.addEventListener("click", () => {
-        this.newStudentOpen = !this.newStudentOpen;
-        this.newStudentResult = null;
         if (this.newStudentOpen) {
-          this.newStudentSubjects = this.getAllSubjects().filter((s) => s.grant_new_students).map((s) => s.id);
+          this.newStudentOpen = false;
+          this.newStudentResult = null;
+        } else {
+          this.startNewStudent();
         }
         this.renderActiveTab();
       });
@@ -1590,6 +1662,16 @@
     }
 
     bindNewStudentFormEvents() {
+      document.getElementById("newStudentCopyBtn")?.addEventListener("click", async () => {
+        const r = this.newStudentResult;
+        if (!r) return;
+        const ok = await UI.copyText(`帳號：${r.email}\n密碼：${r.password}`);
+        this.showToast(ok ? "已複製帳號和密碼" : "沒有複製成功，請長按上面的帳號和密碼自己複製");
+      });
+      document.getElementById("newStudentDoneBtn")?.addEventListener("click", () => {
+        this.newStudentResult = null;
+        this.renderActiveTab();
+      });
       document.getElementById("newStudentCancelBtn")?.addEventListener("click", () => {
         this.newStudentOpen = false;
         this.renderActiveTab();
@@ -1605,6 +1687,7 @@
           selected: this.newStudentSubjects || [],
           onSave: async (ids) => {
             this.newStudentSubjects = ids;
+            this.newStudentSubjectsPicked = true;
             const el = document.getElementById("newStudentSubSummary");
             if (el) el.innerHTML = this.subjectSummaryHtml(ids);
           }
@@ -1624,14 +1707,23 @@
         window.withButtonLoading(btn, async () => {
           try {
             await this.sync.manageAccount("create", payload);
-            this.newStudentOpen = false;
-            this.newStudentResult = { display_name: payload.display_name, email: payload.email, password: payload.password };
-            await this.sync.fetchStudents();
-            this.overviewData.students = this.sync.students;
-            this.renderActiveTab();
-            this.showToast("已建立學員帳號");
           } catch (err) {
             UI.toastError("建立失敗", err);
+            return;
+          }
+          // The account exists from here on: show its password first, so a failed reload of the
+          // list can't hide it or read as 建立失敗.
+          this.newStudentOpen = false;
+          this.newStudentResult = { display_name: payload.display_name, email: payload.email, password: payload.password };
+          this.renderActiveTab();
+          document.querySelector("#newStudentWrap .account-result")?.scrollIntoView?.({ block: "start" });
+          this.showToast("已建立學員帳號");
+          try {
+            await this.sync.fetchStudents();
+            this.overviewData.students = this.sync.students;
+            this.refreshStudentList();
+          } catch (err) {
+            UI.toastError("帳號已建立，但名單沒有更新", err);
           }
         });
       });
@@ -1726,7 +1818,7 @@
               } else {
                 await this.sync.fetchStudents();
                 this.overviewData.students = this.sync.students;
-                this.renderActiveTab();
+                this.renderKeepingNewStudent();
                 this.showToast(act === "disable" ? `已停用「${name}」` : `已恢復「${name}」`);
               }
             } catch (err) {
