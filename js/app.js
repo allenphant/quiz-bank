@@ -8,6 +8,7 @@
  */
 (function () {
   const F = window.ChemFormat;
+  const SK = window.SubjectKind;
   const THEME_KEY = "quiz_bank_theme_v4";
 
   const SUN_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></svg>`;
@@ -19,6 +20,7 @@
   const state = {
     view: "login", // login | subjects | chapters | filter | workspace | admin
     currentSubjectId: null,
+    subjectKind: "", // 科目 list: the kind chosen above it ("" = 全部)
     currentChapterId: null,
     attempts: {}, // question_id -> attempt metadata (+ loaded strokes when opened)
 
@@ -1922,13 +1924,44 @@
       refreshVocabEntry().catch(() => {});
     } catch (_) {}
 
+    renderSubjectGrid(subjects, scopedQs, allScopedQs);
+  }
+
+  // 科目 cards with the row of kinds above them (全部、化學、物理…). The row only comes up when
+  // there is something to choose: four subjects or more, of two kinds or more. The choice stays
+  // until the app is closed; one that no longer fits the subjects shown falls back to 全部.
+  const SUBJECT_FILTER_MIN = 4;
+  function renderSubjectGrid(subjects, scopedQs, allScopedQs) {
     const grid = document.getElementById("subjectGrid");
+    const bar = document.getElementById("subjectKinds");
+    const groups = SK.groups(subjects);
+    const filterOn = subjects.length >= SUBJECT_FILTER_MIN && groups.length > 1;
+    const picked = filterOn && groups.some((g) => g.kind.key === state.subjectKind) ? state.subjectKind : "";
+    bar.classList.toggle("hidden", !filterOn);
+    const chip = (key, icon, label, count) => `
+      <button type="button" class="quick-chip" data-kind="${key}"${key ? ` data-subject-kind="${key}"` : ""} aria-pressed="${key === picked}">
+        ${icon ? `<span class="quick-chip-icon" aria-hidden="true">${icon}</span>` : ""}
+        <span class="quick-chip-label">${label}</span>
+        <span class="quick-chip-count">${count}</span>
+      </button>`;
+    bar.innerHTML = filterOn
+      ? chip("", "", "全部", subjects.length) + groups.map((g) => chip(g.kind.key, SK.svg(g.kind, 16), g.kind.label, g.count)).join("")
+      : "";
+    bar.querySelectorAll("[data-kind]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        // A second tap on the chosen kind goes back to 全部.
+        state.subjectKind = btn.dataset.kind === picked ? "" : btn.dataset.kind;
+        renderSubjectGrid(subjects, scopedQs, allScopedQs);
+        bar.querySelector(`[data-kind="${state.subjectKind}"]`)?.focus({ preventScroll: true });
+      });
+    });
+
     if (subjects.length === 0) {
       grid.innerHTML = `<div class="empty-state">目前尚未開放任何科目或尚未匯入題庫，請聯繫管理員設定。</div>`;
       return;
     }
 
-    grid.innerHTML = subjects.map((sub) => {
+    grid.innerHTML = subjects.filter((sub) => !picked || SK.groupOf(sub).key === picked).map((sub) => {
       const subQs = scopedQs.filter((q) => q.subject_id === sub.id);
       const done = subQs.filter((q) => isAttemptDone(state.attempts[q.id])).length;
       const pct = subQs.length ? Math.round((done / subQs.length) * 100) : 0;
@@ -1939,7 +1972,7 @@
             ${sub.subtitle ? `<span class="badge dark">${F.escapeHtml(sub.subtitle)}</span>` : "<span></span>"}
             <span class="badge">${sync.visibleChapters(sub).length} 章節・${subQs.length} 題</span>
           </div>
-          <h3>${F.escapeHtml(sub.title)}</h3>
+          <div class="hub-card-title">${SK.iconHtml(sub)}<h3>${F.escapeHtml(sub.title)}</h3></div>
           <p class="desc">${F.escapeHtml(sub.description || "")}</p>
           <div>
             <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
@@ -2780,7 +2813,7 @@
       }).join("");
       const name = String(sub.title || "").replace(/^歷屆試題・/, "");
       return `
-        <h3 class="section-label">${F.escapeHtml(name)}</h3>
+        <h3 class="section-label with-icon">${SK.iconHtml(sub, "sm")}${F.escapeHtml(name)}</h3>
         <div class="card-grid">${cards}</div>`;
     }).join("");
     root.innerHTML = blocks.trim()
@@ -2824,7 +2857,7 @@
     const chBackLabel = document.querySelector("#backToSubjectsBtn span");
     if (chBackLabel) chBackLabel.textContent = sync.isPastPaperSubject(sub) ? "歷屆試題" : "科目";
     document.getElementById("chHubSub").textContent = sub.subtitle || "";
-    document.getElementById("chHubHeading").textContent = sub.title;
+    document.getElementById("chHubHeading").innerHTML = `${SK.iconHtml(sub)}<span>${F.escapeHtml(sub.title)}</span>`;
 
     const subQs = (sync.catalog.activeQuestions || []).filter((q) => q.subject_id === sub.id);
     const allSubQs = (sync.catalog.allActiveQuestions || subQs).filter((q) => q.subject_id === sub.id);

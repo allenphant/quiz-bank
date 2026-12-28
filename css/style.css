@@ -870,6 +870,58 @@ button {
 .hub-card-top > :nth-child(2):last-child { margin-left: auto; }
 .hub-card-top > .badge { max-width: 100%; white-space: normal; }
 .hub-card h3 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.hub-card-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.hub-card-title h3 { min-width: 0; }
+
+/* 科目圖示：每一類科目一個顏色（類別在 js/subject_kind.js）。--k 是線條色，底色由它調淡 */
+[data-subject-kind] { --k: var(--fg-muted); }
+[data-subject-kind="chemistry"] { --k: #0f766e; }
+[data-subject-kind="physics"] { --k: #4338ca; }
+[data-subject-kind="biology"] { --k: #15803d; }
+[data-subject-kind="earth"] { --k: #0369a1; }
+[data-subject-kind="math"], [data-subject-kind="calculus"] { --k: #c2410c; }
+[data-subject-kind="chinese"] { --k: #be123c; }
+[data-subject-kind="english"] { --k: #7e22ce; }
+[data-subject-kind="history"] { --k: #854d0e; }
+[data-subject-kind="geography"] { --k: #4d7c0f; }
+[data-subject-kind="civics"] { --k: #475569; }
+[data-subject-kind="science"] { --k: #0e7490; }
+[data-theme="dark"] [data-subject-kind="chemistry"] { --k: #5eead4; }
+[data-theme="dark"] [data-subject-kind="physics"] { --k: #a5b4fc; }
+[data-theme="dark"] [data-subject-kind="biology"] { --k: #86efac; }
+[data-theme="dark"] [data-subject-kind="earth"] { --k: #7dd3fc; }
+[data-theme="dark"] [data-subject-kind="math"], [data-theme="dark"] [data-subject-kind="calculus"] { --k: #fdba74; }
+[data-theme="dark"] [data-subject-kind="chinese"] { --k: #fda4af; }
+[data-theme="dark"] [data-subject-kind="english"] { --k: #d8b4fe; }
+[data-theme="dark"] [data-subject-kind="history"] { --k: #fcd34d; }
+[data-theme="dark"] [data-subject-kind="geography"] { --k: #bef264; }
+[data-theme="dark"] [data-subject-kind="civics"] { --k: #cbd5e1; }
+[data-theme="dark"] [data-subject-kind="science"] { --k: #67e8f9; }
+.subject-icon {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  color: var(--k);
+  background: var(--surface-muted);
+  background: color-mix(in srgb, var(--k) 11%, var(--surface));
+}
+.subject-icon.sm { width: 26px; height: 26px; border-radius: 7px; }
+.subject-icon.sm svg { width: 16px; height: 16px; }
+.with-icon { display: flex; align-items: center; gap: 10px; }
+.section-label.with-icon { gap: 8px; }
+
+/* 首頁科目上面的篩選：按下去的那一類整顆變深 */
+.subject-kinds { margin-bottom: 14px; }
+.subject-kinds .quick-chip-icon { color: var(--k); }
+.subject-kinds .quick-chip-icon svg { width: 16px; height: 16px; }
+.subject-kinds .quick-chip[data-kind=""] { padding-left: 14px; }
+.subject-kinds .quick-chip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+.subject-kinds .quick-chip[aria-pressed="true"] .quick-chip-icon { color: inherit; }
+.subject-kinds .quick-chip[aria-pressed="true"] .quick-chip-count { background: color-mix(in srgb, var(--primary-fg) 20%, transparent); color: inherit; }
 .hub-card .desc { margin: 0; font-size: 13.5px; color: var(--fg-muted); line-height: 1.55; }
 .progress-track {
   width: 100%;
