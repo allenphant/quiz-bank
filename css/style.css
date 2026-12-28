@@ -845,12 +845,13 @@ button {
 
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: 16px;
 }
 /* 首頁「科目」下面接「練習」、歷屆試題每一科一段：段落之間留空 */
 .card-grid + .section-label { margin-top: 24px; }
 .hub-card {
+  min-width: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -863,7 +864,11 @@ button {
 @media (hover: hover) and (pointer: fine) {
   .hub-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
 }
-.hub-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* Pills stay inside the card: they go on to a next line, and one longer than the card breaks inside.
+   Two pills stand at the two ends of the row; three or more follow each other from the left. */
+.hub-card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hub-card-top > :nth-child(2):last-child { margin-left: auto; }
+.hub-card-top > .badge { max-width: 100%; white-space: normal; }
 .hub-card h3 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
 .hub-card .desc { margin: 0; font-size: 13.5px; color: var(--fg-muted); line-height: 1.55; }
 .progress-track {
