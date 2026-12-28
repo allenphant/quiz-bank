@@ -79,11 +79,10 @@
       addSpace(id) { return Boolean(areas.get(id)?.expandPad()); },
       /** One step of 復原, however many parts had ink. */
       clear() {
-        Ink.beginGesture();
-        let any = false;
-        areas.forEach((c) => { if (c.strokes.length && c.clearInk()) any = true; });
-        Ink.endGesture();
-        return any;
+        const inked = [...areas.values()].filter((c) => c.strokes.length > 0);
+        if (!inked.length) return false;
+        Ink.clearTogether(inked);
+        return true;
       },
       hasInk: () => [...areas.values()].some((c) => c.strokes.length > 0),
       destroy() { areas.forEach((c) => c.destroy()); areas.clear(); }
