@@ -1,4 +1,4 @@
-// 「清除」先問一次的測試：在正式網站打開 verify/calculator/preview.html?check=clear（老師模式再加 &teacher=1）
+// 「清除」的測試：在正式網站打開 verify/calculator/preview.html?check=clear（老師模式再加 &teacher=1）
 // Runs in the real page with made-up Pencil and finger presses. Ink is counted from the canvas pixels.
 (async () => {
   const out = [];
@@ -63,19 +63,85 @@
     await answer(false); await sleep(200);
     ok("two quick presses ask once", !box());
 
-    // 基礎觀念: only that panel is cleared
+    // The panels go with the question (Allen, Dec 29: 清除 left the 基礎觀念 notes behind)
+    const Ink = window.QuestionInkController;
+    const n = (suffix = "", pre = "p:t1") => Ink.stageRegistry.get(pre + suffix)?.strokes.length ?? -1;
+    const counts = (pre) => ["", "::concept", "::hint", "::sol"].map((x) => n(x, pre)).join();
+    const dot = (kind) => !$(`[data-assist-note-dot="${kind}"]`, q1).classList.contains("hidden");
+    const undoOnce = async () => { await sleep(500); undo.click(); await sleep(300); };
+    const cc = canvasOf('[data-assist-ink="concept"]', q1), hc = canvasOf('[data-assist-ink="hint"]', q1);
     $('[data-assist-toggle="concept"]', q1).click(); await sleep(500);
     await write('[data-assist-ink="concept"]', q1, 40);
-    const cc = canvasOf('[data-assist-ink="concept"]', q1), m1 = inked(main), c1 = inked(cc);
-    ok("the Pencil writes on 基礎觀念", c1 > 20, c1);
+    $('[data-assist-toggle="hint"]', q1).click(); await sleep(500);
+    await write('[data-assist-ink="hint"]', q1, 40);
+    const c1 = inked(cc), h1 = inked(hc);
+    ok("the Pencil writes on 基礎觀念 and 解題思路", c1 > 20 && h1 > 20 && dot("concept") && dot("hint"), `${c1} ${h1}`);
+    await write(".q-stage", q1, 60, ".q-pad");
+    const m1 = inked(main), s1 = n();
     await pressClear();
-    ok("title says 基礎觀念", title() === `清除第 1 題「基礎觀念」的${word}？`, title());
-    ok("says only this area", body().includes("只清這一區"), body());
+    ok("written on the question last: title says the question", title() === `清除第 1 題的${word}？`, title());
+    ok("says 基礎觀念 and 解題思路 go too", body().includes("基礎觀念和解題思路上的會一起清掉"), body());
+    await answer(true);
+    ok("基礎觀念 and 解題思路 are cleared with it", inked(cc) <= 2 && inked(hc) <= 2 && Math.abs(inked(main) - base) <= 2, `${inked(cc)} ${inked(hc)} ${base} → ${inked(main)}`);
+    ok("the dots on the two buttons go away", !dot("concept") && !dot("hint"));
+    await undoOnce();
+    ok("one 復原 brings all of it back", Math.abs(inked(cc) - c1) <= 2 && Math.abs(inked(hc) - h1) <= 2 && Math.abs(inked(main) - m1) <= 2, `${c1},${h1},${m1} → ${inked(cc)},${inked(hc)},${inked(main)}`);
+    await write('[data-assist-ink="concept"]', q1, 160);
+    await pressClear();
+    ok("written on 基礎觀念 last: still the whole question", title() === `清除第 1 題的${word}？`, title());
+    await answer(true);
+    ok("cleared the same way", counts() === "0,0,0,0", counts());
+    await undoOnce();
+    ok("復原 brings it back", counts() === `${s1},2,1,0`, `${s1},2,1,0 → ${counts()}`);
+    $("#dockRedo").click(); await sleep(300);
+    ok("重做 clears all of it again", counts() === "0,0,0,0", counts());
+    await undoOnce();
+
+    // Panels closed: their notes still go, and 復原 puts them back where they were
+    $('[data-assist-close="concept"]', q1).click(); $('[data-assist-close="hint"]', q1).click(); await sleep(600);
+    const noted = n("::concept");
+    await pressClear(); await answer(true);
+    ok("cleared while the panels are closed", counts() === "0,0,0,0", counts());
+    await sleep(2500);
+    const uid = teacher ? "s9" : "u1";
+    const saved = () => { const a = (window.__QUIZ_MOCK__.attempts || []).find((x) => x.user_id === uid && x.question_id === "t1"); return (teacher ? a?.teacher_strokes : a?.strokes)?.length ?? -1; };
+    ok("the saved answer has none of it left", saved() === 0, saved());
+    $('[data-assist-toggle="concept"]', q1).click(); await sleep(500);
+    ok("opened again: 基礎觀念 is empty", inked(cc) <= 2, inked(cc));
+    $('[data-assist-close="concept"]', q1).click(); await sleep(500);
+    await undoOnce();
+    $('[data-assist-toggle="concept"]', q1).click(); await sleep(600);
+    ok("復原 while closed: the notes are there when it opens", n("::concept") === noted && inked(cc) > 20 && !q1.querySelector(".ink-broken, .ink-broken-retry"), `${n("::concept")} ${inked(cc)}`);
+    await sleep(2500);
+    ok("and they are saved again", saved() === s1 + 3, `${saved()} / ${s1 + 3}`);
+
+    // Notes on 基礎觀念 only, the question in use: used to do nothing at all
+    await pressClear(); await answer(true);
+    await write('[data-assist-ink="concept"]', q1, 40);
+    scrollTo(0, document.body.scrollHeight); await sleep(700); scrollTo(0, 0); await sleep(700);
+    await pressClear();
+    ok("notes on 基礎觀念 only: it asks", Boolean(box()) && title().includes("第 1 題"), title());
+    await answer(true);
+    ok("and they are cleared", n("::concept") === 0, n("::concept"));
+
+    // 詳解 is a step of its own
+    await write(".q-stage", q1, 60, ".q-pad");
+    $('.q-footer [data-action="reveal"]', q1).click(); await sleep(900);
+    if ($("[data-sol-panel]", q1).classList.contains("hidden")) { $('[data-action="reveal-confirm"]', q1)?.click(); await sleep(900); }
+    await write(".sol-ink-stage", q1, 200);
+    await pressClear();
+    ok("written on 詳解 last: title says 詳解", title() === `清除第 1 題詳解的${word}？`, title());
+    ok("says only 詳解", body().includes("只清詳解這一區"), body());
     out.push(`     ${title()} ${body().trim()}`);
     await answer(true);
-    ok("only 基礎觀念 is cleared", inked(cc) <= 2 && inked(main) === m1, `${inked(cc)} / ${m1} → ${inked(main)}`);
-    await sleep(500); undo.click(); await sleep(250);
-    ok("復原 brings 基礎觀念 back", Math.abs(inked(cc) - c1) <= 2, `${c1} → ${inked(cc)}`);
+    ok("only 詳解 is cleared", counts() === "1,0,0,0", counts());
+    await undoOnce();
+    ok("復原 brings 詳解 back", counts() === "1,0,0,1", counts());
+    await write(".q-stage", q1, 160, ".q-pad");
+    await pressClear(); await answer(true);
+    ok("clearing the question leaves 詳解", counts() === "0,0,0,1", counts());
+    await undoOnce();
+    ok("and 復原 brings the question back", counts() === "2,0,0,1", counts());
 
     // Question 2 has its options below the writing area: one question, two canvases
     const m2 = canvasOf(".q-stage", q2), o2 = canvasOf("[data-opt-ink]", q2);
@@ -102,11 +168,40 @@
     q2.scrollIntoView({ block: "center" }); await sleep(500);
     ok("question 2 is the one cleared", inked(m2) <= 2 && inked(o2) <= 2, `${inked(m2)} ${inked(o2)}`);
 
-    // Exam toolbar untouched, and the page did not lose its toolbar
     ok("the toolbar is still one that works", !clearBtn.disabled && !document.body.classList.contains("ui-dialog-open"));
-    scrollTo(0, 0); await sleep(400);
-    await write(".q-stage", q1, 200, ".q-pad");
-    await pressClear();
+
+    // A paper: while it is on there are no panels; handed in, the panels go with the question
+    if (!teacher) {
+      const sync = window.__SYNC__, exam = { id: "x1", subject_id: "s1", title: "測試卷", time_limit_minutes: 40, total_points: 100, sections: [{ title: "一", items: [{ question_id: "t1", points: 50 }, { question_id: "t2", points: 50 }] }] };
+      sync.catalog.byMockExamId.set(exam.id, exam);
+      const open = async (cid, status) => {
+        window.__MOCK_EXAM__.openExamSession(exam.id, { id: 1, client_session_id: cid, user_id: "u1", exam_id: exam.id, attempt_no: 1, status, started_at: new Date().toISOString(), submitted_at: status === "submitted" ? new Date().toISOString() : null, duration_seconds: 0, overtime_seconds: 0, objective_score: 0, subjective_score: 0, total_score: 0, max_score: 100, item_results: {}, strokes_by_question: {} });
+        await sleep(900);
+        return [...document.querySelectorAll('#viewExamPaper .exam-q-slide')].find((el) => el.dataset.qid === "t1");
+      };
+      const examClear = $("#examDockClear"), examUndo = $("#examDockUndo");
+      const press = async () => { await sleep(500); examClear.click(); await sleep(250); };
+      let ex = await open("px", "in_progress");
+      await press();
+      ok("paper, nothing written: it does not ask", !box());
+      await write(".q-stage", ex, 60, ".q-pad");
+      await press();
+      ok("paper still on: asks, and does not speak of panels", title() === "清除這題的筆跡？" && !body().includes("基礎觀念"), `${title()} ${body()}`);
+      await answer(true);
+      ok("paper: cleared", n("", "e:px:t1") === 0, n("", "e:px:t1"));
+      examUndo.click(); await sleep(300);
+      ok("paper: 復原 brings it back", n("", "e:px:t1") === 1, n("", "e:px:t1"));
+      ex = await open("py", "submitted");
+      $('[data-assist-toggle="concept"]', ex).click(); await sleep(600);
+      await write('[data-assist-ink="concept"]', ex, 40);
+      await write(".q-stage", ex, 60, ".q-pad");
+      await press();
+      ok("handed-in paper: says 基礎觀念 goes too", body().includes("基礎觀念"), body());
+      await answer(true);
+      ok("handed-in paper: 基礎觀念 is cleared with the question", counts("e:py:t1") === "0,0,0,0", counts("e:py:t1"));
+      examUndo.click(); await sleep(300);
+      ok("handed-in paper: one 復原 brings both back", counts("e:py:t1") === "1,1,0,0", counts("e:py:t1"));
+    }
   } catch (e) { out.push("FAIL " + (e.stack || e)); }
   if (parent !== window) parent.postMessage({ calcCheck: out }, "*");
   const pre = document.createElement("pre");
