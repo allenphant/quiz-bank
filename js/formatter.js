@@ -241,11 +241,88 @@
     return found;
   }
 
+  // Math typed as plain text: a fraction like 11/7, 246×760, √2, ≈ 0.73, CO₂, T<sub>b</sub>,
+  // Kb, α. KaTeX never sees it, so it shows in the body font instead of being typeset.
+  // subject "chem" also asks for chemical formulas (NaCl, H2O) and a number with its unit
+  // (88.0 mmHg, 27℃) to be typeset; "sci" (biology, earth science) asks for formulas only.
+  // Not errors: a bond (C=C, C–H), pH = 7, a unit with no number (（atm·L/(mol·K)）),
+  // and in other subjects a unit after a number (2 m/s², 5 cm).
+  const PLAIN_ELEMENTS = new Set(("H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn " +
+    "Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pt Au Hg Tl Pb Bi Rn Ra U").split(" "));
+  const PLAIN_UPPER_SKIP = new Set(["PV", "RT", "II", "III", "IV", "VI", "VII", "SI", "NV", "VT", "PT", "HB", "CV", "NP",
+    "PS", "BC", "CD", "PC", "PB", "PA", "YB", "HC", "CFC", "HFC", "HCFC", "BHT", "PCB", "SOP", "IPCC", "PCR", "SNP", "CPU", "LCD", "NPC"]);
+  function isPlainFormula(tok, subject) {
+    const parts = tok.match(/[A-Z][a-z]?|\d+|[()]/g);
+    if (!parts || parts.join("") !== tok) return false;
+    const els = parts.filter((p) => /^[A-Z]/.test(p));
+    if (!els.length || !els.every((e) => PLAIN_ELEMENTS.has(e))) return false;
+    if (/[A-Za-z)]\d/.test(tok)) return true;                     // H2O, Ca(OH)2
+    if (subject !== "chem") return false;
+    if (els.length >= 2 && /[a-z]/.test(tok)) return true;         // NaCl, HCl
+    if (els.length === 1 && tok.length === 2) return true;         // Cl, Na
+    return els.length >= 2 && /^[A-Z()]+$/.test(tok) && !PLAIN_UPPER_SKIP.has(tok); // KOH, CO
+  }
+  const UNIT_POWER = /^(?:[kcmdμ]?m|[kmμ]?g|s|[mμd]?L|M)<sup>[−\-]?\d<\/sup>$/;
+  function findPlainMath(rest, subject) {
+    const found = [];
+    const seen = new Set();
+    const add = (expr, message) => {
+      const key = `${message}|${expr}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      found.push({ expr: expr.trim(), message });
+    };
+    let text = String(rest || "");
+    for (const m of text.matchAll(/(?:[A-Za-z\u0394)\]]{0,6})<(su[bp])>(?:(?!<\/su[bp]>)[\s\S]){0,40}<\/\1>/g)) {
+      if (UNIT_POWER.test(m[0]) && !/\d\s*$/.test(text.slice(Math.max(0, m.index - 3), m.index))) continue; // g/cm<sup>3</sup>: a unit label
+      add(m[0], "上下標是用 HTML 寫的，沒有排版（請改成 $...$）");
+    }
+    text = decodeMathEntities(text.replace(/<[A-Za-z\/!][^>]*>/g, " ").replace(/https?:\/\/\S+/g, " "));
+    const chem = subject === "chem";
+    for (const m of text.matchAll(/[A-Za-z)\]]{1,6}[\u2080-\u2089]+[A-Za-z\u2080-\u2089()]*/g)) {
+      add(m[0], "下標是用文字打的，沒有排版（請改成 $...$）");
+    }
+    for (const m of text.matchAll(/([0-9A-Za-z)\]]{1,6})([\u2070\u00b9\u00b2\u00b3\u2074-\u2079\u207a\u207b]+)/g)) {
+      // a unit's power after a number (2 m/s², 5 cm³) is plain text outside chemistry
+      // a unit's power (g/cm³, 2 m/s²) is a unit label, not a formula
+      if (/^(?:[kcmdμ]?m|[kmμ]?g|s|[mμd]?L|M)$/.test(m[1].replace(/^.*?(?=[kcmdμ]?m$|[kmμ]?g$|s$|[mμd]?L$|M$)/, "")) && /^[A-Za-zμ]{1,3}$/.test(m[1])) continue;
+      add(m[0], "上標是用文字打的，沒有排版（請改成 $...$）");
+    }
+    for (const m of text.matchAll(/√\s*[\w(（]{0,6}/g)) add(m[0], "根號是用文字打的，沒有排版");
+    for (const m of text.matchAll(/[\w.)\]]{1,8}\s*[×÷]\s*[\w.(]{1,8}/g)) add(m[0], "乘除算式是用文字打的，沒有排版");
+    for (const m of text.matchAll(/(?:[\w.)\]]{1,8}\s*)?[≒≈]\s*[−-]?\d[\d.]*/g)) add(m[0], "約等於的算式是用文字打的，沒有排版");
+    for (const m of text.matchAll(/(?<![\w./])(\d+(?:\.\d+)?|[A-Za-z\u03b1-\u03c9]?\d*[\u03b1-\u03c9])\s*\/\s*(\d+(?:\.\d+)?|[A-Za-z\u03b1-\u03c9])(?![\w./])/g)) {
+      if (!/\d/.test(m[1] + m[2]) && !/[\u03b1-\u03c9]/.test(m[0])) continue; // m/s, g/L: a unit
+      if (m[1] === "1" && /^[smgLKMhJN]$/.test(m[2])) continue; // 1/s: a unit
+      add(m[0], "分數是用斜線打的，沒有排版（請改成 \\frac）");
+    }
+    for (const m of text.matchAll(/(?<![A-Za-z])(?:\u0394[A-Za-z]{0,2}|[\u03b1-\u03b4\u03b8\u03bb\u03bd\u03c0\u03c1\u03c3\u03c9\u03a3]|\u03bc(?![A-Za-z]))(?![A-Za-z])/g)) {
+      add(m[0], "希臘字母是用文字打的，沒有排版");
+    }
+    const subVar = chem ? /(?<![A-Za-z])(\u0394?(?:K[bfaw]|Ksp|T[bf]|E_?a)|[PXY][AB])(?![A-Za-z])/g
+      : /(?<![A-Za-z])(\u0394?(?:K[bfaw]|Ksp|T[bf])|\u03bc[sk])(?![A-Za-z])/g;
+    for (const m of text.matchAll(subVar)) add(m[1], "帶下標的變數打成一般文字（例如 Kb 應為 K_b）");
+    if (subject === "chem" || subject === "sci") {
+      for (const m of text.matchAll(/(?<![A-Za-z0-9=≡–\-(])\d*((?:[A-Z][a-z]?\d*|\((?:[A-Z][a-z]?\d*)+\)\d*)+)(?![A-Za-z0-9=≡–\-])/g)) {
+        if (/\([A-Z][a-z]?\)(?!\d)/.test(m[1])) continue; // (A)(B): option labels
+        if (isPlainFormula(m[1], subject)) add(m[1], "化學式沒有排版（請改成 $\\text{...}$）");
+      }
+    }
+    if (chem) {
+      for (const m of text.matchAll(/(?<![\w.])[−-]?\d+(?:\.\d+)?(?:\s?(?:mmHg|cmHg|atm|torr|kPa|hPa|Pa|mmol|mol|mL|kg|mg|kJ|kcal|cal|nm|pm|ppm)|\s(?:g|L|M|K|J|m|s))(?![A-Za-z])/g)) {
+        add(m[0], "數字和單位沒有一起排版（例如 $88.0\\ \\text{mmHg}$）");
+      }
+      for (const m of text.matchAll(/(?<![·⋅/(（])[−-]?[\d.]*\s?(?:°C|℃)/g)) add(m[0], "溫度單位沒有排版（例如 $27^\\circ\\text{C}$）"); // J/(g·°C) is a unit label
+      for (const m of text.matchAll(/(?<![A-Za-z])(?!pH\b)([A-Za-z])\s*=\s*[−-]?\d/g)) add(m[0], "等式是用文字打的，沒有排版");
+    }
+    return found;
+  }
+
   // Every formula problem in one rich-text field, found the same way formatRichText
   // finds formulas: [{ expr, message }]. Two kinds: a formula KaTeX cannot typeset (red
   // in the app), and math-looking text outside $...$ that is never typeset at all.
   // Used by the teacher's 檢查公式 scan, the JSON import check and verify/render_check.
-  function findMathErrors(raw) {
+  function findMathErrors(raw, subject = "") {
     const found = [];
     if (!raw) return found;
     const check = (expr) => {
@@ -264,6 +341,8 @@
     });
     const rest = out.replace(/@@MATH@@|@@ESC_DOLLAR@@/g, " ");
     for (const e of findUnrenderedMath(rest)) found.push(e);
+    const seenExpr = new Set(found.map((e) => e.expr));
+    for (const e of findPlainMath(rest, subject)) if (!seenExpr.has(e.expr)) found.push(e);
     return found;
   }
 
@@ -271,13 +350,23 @@
   // options, the answer (answer_text only when there is no solution.final_answer, as
   // in the solution view) and every text in the solution. svg and the figure's "at"
   // and quality_tier are not text. [{ field, expr, message }], empty when all is fine.
+  // Which plain-text rules apply: "chem" for chemistry, "sci" for biology and earth science.
+  function mathSubject(q) {
+    const key = String((q && (q.subject_id || q.id)) || "");
+    if (/chem|^ch[23]_/.test(key)) return "chem";
+    if (/^(bio|earth)/.test(key)) return "sci";
+    return "";
+  }
+
   function questionMathErrors(q) {
     const out = [];
     if (!q) return out;
-    const SKIP = new Set(["svg", "svg_markup", "at", "quality_tier", "id", "strategy_index"]);
+    // cues[].stem_text is matched against the stem as written, it is not shown as rich text
+    const SKIP = new Set(["svg", "svg_markup", "at", "quality_tier", "id", "strategy_index", "stem_text"]);
+    const subject = mathSubject(q);
     const walk = (value, field) => {
       if (typeof value === "string") {
-        for (const e of findMathErrors(value)) out.push({ field, ...e });
+        for (const e of findMathErrors(value, subject)) out.push({ field, ...e });
       } else if (Array.isArray(value)) {
         value.forEach((v, i) => walk(v, `${field}[${i}]`));
       } else if (value && typeof value === "object") {
@@ -494,6 +583,8 @@
     formatRichText,
     findMathErrors,
     findUnrenderedMath,
+    findPlainMath,
+    mathSubject,
     questionMathErrors,
     sanitizeSvg,
     formatSeconds,
