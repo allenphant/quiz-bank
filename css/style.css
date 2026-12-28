@@ -4347,8 +4347,9 @@ body.tb-bottom #examDocStack .exam-q-slide {
 .calc-key sup { font-size: 0.68em; line-height: 0; }
 .calc-key.is-pressed { background: var(--border-strong); }
 .calc-key.eq.is-pressed { background: var(--primary-hover); opacity: 0.75; }
-/* A phone held sideways: lower keys so the whole window fits */
-@media (max-height: 430px) {
+/* A phone held sideways, or a small one held upright (its toolbar has four rows): lower keys so
+   the whole window fits below the toolbar */
+@media (max-height: 430px), (max-width: 400px) and (max-height: 700px) {
   .calc-head { height: 30px; }
   .calc-close { height: 30px; }
   .calc-screen { margin-bottom: 5px; }
