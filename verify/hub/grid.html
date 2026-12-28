@@ -4,6 +4,8 @@
 <body><h1 id="sum">測試中…</h1><div class="g" id="g"></div>
 <script>
 // Opens preview.html?check=1 at each size, one after the other. ?only=3 runs one; ?css= and ?app= are passed on.
+// ?brief=1 takes each screen away once it is measured. ?show=390x844:view=chapters,820x1180:theme=dark&k=0.5
+// only shows those screens side by side, nothing measured.
 const q = new URLSearchParams(location.search);
 const pass = ["css", "app"].filter((k) => q.get(k)).map((k) => `&${k}=${encodeURIComponent(q.get(k))}`).join("");
 const list = [
@@ -22,7 +24,19 @@ const list = [
   [320, 568, "最窄的手機", ""],
   [844, 390, "手機橫的", ""]
 ].filter((_, i) => !q.get("only") || q.get("only").split(",").includes(String(i + 1)));
-(async () => {
+const show = (q.get("show") || "").split(",").filter(Boolean).map((x) => x.match(/^(\d+)x(\d+)(?::([\w=.;-]*))?$/)).filter(Boolean);
+if (show.length) {
+  const k = Number(q.get("k")) || 1;
+  document.getElementById("sum").remove();
+  for (const [, w, h, s = ""] of show) {
+    const box = document.createElement("div");
+    box.className = "f"; box.style.cssText = `width:${w * k}px;height:${h * k}px`;
+    box.innerHTML = `<iframe width="${w}" height="${h}" style="transform:scale(${k})"></iframe>`;
+    box.firstChild.src = `preview.html?${s.replace(/;/g, "&")}${pass}&t=${Date.now()}`;
+    document.getElementById("g").appendChild(box);
+  }
+}
+else (async () => {
   let bad = 0, good = 0;
   for (const [w, h, name, s] of list) {
     const k = Math.min(1, 420 / w), box = document.createElement("div");
@@ -39,6 +53,7 @@ const list = [
     bad += lines.filter((l) => l.startsWith("FAIL")).length;
     good += lines.filter((l) => l.startsWith("ok")).length;
     box.querySelector("pre").textContent = lines.filter((l) => !l.startsWith("ok")).join("\n") + `\n${lines.filter((l) => l.startsWith("ok")).length} ok`;
+    if (q.get("brief")) box.querySelector(".f").remove();
     document.getElementById("sum").textContent = `測試中… ${good} 項通過、${bad} 項沒過`;
   }
   document.getElementById("sum").textContent = `測完了：${good} 項通過、${bad} 項沒過`;
