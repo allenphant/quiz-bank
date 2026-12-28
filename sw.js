@@ -2,16 +2,15 @@
  * Offline-First PWA Service Worker
  * - Pre-caches full app shell + KaTeX CSS/JS/woff2 fonts + Supabase SDK for Airplane Mode reliability
  * - Network-First (with cache fallback) for local app shell so updates apply cleanly when online
- * - Cache-First (with network fill) for immutable CDN assets (KaTeX, Supabase SDK, Google Fonts)
+ * - Cache-First (with network fill) for files that never change: ./lib/ (KaTeX, Supabase SDK) and Google Fonts
  * - NEVER caches version.json or Supabase API requests (handled by IndexedDB OfflineStore)
  */
-const SW_VERSION = "2026.12.08.147";
+const SW_VERSION = "2026.12.08.148";
 const SHELL_CACHE = `quiz-bank-shell-${SW_VERSION}`;
 // index.html asks for ./js/app.js?v=20261208.36 etc. Same number, without the first dots.
 const ASSET_V = SW_VERSION.replace(/^(\d{4})\.(\d{2})\.(\d{2})\./, "$1$2$3.");
-// Bump CDN_CACHE when a pinned CDN version changes, so old copies are dropped.
+// Google Fonts, and the library copies of a page up to v.147 that is still open.
 const CDN_CACHE = "quiz-bank-cdn-v2";
-const SUPABASE_SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0";
 
 const LOCAL_SHELL_ASSETS = [
   "./",
@@ -42,25 +41,54 @@ const LOCAL_SHELL_ASSETS = [
   "./js/app.js"
 ];
 
-const KATEX_BASE = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/";
-const CDN_PRECACHE_ASSETS = [
-  `${KATEX_BASE}katex.min.css`,
+// KaTeX and the Supabase SDK, served from this site since v.148 (see lib/README.md). The version
+// is part of the folder name and a folder never changes, so a copy on the device stays right.
+const LIB_CACHE = "quiz-bank-lib-v1";
+const KATEX_BASE = "./lib/katex@0.16.11/dist/";
+const SUPABASE_SDK_URL = "./lib/supabase-js@2.120.0/dist/umd/supabase.js";
+const LIB_ASSETS = [
+  SUPABASE_SDK_URL,
   `${KATEX_BASE}katex.min.js`,
-  `${KATEX_BASE}fonts/KaTeX_Main-Regular.woff2`,
-  `${KATEX_BASE}fonts/KaTeX_Main-Bold.woff2`,
-  `${KATEX_BASE}fonts/KaTeX_Main-Italic.woff2`,
-  `${KATEX_BASE}fonts/KaTeX_Main-BoldItalic.woff2`,
-  `${KATEX_BASE}fonts/KaTeX_Math-Italic.woff2`,
-  `${KATEX_BASE}fonts/KaTeX_Math-BoldItalic.woff2`,
+  `${KATEX_BASE}katex.min.css`,
   `${KATEX_BASE}fonts/KaTeX_AMS-Regular.woff2`,
-  `${KATEX_BASE}fonts/KaTeX_SansSerif-Regular.woff2`,
+  `${KATEX_BASE}fonts/KaTeX_Caligraphic-Bold.woff2`,
+  `${KATEX_BASE}fonts/KaTeX_Caligraphic-Regular.woff2`,
+  `${KATEX_BASE}fonts/KaTeX_Fraktur-Bold.woff2`,
+  `${KATEX_BASE}fonts/KaTeX_Fraktur-Regular.woff2`,
+  `${KATEX_BASE}fonts/KaTeX_Main-Bold.woff2`,
+  `${KATEX_BASE}fonts/KaTeX_Main-BoldItalic.woff2`,
+  `${KATEX_BASE}fonts/KaTeX_Main-Italic.woff2`,
+  `${KATEX_BASE}fonts/KaTeX_Main-Regular.woff2`,
+  `${KATEX_BASE}fonts/KaTeX_Math-BoldItalic.woff2`,
+  `${KATEX_BASE}fonts/KaTeX_Math-Italic.woff2`,
   `${KATEX_BASE}fonts/KaTeX_SansSerif-Bold.woff2`,
+  `${KATEX_BASE}fonts/KaTeX_SansSerif-Italic.woff2`,
+  `${KATEX_BASE}fonts/KaTeX_SansSerif-Regular.woff2`,
+  `${KATEX_BASE}fonts/KaTeX_Script-Regular.woff2`,
   `${KATEX_BASE}fonts/KaTeX_Size1-Regular.woff2`,
   `${KATEX_BASE}fonts/KaTeX_Size2-Regular.woff2`,
   `${KATEX_BASE}fonts/KaTeX_Size3-Regular.woff2`,
   `${KATEX_BASE}fonts/KaTeX_Size4-Regular.woff2`,
-  SUPABASE_SDK_URL
+  `${KATEX_BASE}fonts/KaTeX_Typewriter-Regular.woff2`
 ];
+
+// Up to v.147 the same files came from cdn.jsdelivr.net; a device may still hold those copies.
+const OLD_LIB_ADDRESS = [
+  ["/lib/katex@0.16.11/dist/", "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/"],
+  ["/lib/supabase-js@2.120.0/dist/umd/supabase.js", "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"]
+];
+async function oldLibCopy(href) {
+  const hit = OLD_LIB_ADDRESS.find(([part]) => href.includes(part));
+  if (!hit) return undefined;
+  const old = hit[1] + href.slice(href.indexOf(hit[0]) + hit[0].length);
+  for (const name of await caches.keys()) {
+    if (!name.startsWith("quiz-bank-cdn-")) continue;
+    const res = await (await caches.open(name)).match(old);
+    // Wrapped again, so the fonts named in katex.min.css are looked up in ./lib/ and not at the old address.
+    if (res && res.ok) return new Response(await res.blob(), { status: 200, headers: { "Content-Type": res.headers.get("Content-Type") || "" } });
+  }
+  return undefined;
+}
 
 // No request may wait forever: on a Wi-Fi that connects but never answers, the page used
 // to sit there until the app was closed. fetchWithin gives up after ms and cancels the request.
@@ -110,27 +138,16 @@ self.addEventListener("install", (event) => {
       })
     );
 
-    const cdn = await caches.open(CDN_CACHE);
-    const oldCdnKeys = (await caches.keys()).filter((k) => k.startsWith("quiz-bank-cdn-") && k !== CDN_CACHE);
+    const lib = await caches.open(LIB_CACHE);
     await Promise.allSettled(
-      CDN_PRECACHE_ASSETS.map(async (url) => {
-        const existing = await cdn.match(url);
-        if (existing) return;
-        try {
-          const res = await fetchWithin(url, INSTALL_WAIT_MS, { mode: "cors" });
-          if (res && res.ok) {
-            await cdn.put(url, res);
-            return;
-          }
-        } catch (_) {}
-        // Offline during the update: carry the same pinned file over from an older CDN cache.
-        for (const key of oldCdnKeys) {
-          const old = await (await caches.open(key)).match(url);
-          if (old) {
-            await cdn.put(url, old);
-            return;
-          }
-        }
+      LIB_ASSETS.map(async (path) => {
+        const url = new URL(path, self.location.href).href;
+        if (await lib.match(url)) return;
+        let res = null;
+        try { res = await fetchWithin(new Request(url, { cache: "reload" }), INSTALL_WAIT_MS); } catch (_) {}
+        // Offline during the update: keep the copy this device already has.
+        if (!res || !res.ok) res = await oldLibCopy(url);
+        if (res) await lib.put(url, res);
       })
     );
     await self.skipWaiting();
@@ -147,13 +164,13 @@ self.addEventListener("activate", (event) => {
       .filter((k) => k.startsWith("quiz-bank-shell-") && k !== SHELL_CACHE)
       .sort((a, b) => compareShellNames(b, a));
     await Promise.all(older.slice(1).map((k) => caches.delete(k)));
-    // Drop older CDN caches (e.g. the unpinned supabase-js@2 copy) once the new one holds the SDK,
-    // so an offline update never leaves the app without its libraries.
-    const cdn = await caches.open(CDN_CACHE);
-    if (await cdn.match(SUPABASE_SDK_URL)) {
+    // Drop caches of older library versions once this version's SDK is here, so an update made
+    // offline never leaves the app without its libraries. CDN_CACHE stays: Google Fonts are in it.
+    const lib = await caches.open(LIB_CACHE);
+    if (await lib.match(new URL(SUPABASE_SDK_URL, self.location.href).href)) {
       await Promise.all(
         keys
-          .filter((k) => k.startsWith("quiz-bank-cdn-") && k !== CDN_CACHE)
+          .filter((k) => (k.startsWith("quiz-bank-cdn-") && k !== CDN_CACHE) || (k.startsWith("quiz-bank-lib-") && k !== LIB_CACHE))
           .map((k) => caches.delete(k))
       );
     }
@@ -218,7 +235,25 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Immutable CDN assets (KaTeX, Supabase SDK, Google Fonts): Cache-First
+  // Our own copy of the libraries: the version is in the address, so the cached file is the right one
+  if (url.origin === self.location.origin && url.pathname.includes("/lib/")) {
+    event.respondWith((async () => {
+      const lib = await caches.open(LIB_CACHE);
+      const cached = await lib.match(url.href);
+      if (cached) return cached;
+      try {
+        const res = await fetchWithin(req, NET_WAIT_MS);
+        if (res && res.ok) {
+          lib.put(url.href, res.clone());
+          return res;
+        }
+      } catch (_) {}
+      return (await oldLibCopy(url.href)) || new Response("Offline", { status: 503, statusText: "Offline" });
+    })());
+    return;
+  }
+
+  // Google Fonts, and jsdelivr for a page up to v.147: Cache-First
   if (isCdnAsset(url)) {
     event.respondWith((async () => {
       const cdn = await caches.open(CDN_CACHE);
