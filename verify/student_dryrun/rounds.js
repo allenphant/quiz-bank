@@ -438,6 +438,72 @@
       await step("恢復連線", async () => { window.__DRY_OFFLINE__ = false; Object.defineProperty(navigator, "onLine", { value: true, configurable: true }); window.dispatchEvent(new Event("online")); await nap(7000); });
       if (par.get("out") === "1") await step("登出", async () => { await back("viewSubjects"); await press(() => $$(".app-menu-btn").find(vis)); await nap(300); await press("#appDrawer .logout-btn"); await nap(1500); if (dialog()) { say("     問的話：" + dialog().innerText.replace(/\s+/g, " ")); $("[data-ui-ok]").click(); await nap(2500); } });
     },
+    // The back gesture: history.back() is what a back swipe does. ?as=1&run=back
+    async back() {
+      await home();
+      const pos = () => Number(history.state?.qbDepth) || 0, deep = () => window.BackGesture.depth();
+      const touch = async () => { document.body.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" })); await nap(150); };
+      const settled = async (label, v, n) => { await nap(1500); ok(label, view() === v && pos() === n && deep() === n, `${view()} 紀錄 ${pos()} 層 ${deep()}`); await touch(); };
+      const back = async (label, v, n) => { history.back(); await until(() => view() === v && deep() === n, label, 8000).catch(() => {}); await settled(label, v, n); };
+      const skip = () => { const x = byText("button", "略過")(); if (x) x.click(); };
+      const openPractice = async () => { const a = await chapter("選修化學", "氣體"); await settled("章節頁", "viewChapters", 1); await press(() => $("button.enter-ch-btn", a)); await inView("viewWorkspace"); await until(() => $$("#questionDocStack .q-doc-item .opt-btn").length, "cards"); await nap(1200); skip(); await settled("題目頁", "viewWorkspace", 2); };
+      skip(); await settled("首頁：沒有東西可以退", "viewSubjects", 0);
+      await press(() => $$(".app-menu-btn").find(vis)); await nap(300); ok("打開選單：多一層", pos() === 1, pos());
+      await back("往回：選單收起來", "viewSubjects", 0);
+      window.AppSettings.open(); await nap(300); ok("設定頁打開：一層", pos() === 1 && deep() === 1, `${pos()} ${deep()}`);
+      await back("往回：關掉設定頁", "viewSubjects", 0);
+      await openPractice();
+      const card = $$("#questionDocStack .q-doc-item").find((c) => $(".opt-btn", c) && cat().byQuestionId.get(c.dataset.qid)?.answer_keys?.length), qid = card.dataset.qid;
+      pick(card, ["A"]); await nap(300);
+      const cv = $$("canvas", card).filter(vis).sort((x, y) => y.offsetHeight - x.offsetHeight)[0]; cv.scrollIntoView({ block: "center" }); await nap(300);
+      const r = cv.getBoundingClientRect(), ev = (t, x, y, b) => cv.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, composed: true, pointerId: 7, pointerType: "pen", isPrimary: true, clientX: r.left + x, clientY: r.top + y, pressure: b ? 0.5 : 0, buttons: b, button: t === "pointermove" ? -1 : 0 }));
+      ev("pointerdown", 60, 40, 1); for (let i = 1; i < 12; i += 1) { ev("pointermove", 60 + i * 6, 40 + (i % 3) * 5, 1); await nap(10); } ev("pointerup", 130, 45, 0);
+      history.back(); await nap(1600); ok("剛寫完字就碰到邊緣：留在題目上", view() === "viewWorkspace", `${view()} ${pos()}`); await touch(); ok("碰一下以後又可以往回", pos() === 2, pos());
+      await press(() => $$("#viewWorkspace button").find((b) => vis(b) && (/目錄/.test(b.textContent) || b.matches(".ws-nav-toc")))); await nap(400); ok("打開目錄：三層", pos() === 3, pos());
+      await back("往回：只收目錄", "viewWorkspace", 2);
+      if (vis($("#dockCalc"))) { $("#dockCalc").click(); await nap(300); await back("往回：只收計算機", "viewWorkspace", 2); ok("計算機收了", !window.Calculator.isOpen()); }
+      await back("往回：題目回到章節", "viewChapters", 1);
+      await nap(2500);
+      const row = JSON.stringify((await db("select * from question_attempts where question_id=$1", [qid]))[0] || null);
+      ok("筆跡和選的答案都存了", /"A"/.test(row) && /points|pts|\[\[/.test(row), row.slice(0, 130));
+      await back("往回：章節回到首頁", "viewSubjects", 0);
+      history.forward(); await nap(1800); ok("往前滑：沒有事", view() === "viewSubjects" && pos() === 0, `${view()} ${pos()}`);
+      await chapter("選修化學", "氣體"); await nap(300); await press("#backToSubjectsBtn"); await inView("viewSubjects"); await settled("按畫面上的返回，紀錄也跟著少", "viewSubjects", 0);
+      await chapter("選修化學", "氣體"); await press(byText("#viewChapters button", "本科模擬考卷")); await inView("viewExams"); await settled("模擬考列表", "viewExams", 1);
+      const ex = () => $$("#examsGrid article").find((x) => /模擬卷 A/.test(x.textContent));
+      await press(() => $("[data-start-exam]", ex())); await inView("viewExamPaper"); await until(() => $$("#examDocStack .opt-btn").length, "paper"); await settled("考卷", "viewExamPaper", 2);
+      $("#examDocStack .opt-btn:not([data-subq-id])").click(); await nap(300);
+      history.back(); await until(dialog, "leave question", 5000); await nap(1500); ok("考到一半往回：先問", view() === "viewExamPaper" && /先離開/.test(dialog().textContent), dialog().innerText.replace(/\s+/g, " "));
+      history.back(); await nap(1600); ok("再往回一次：等於繼續作答", view() === "viewExamPaper" && !dialog(), `${view()} ${pos()}`); await touch(); ok("還是兩層", pos() === 2, pos());
+      await press("#examClockPill"); await nap(400); ok("暫停：三層", pos() === 3, pos()); await back("往回：繼續作答", "viewExamPaper", 2); ok("時間繼續走", !vis($("#examPauseOverlay")));
+      history.back(); await until(dialog, "leave question", 5000); await nap(300); $("[data-ui-ok]").click(); await inView("viewExams"); await settled("存好並離開", "viewExams", 1);
+      ok("考卷留著，可以繼續", /繼續上次測驗/.test(ex().textContent));
+      const fromChapter = window.__MOCK_EXAM__.lobbyOriginView === "chapters";
+      await back("往回：離開列表", fromChapter ? "viewChapters" : "viewSubjects", fromChapter ? 1 : 0);
+      if (fromChapter) await back("往回：首頁", "viewSubjects", 0);
+      await press(() => $$("#viewSubjects .avatar-menu-btn").find(vis)); await nap(200); await press("#avatarMenuProfileBtn"); await inView("viewProfile"); await settled("個人資料", "viewProfile", 1); await back("往回：首頁", "viewSubjects", 0);
+      await chapter("選修化學", "氣體"); await nap(400); await touch(); const p0 = pos(); await window.BackGesture.leave(); ok("更新前：紀錄先收到最底", p0 === 1 && pos() === 0, `${p0} → ${pos()}`);
+      await nap(5600); ok("新版沒開成：返回還能用", pos() === 1, pos()); await back("往回：首頁", "viewSubjects", 0);
+    },
+    // Teacher: menu, half-typed text. ?as=9&run=backt
+    async backt() {
+      await home();
+      const pos = () => Number(history.state?.qbDepth) || 0, deep = () => window.BackGesture.depth();
+      const touch = async () => { document.body.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" })); await nap(150); };
+      const sk = byText("button", "略過")(); if (sk) sk.click();
+      await press(() => $$(".app-menu-btn").find(vis)); await nap(300); await press('[data-go="admin"]'); await inView("viewAdmin"); await nap(2500); await touch();
+      ok("後台：一層", pos() === 1 && deep() === 1, `${pos()} ${deep()}`);
+      await press("#mobileMenuBtn"); await nap(300); ok("後台選單：兩層", pos() === 2, pos()); history.back(); await nap(1500); ok("往回：只收選單", view() === "viewAdmin" && deep() === 1, deep()); await touch();
+      await press("#mobileMenuBtn"); await press('[data-tab="questions"]'); await until(() => $("#qbSearchInput"), "question manager"); await nap(800);
+      const edit = async () => { await press(() => $$("#adminContent button").find((b) => vis(b) && /編輯/.test(b.textContent)), "edit"); await until(() => $("#questionEditorModal").classList.contains("open"), "editor"); await nap(500); };
+      const isEd = () => $("#questionEditorModal").classList.contains("open");
+      await edit(); history.back(); await nap(1500); ok("沒改過：直接關掉編輯", !isEd() && !dialog()); await touch();
+      await edit(); const t = $("#questionEditorModal textarea") || $("#questionEditorModal input[type=text]"); t.value += "x"; t.dispatchEvent(new Event("input", { bubbles: true })); await touch();
+      history.back(); await until(dialog, "question", 5000); ok("改到一半：先問", isEd(), dialog().innerText.replace(/\s+/g, " ")); $("[data-ui-cancel]").click(); await touch(); await nap(1500); ok("繼續編輯：字還在", isEd() && t.value.endsWith("x"));
+      history.back(); await until(dialog, "question", 5000); $("[data-ui-ok]").click(); await nap(1500); ok("關掉", !isEd()); await touch();
+      const q = $("#qbSearchInput"); if (q) q.value = "氣體";
+      history.back(); await nap(1800); ok("後台往回：練習首頁（搜尋框的字不算）", view() === "viewSubjects" && !dialog() && pos() === 0, `${view()} ${pos()}`);
+    },
     // 題庫管理 > 匯入題庫 JSON, twice. ?as=9&reset=1&run=importer
     async importer() {
       await home();
