@@ -38,6 +38,7 @@ const LOCAL_SHELL_ASSETS = [
   "./js/profile.js",
   "./js/vocab.js",
   "./js/calculator.js",
+  "./js/back_gesture.js",
   "./js/app.js"
 ];
 
