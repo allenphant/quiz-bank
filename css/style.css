@@ -80,6 +80,11 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
+/* Keeping the reading place when a card above changes height is done in
+   js/zoom_pan.js (keepReadingPlace), the same on every browser. Browsers that do it
+   themselves (Chrome) would move the page twice, so theirs is turned off. */
+html, body { overflow-anchor: none; }
+
 html, body {
   margin: 0;
   padding: 0;

@@ -76,6 +76,21 @@
     // from where the zoom left it while no finger is down, it is put back.
     zoomEndGuardMs: 900,
     zoomEndSlackPx: 120,
+    readingLine: 0.3,      // the reading place: the card at 30% down the screen
+    anchorAfterAppScrollMs: 800, // the App just scrolled (next question, a jump): let it be
+    anchorLogPx: 40,       // log a kept place when the change was at least this big
+    // A finger is on the glass or the page is still gliding: Safari is scrolling the page
+    // itself, and moving it from here then makes the glide stop or jump. The correction
+    // waits until the page has been still this long...
+    anchorHoldQuietMs: 150,
+    // ...and is dropped if the page moved more than this meanwhile (the reader went on
+    // scrolling: their place is wherever they stopped now).
+    anchorHoldMovePx: 40,
+    anchorHoldMaxMs: 4000, // a touch end that never arrived must not hold it forever
+    // A zoom that ended near the bottom while the cards below were still loading (so the
+    // page was too short for the place under the fingers): when they load within this
+    // long, the page goes on to that place.
+    clampWantMs: 1500,
     panUndoMs: 300         // a palm cutting into a zoomed pan undoes it only this soon after it began
   };
 
@@ -115,9 +130,20 @@
   const guardHolders = new Set();
   const standDownGuards = () => guardHolders.forEach((c) => c.standDown());
   let selfScrolling = 0;
+  let lastAppScrollAt = 0; // when the App's own code last scrolled the page (not this file)
+  let lastSelfScroll = null; // where this file last put the page (its scroll event is not Safari's)
   function selfScrollTo(x, y) {
     selfScrolling += 1;
     try { window.scrollTo(x, y); } finally { selfScrolling -= 1; }
+    lastSelfScroll = { y: window.scrollY, at: Date.now() };
+  }
+  // A block that stays put on the screen while the page scrolls is no reading place.
+  function inFlow(el) {
+    if (typeof getComputedStyle !== "function") return true;
+    try {
+      const p = getComputedStyle(el).position;
+      return p !== "fixed" && p !== "sticky";
+    } catch (_) { return true; }
   }
   if (typeof window !== "undefined" && window.addEventListener) {
     ["touchstart", "pointerdown", "click", "keydown", "wheel"].forEach((t) =>
@@ -126,7 +152,10 @@
       const orig = obj && obj[name];
       if (typeof orig !== "function") return;
       obj[name] = function (...args) {
-        if (!selfScrolling) standDownGuards();
+        if (!selfScrolling) {
+          standDownGuards();
+          lastAppScrollAt = Date.now();
+        }
         return orig.apply(this, args);
       };
     };
@@ -383,6 +412,9 @@
         contentX: ((midX - hostRect.left) - bounds.baseLeft - this.tx) / this.scale,
         contentY: ((midY - hostRect.top) - this.ty) / this.scale
       };
+      // The block under the fingers: if something above it changes height mid-pinch (a
+      // card coming within reach finishes loading), the zoom follows it (keepPinch).
+      this.gesture.pin = this.blockAt(this.gesture.contentY);
     }
 
     // Close a gesture whose touch end never arrived, keeping where the cards are now.
@@ -390,6 +422,7 @@
       const g = this.gesture;
       if (!g) return;
       touchLog("stale", g.type);
+      if (g.type === "pinch" || g.type === "pinch_ending") this.keepPinch();
       this.gesture = null;
       if (g.type === "pinch" || g.type === "pinch_ending") {
         if (this.getZoom() < 1.06) this.resetZoom({ animate: false });
@@ -484,6 +517,7 @@
     standDown() {
       this.zoomEndGuard = null;
       this.flingGuard = null;
+      this.clampWant = null;
     }
 
     // Stop the browser's own glide, then put the page at y.
@@ -501,6 +535,20 @@
     onWindowScroll() {
       const y = window.scrollY;
       const now = Date.now();
+      const ss = lastSelfScroll;
+      if (!selfScrolling && !(ss && Math.abs(y - ss.y) < 1.5 && now - ss.at < 200)) {
+        this.lastNativeScrollAt = now;
+        this.anchorFixed = false;
+      }
+      if (this.held) this.armHeld();
+      if (!this._anchorRaf) {
+        // The reading place moves on with the page. A height change that lands in the
+        // same frame is caught first (keepReadingPlace measures before it picks anew).
+        this._anchorRaf = requestAnimationFrame(() => {
+          this._anchorRaf = 0;
+          this.keepReadingPlace();
+        });
+      }
       const zg = this.zoomEndGuard;
       // The page grew or shrank (a solution opened, a card loaded): its own move is not
       // the kind this guard is for.
@@ -552,10 +600,229 @@
     observeContentSize() {
       if (!this.contentEl || typeof ResizeObserver === "undefined") return;
       this.ro = new ResizeObserver(() => {
-        if (this.gesture?.type === "pinch") return;
+        if (this.gesture?.type === "pinch") { this.keepPinch(); return; }
         this.syncHostHeight();
+        this.keepReadingPlace();
       });
       this.ro.observe(this.contentEl);
+    }
+
+    // ---- Keep the reading place when something above it changes height ----
+    // A question card above the screen can grow or shrink on its own: it finishes
+    // loading (a card comes within reach after zooming out or scrolling up and shows
+    // its saved pad height, its 作答紀錄 bar or a pad stretched to fit its ink), or a
+    // panel above opens or closes. Safari on iPad does not hold the page still when that
+    // happens, so the text being read slides down or up by that much (on zooming back
+    // to 100% this looked like being sent up the page). Here the block under the reading
+    // line is remembered (a card, or the part of it there: its stem, pad or solution),
+    // by where it sits in the question stack, and when that changes the page is moved
+    // by the same amount, so it stays put on the screen.
+    readingLineY() {
+      return window.innerHeight * PALM.readingLine;
+    }
+
+    // Where an element sits in the question stack (stack px, before the zoom),
+    // whatever the page's scroll or the zoom.
+    stackTopOf(el) {
+      const hostTop = this.hostEl.getBoundingClientRect().top;
+      return (el.getBoundingClientRect().top - hostTop - this.ty) / (this.scale || 1);
+    }
+
+    // Shown on the page: still in it and not hidden (a hidden block measures 0 x 0 at
+    // the screen's corner, which is no place at all).
+    shown(el) {
+      if (!el || !el.isConnected) return false;
+      const r = el.getBoundingClientRect();
+      return r.bottom > r.top;
+    }
+
+    // The blocks that the stack line y runs through (or the first below it): the card,
+    // then the part of it there, a few levels deep, each with where it sat in the stack.
+    // A part can later be hidden (a panel collapsed) or redrawn: the reading place then
+    // falls back to the innermost one still shown, measured from where it was.
+    blockAt(y) {
+      if (!this.hostEl || !this.contentEl) return null;
+      const hostTop = this.hostEl.getBoundingClientRect().top;
+      const s = this.scale || 1;
+      let list = this.contentEl.children || [];
+      const chain = [];
+      let idx = -1;
+      for (let depth = 0; depth < 4 && list && list.length; depth++) {
+        let next = null;
+        for (let i = 0; i < list.length; i++) {
+          const el = list[i];
+          const r = el.getBoundingClientRect();
+          if (!(r.bottom > r.top)) continue; // hidden
+          if (depth > 0 && !inFlow(el)) continue;
+          if ((r.bottom - hostTop - this.ty) / s > y) { next = el; if (depth === 0) idx = i; break; }
+        }
+        if (!next) break;
+        chain.push({ el: next, off: this.stackTopOf(next) });
+        list = next.children;
+      }
+      return chain.length ? { chain, idx } : null;
+    }
+
+    captureAnchor() {
+      if (!this.hostEl) return;
+      const line = (this.readingLineY() - this.hostEl.getBoundingClientRect().top - this.ty) / (this.scale || 1);
+      this.anchor = this.blockAt(line);
+      this.anchorFixed = false;
+    }
+
+    // The innermost remembered block still shown, or the card now in the same place in
+    // the stack (the card was redrawn), with where the remembered one sat.
+    anchorRef(a) {
+      if (!a) return null;
+      for (let i = a.chain.length - 1; i >= 0; i--) {
+        if (this.shown(a.chain[i].el)) return { el: a.chain[i].el, off: a.chain[i].off, depth: i };
+      }
+      const c = this.contentEl?.children?.[a.idx];
+      if (c && this.shown(c)) return { el: c, off: a.chain[0].off, depth: -1 };
+      return null;
+    }
+
+    // Measure the remembered place anew after a correction: keep the blocks still shown.
+    rebase(a) {
+      const ref = this.anchorRef(a);
+      if (!ref) return null;
+      if (ref.depth < 0) return { chain: [{ el: ref.el, off: this.stackTopOf(ref.el) }], idx: a.idx };
+      const chain = a.chain.slice(0, ref.depth + 1).map((c) => ({ el: c.el, off: this.stackTopOf(c.el) }));
+      return { chain, idx: a.idx };
+    }
+
+    // After a correction: keep the same place (when fixed) or pick the block on the line.
+    refreshAnchor() {
+      const a = this.anchorFixed ? this.rebase(this.anchor) : null;
+      if (a) this.anchor = a;
+      else this.captureAnchor();
+    }
+
+    // How far the remembered place moved in the stack since it was remembered.
+    anchorDrift(a = this.anchor) {
+      const ref = this.anchorRef(a);
+      if (!ref) return 0;
+      return this.stackTopOf(ref.el) - ref.off;
+    }
+
+    // A tap or click on the cards (open or close a solution, a button): the place is
+    // what was tapped, so a panel opening or closing under it doesn't move it.
+    anchorAtTap(e) {
+      if (!this.hostEl || this.gesture || !e || typeof e.clientY !== "number" || e.detail === 0) return;
+      const hr = this.hostEl.getBoundingClientRect();
+      if (e.clientY < hr.top || e.clientY > hr.top + hr.height) return;
+      const a = this.blockAt((e.clientY - hr.top - this.ty) / (this.scale || 1));
+      if (!a) return;
+      this.anchor = a;
+      this.anchorFixed = true;
+    }
+
+    // Mid-pinch (or with one pinch finger still down): the zoom is drawn from where the
+    // fingers' spot was in the stack when the pinch began. Something above it changing
+    // height moves that spot: follow it, so the text under the fingers stays there.
+    keepPinch() {
+      const g = this.gesture;
+      const a = g && g.pin;
+      if (!a) return;
+      const dc = this.anchorDrift(a);
+      if (Math.abs(dc) < 0.01) return;
+      g.pin = this.rebase(a);
+      if (g.type === "pinch") {
+        g.contentY += dc;
+        g.startTy -= dc * g.startScale; // a palm undoing the pinch puts the same text back
+      }
+      this.ty -= dc * this.scale;
+      this.applyTransform({ animate: false });
+      if (Math.abs(dc * this.scale) >= PALM.anchorLogPx) touchLog("anchor", `縮放中上方的內容變了 ${Math.round(dc * this.scale)} px，已讓畫面停在原處`);
+    }
+
+    // Safari is scrolling the page itself: a finger is down that the App lets the
+    // browser scroll, or the page moved by itself (a glide) a moment ago.
+    mustHold() {
+      if (this.activeTouches > 0) {
+        if (this.gesture) return false; // palm, pan, two fingers: the App holds those touches
+        const tr = this.scrollTrack;
+        return !(tr && tr.mode === "own");
+      }
+      return Date.now() - (this.lastNativeScrollAt || 0) < PALM.anchorHoldQuietMs;
+    }
+
+    keepReadingPlace() {
+      const g = this.gesture;
+      if (g && (g.type === "pinch" || g.type === "pinch_ending")) { this.keepPinch(); return; }
+      if (!this.hostEl) return;
+      const now = Date.now();
+      if (now - lastAppScrollAt < PALM.anchorAfterAppScrollMs) {
+        // The App just scrolled (next question, a jump): its place wins.
+        this.held = null;
+        this.clampWant = null;
+        this.captureAnchor();
+        return;
+      }
+      const d = this.anchorDrift() * this.scale;
+      let shift = Math.abs(d) >= 0.5 ? d : 0;
+      const hold = this.mustHold();
+      const cw = this.clampWant;
+      if (cw && now > cw.until) this.clampWant = null;
+      else if (cw && !hold && !(g && g.type !== "palm")) {
+        // The zoom ended too near the bottom for the page: go on as the page grows.
+        cw.y += shift;
+        const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        const extra = Math.min(cw.y, max) - (window.scrollY + shift);
+        if (extra > 1) shift += extra;
+        if (cw.y <= max + 1) this.clampWant = null;
+      }
+      if (shift && hold) {
+        if (!this.held) this.held = { px: 0, fromY: window.scrollY, at: now };
+        this.held.px += shift;
+        this.armHeld();
+      } else if (shift) {
+        this.shiftPage(shift, `上方的內容變了 ${Math.round(shift)} px，已讓畫面停在原處`);
+      } else {
+        const docH = document.documentElement.scrollHeight;
+        if (this.zoomEndGuard) this.zoomEndGuard.docH = docH;
+        if (this.flingGuard) this.flingGuard.docH = docH;
+      }
+      this.refreshAnchor();
+    }
+
+    // Move the page by px (down for a change above that grew), guards and pan with it.
+    shiftPage(px, why) {
+      // The guards measure from where the page was: move their marks with it first
+      // (the scroll below reaches them at once).
+      const docH = document.documentElement.scrollHeight;
+      if (this.zoomEndGuard) { this.zoomEndGuard.target += px; this.zoomEndGuard.docH = docH; }
+      if (this.flingGuard) { this.flingGuard.fromY += px; this.flingGuard.docH = docH; }
+      const g = this.gesture;
+      if (g && g.type === "pan") g.startScrollY += px;
+      selfScrollTo(0, Math.max(0, window.scrollY + px));
+      if (Math.abs(px) >= PALM.anchorLogPx) touchLog("anchor", why);
+    }
+
+    // Check again once the page has been still for a moment.
+    armHeld() {
+      const gen = (this.heldGen = (this.heldGen || 0) + 1);
+      setTimeout(() => { if (gen === this.heldGen) this.releaseHeld(); }, PALM.anchorHoldQuietMs);
+    }
+
+    releaseHeld() {
+      const h = this.held;
+      if (!h) return;
+      const now = Date.now();
+      if (now - lastAppScrollAt < PALM.anchorAfterAppScrollMs) { this.held = null; return; }
+      if (this.mustHold() && now - h.at < PALM.anchorHoldMaxMs) { this.armHeld(); return; }
+      this.held = null;
+      // Measure anything that changed since (it may add to or cancel what is held).
+      const more = this.anchorDrift() * this.scale;
+      const px = h.px + (Math.abs(more) >= 0.5 ? more : 0);
+      const moved = Math.abs(window.scrollY - h.fromY);
+      if (moved > PALM.anchorHoldMovePx) {
+        // They scrolled on meanwhile: wherever they stopped is their place now.
+        if (Math.abs(px) >= PALM.anchorLogPx) touchLog("anchor-skip", `捲動中上方的內容變了 ${Math.round(px)} px，畫面已被捲走，不再拉回`);
+      } else if (Math.abs(px) >= 0.5) {
+        this.shiftPage(px, `上方的內容變了 ${Math.round(px)} px（等手指放開），已讓畫面停在原處`);
+      }
+      this.refreshAnchor();
     }
 
     // A rotation, a split screen or a hidden view coming back changes the width there is
@@ -709,8 +976,10 @@
 
       // 2. Compute exact scroll target to preserve pixel-for-pixel vertical anchor
       const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      const targetScrollY = clamp(Math.round(window.scrollY - pendingTy), 0, maxScrollY);
+      const wantY = window.scrollY - pendingTy;
+      const targetScrollY = clamp(Math.round(wantY), 0, maxScrollY);
       this.lastZoomTarget = targetScrollY;
+      this.noteClamp(wantY, targetScrollY);
 
       // 3. Apply transform (ty = 0, no competing CSS transition) and scrollTo in the exact same frame
       this.applyTransform({ animate: false, visualTy: 0 });
@@ -722,6 +991,13 @@
           }
         });
       }
+    }
+
+    // The page was too short for the place the zoom wanted (cards below still loading):
+    // remember it for a moment (see clampWant in keepReadingPlace).
+    noteClamp(want, got) {
+      this.clampWant = want - got > 1 ? { y: want, until: Date.now() + PALM.clampWantMs } : null;
+      if (this.clampWant) touchLog("clamp", `頁面不夠長，縮放後少捲 ${Math.round(want - got)} px`);
     }
 
     scheduleSettle() {
@@ -806,6 +1082,7 @@
         const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
         const targetScrollY = clamp(Math.round(desiredScrollY), 0, maxScrollY);
         this.lastZoomTarget = targetScrollY;
+        this.noteClamp(desiredScrollY, targetScrollY);
         selfScrollTo(0, targetScrollY);
         // iPadOS Safari guard: WebKit may clamp scrollY asynchronously after host height shrinks or touchend finishes
         requestAnimationFrame(() => {
@@ -852,6 +1129,7 @@
       }
       this.lastScrollY = window.scrollY || 0;
       window.addEventListener("scroll", () => this.onWindowScroll(), { passive: true });
+      window.addEventListener("click", (e) => this.anchorAtTap(e), { capture: true, passive: true });
 
       // Touch gestures on document host (strictly ignore Apple Pencil stylus!)
       this.hostEl.addEventListener("touchstart", (e) => {
@@ -862,6 +1140,8 @@
         // A new touch is a new intention: the guards of the last gesture stand down.
         this.zoomEndGuard = null;
         this.flingGuard = null;
+        this.clampWant = null;
+        this.anchorFixed = false;
         if (fingers.length !== 1) this.scrollTrack = null;
         // Every touch on the screen just landed: whatever gesture is still open lost
         // its touch end (the touched part of the page was redrawn and the end never
@@ -1048,6 +1328,8 @@
       }, { passive: false });
 
       const finishPinchCommit = (anchorY) => {
+        this.keepPinch(); // a change above not yet seen by the size watcher
+        const pin = this.gesture && this.gesture.pin;
         this.gesture = null;
         this.lastZoomTarget = null;
         if (this.getZoom() < 1.06) {
@@ -1058,6 +1340,15 @@
           this.scheduleSettle();
         }
         const target = this.lastZoomTarget ?? window.scrollY;
+        const kept = pin ? this.rebase(pin) : null;
+        if (kept) {
+          // The reading place is now the text that was under the fingers.
+          this.anchor = kept;
+          this.anchorFixed = true;
+        } else {
+          this.captureAnchor();
+        }
+        this.held = null;
         this.zoomEndGuard = { target, until: Date.now() + PALM.zoomEndGuardMs, docH: document.documentElement.scrollHeight };
       };
 
@@ -1065,6 +1356,7 @@
         const fingers = getFingerTouches(e.touches);
         this.trackJump(fingers);
         this.endScrollTrack(e, fingers);
+        if (this.held && fingers.length === 0) this.armHeld();
         if (!this.gesture) return;
         const prevGesture = this.gesture;
 
@@ -1087,7 +1379,7 @@
         if (prevGesture.type === "pinch" && fingers.length < 2) {
           if (fingers.length > 0) {
             // Wait until the remaining finger lifts so iPadOS Safari does not fight window.scrollTo during active touch
-            this.gesture = { type: "pinch_ending", lastMidY: prevGesture.lastMidY };
+            this.gesture = { type: "pinch_ending", lastMidY: prevGesture.lastMidY, pin: prevGesture.pin };
             return;
           }
           finishPinchCommit(prevGesture.lastMidY);
