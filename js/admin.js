@@ -500,7 +500,11 @@
     // The 7 rows of one question; built when the card is opened.
     buildCheckDetailHtml(q) {
       const esc = F.escapeHtml;
-      const text = (t) => F.formatRichText(t);
+      // A question named by its id in a note reads as its place (「2. 蒸氣壓曲線・第 3 題」).
+      const text = (t) => F.formatRichText(String(t).replace(/\bch\d+_[a-z_]+_q\d+\b/g, (id) => {
+        const other = this.sync.catalog.byQuestionId.get(id);
+        return other ? `「${this.sync.questionPlace(other)?.full || other.label}」` : id;
+      }));
       const rec = this.checkData.byQ.get(q.id) || {};
       return `
         <ul class="ck-rows">

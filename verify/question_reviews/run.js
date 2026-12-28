@@ -15,14 +15,14 @@ const out = process.argv[2] || "";
 function mock(role) {
   const at = "2026-12-28T16:10:00Z";
   const q = (n, extra) => ({
-    id: "t" + n, subject_id: "s1", chapter_id: "c1", row_id: "r1", variant_label: "", label: "測試 " + n, sort_order: n,
+    id: n === 1 ? "ch3_solution_q1" : "t" + n, subject_id: "s1", chapter_id: "c1", row_id: "r1", variant_label: "", label: "測試 " + n, sort_order: n,
     question_type: "free_response", has_visual: false, tags: [], given_text: "", svg_markup: "", options: [], answer_text: "0.6", answer_keys: [],
     stem_html: `第 ${n} 題：$27\\ ^\\circ\\text{C}$ 時，把 $0.100\\ m$ 的乙酸溶於苯，測得 $\\Delta T_f = 0.307\\ ^\\circ\\text{C}$，求凡特何夫因子 $i$。`,
     is_active: true, version: 1, is_exam_only: false, review_status: "published",
     solution: { final_answer: "0.6", prerequisite_concepts: ["測試"], thinking_strategy: ["測試"], core_formulas: [], steps: [{ title: "Step 1", body: "測試" }] }, ...extra
   });
-  const rec = (n, results) => results.map((r, i) => r && ({ q: "t" + n, c: i + 1, r: r.replace("*", ""), changed: r.endsWith("*"), at,
-    n: r.startsWith("issue") ? "題目沒寫要不要考慮離子間的交互作用，$i$ 會有兩種答案。\n第二行。" : "", s: r.startsWith("issue") ? "題目最後補「假設完全解離」。" : "" })).filter(Boolean);
+  const rec = (n, results) => results.map((r, i) => r && ({ q: n === 1 ? "ch3_solution_q1" : "t" + n, c: i + 1, r: r.replace("*", ""), changed: r.endsWith("*"), at,
+    n: r.startsWith("issue") ? "和 ch3_solution_q1 同題型。題目沒寫要不要考慮離子間的交互作用，$i$ 會有兩種答案。\n第二行。" : "", s: r.startsWith("issue") ? "題目最後補「假設完全解離」。" : "" })).filter(Boolean);
   window.__QUIZ_MOCK__ = {
     user: { id: "u1", email: "test@example.com" },
     profile: { id: "u1", email: "test@example.com", display_name: "測試", role, allowed_subjects: ["s1"] },
@@ -98,6 +98,7 @@ async function start(role) {
   const c2 = await open("t2");
   ok("展開有 7 個檢查點、原因、建議和日期", c2.querySelectorAll(".ck-row").length === 7 && /兩種答案/.test(c2.textContent) && /建議怎麼改/.test(c2.textContent) && /12\/2[89] \d\d:\d\d 審/.test(c2.textContent));
   ok("原因裡的公式有排版、有換行", c2.querySelector(".ck-note .katex") && !c2.querySelector(".katex-error") && c2.querySelector(".ck-note br"));
+  ok("原因裡的題號換成看得懂的位置", !/ch3_solution_q1/.test(c2.querySelector(".ck-note").textContent) && /第 1 題/.test(c2.querySelector(".ck-note").textContent), c2.querySelector(".ck-note").textContent);
   if (out) fs.writeFileSync(path.join(out, "2.html"), $("#adminContent").innerHTML);
   $('[data-ck-result="issue"]').click();
   $('[data-ck-point="3"]').click();
