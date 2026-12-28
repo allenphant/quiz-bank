@@ -11,7 +11,7 @@ const ok = (name, v, got = "") => { if (!v) failed += 1; console.log(`${v ? "ok 
 const has = (w, kind) => w.log().some((x) => x.kind === kind);
 
 // Two fingers from a to b in n steps (16 ms apart); returns the world after the move.
-function pinch(w, a, b, n = 20, { ids = [1, 2], r = [12, 12], stagger = 0, release = true } = {}) {
+function pinch(w, a, b, n = 20, { ids = [1, 2], r = [12, 12], stagger = 0, release = true, during = null } = {}) {
   const t0 = w.T(ids[0], a[0][0], a[0][1], r[0]);
   w.start([t0], [t0]);
   if (stagger) w.tick(stagger);
@@ -22,6 +22,7 @@ function pinch(w, a, b, n = 20, { ids = [1, 2], r = [12, 12], stagger = 0, relea
     const k = i / n;
     last = [0, 1].map((j) => w.T(ids[j], a[j][0] + (b[j][0] - a[j][0]) * k, a[j][1] + (b[j][1] - a[j][1]) * k, r[j]));
     w.move(last);
+    if (during && during.at === i) during.fn(last);
   }
   if (release) {
     w.end([last[1]], [last[0]]);
@@ -199,6 +200,346 @@ const cases = {
     w.browserScroll(2500);
     w.flush();
     ok("寫字時頁面不被 App 搬動", w.W.scrollY === 2500, w.W.scrollY);
+  },
+
+  // ---------- 上方的題目卡變高或變矮：正在讀的字要停在原處 ----------
+  "H1 放大到兩倍讀到深處、縮回 100%，接著上方兩張卡載入完變高（各 48 px）：手指下的字不動": () => {
+    const w = makeWorld(root);
+    w.browserScroll(3000); w.tick(1000);
+    pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20);
+    const pts = pinch(w, [[250, 640], [520, 420]], [[360, 560], [420, 520]], 20, { ids: [3, 4], release: false });
+    w.end([pts[1]], [pts[0]]); w.end([], [pts[1]]); w.flush();
+    const Y = midY(pts);
+    const text = w.textAt(Y);
+    const above = w.cardIndexAt(0) - 1;
+    w.tick(180);
+    w.growCard(above, 48); w.growCard(above - 1, 48); // they come within reach and finish loading
+    w.flush();
+    const moved = w.screenYOf(text) - Y;
+    ok("字在螢幕上移動 1 px 以內", Math.abs(moved) <= 1, `${moved.toFixed(0)} px`);
+  },
+  "H2 100% 一般閱讀時，上方一張卡把筆記區拉長 300 px：正在讀的字不動": () => {
+    const w = makeWorld(root);
+    w.browserScroll(3000); w.tick(1000); w.flush();
+    const text = w.textAt(500);
+    w.growCard(w.cardIndexAt(0) - 2, 300);
+    w.flush();
+    ok("字在螢幕上移動 1 px 以內", Math.abs(w.screenYOf(text) - 500) <= 1, `${(w.screenYOf(text) - 500).toFixed(0)} px`);
+  },
+  "H3 放大兩倍時，上方一張卡的詳解打開又收起（400 px）：正在讀的字不動": () => {
+    const w = makeWorld(root);
+    w.browserScroll(3000); w.tick(1000);
+    pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20);
+    w.tick(300); w.flush();
+    const text = w.textAt(500);
+    const i = w.cardIndexAt(0) - 1;
+    w.growCard(i, 400); w.flush(); // it opens...
+    const openMoved = w.screenYOf(text) - 500;
+    const t2 = w.textAt(500);
+    w.growCard(i, -400); w.flush(); // ...and closes again
+    ok("打開時字不動", Math.abs(openMoved) <= 1, `${openMoved.toFixed(0)} px`);
+    ok("收起時字不動", Math.abs(w.screenYOf(t2) - 500) <= 1, `${(w.screenYOf(t2) - 500).toFixed(0)} px`);
+  },
+  "H4 正在讀的這張卡、或下面的卡打開詳解：畫面不跟著動": () => {
+    const w = makeWorld(root);
+    w.browserScroll(3000); w.tick(1000); w.flush();
+    const y0 = w.W.scrollY;
+    const i = w.cardIndexAt(w.W.innerHeight * 0.3);
+    w.growCard(i, 500); w.flush();
+    w.growCard(i + 2, 500); w.flush();
+    ok("頁面位置不變", w.W.scrollY === y0, `${y0} → ${w.W.scrollY}`);
+  },
+  "H5 App 剛捲到下一題（0.8 秒內）上方的卡變高：不去搶 App 的捲動": () => {
+    const w = makeWorld(root);
+    w.browserScroll(3000); w.tick(1000); w.flush();
+    w.tapElsewhere();
+    w.W.scrollTo({ top: 3600, behavior: "smooth" });
+    w.flush(); w.tick(100);
+    w.growCard(w.cardIndexAt(0) - 1, 120); w.flush();
+    ok("停在 App 捲到的位置", w.W.scrollY === 3600, w.W.scrollY);
+  },
+  "H6 縮放剛結束、上方的卡變高（已補償）之後 Safari 才把頁面拉走：照樣拉回，而且是拉回補償後的位置": () => {
+    const w = makeWorld(root);
+    w.browserScroll(3000); w.tick(1000);
+    pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20);
+    const pts = pinch(w, [[250, 640], [520, 420]], [[360, 560], [420, 520]], 20, { ids: [3, 4], release: false });
+    w.end([pts[1]], [pts[0]]); w.end([], [pts[1]]); w.flush();
+    const Y = midY(pts);
+    const text = w.textAt(Y);
+    w.tick(150);
+    w.growCard(w.cardIndexAt(0) - 1, 60); w.flush();
+    w.tick(100);
+    w.browserScroll(0); w.flush();
+    ok("字回到手指下", Math.abs(w.screenYOf(text) - Y) <= 1, `${(w.screenYOf(text) - Y).toFixed(0)} px`);
+  },
+  "H7 讀到最後幾題、從兩倍縮回 100%：字不動，除非頁面已經到底": () => {
+    const w = makeWorld(root);
+    w.browserScroll(99999); w.tick(1000);
+    pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20);
+    w.W.scrollTo(0, 99999); w.flush();
+    const pts = pinch(w, [[250, 640], [520, 420]], [[360, 560], [420, 520]], 20, { ids: [3, 4], release: false });
+    const Y = midY(pts);
+    const text = w.textAt(Y);
+    w.end([pts[1]], [pts[0]]); w.end([], [pts[1]]); w.flush();
+    const moved = w.screenYOf(text) - Y;
+    ok("字不動，或頁面停在頁尾（那一段移動是頁面不夠長）", Math.abs(moved) <= 1 || w.W.scrollY === w.maxScroll(), `移動 ${moved.toFixed(0)} px，頁面 ${w.W.scrollY} / ${w.maxScroll()}`);
+  },
+
+  // ---------- 縮放中途、捲動中途上方變高（12/28 第二輪） ----------
+  "H8 從兩倍縮回 100% 的途中（手指還在），上方一張卡載入完變高 150 px：手指下的字一直在手指下": () => {
+    const w = makeWorld(root);
+    w.browserScroll(3000); w.tick(1000);
+    pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20);
+    w.tick(300);
+    let text = null, Y = 0, live = 0;
+    const pts = pinch(w, [[250, 640], [520, 420]], [[360, 560], [420, 520]], 20, { ids: [3, 4], release: false, during: { at: 10, fn: (p) => {
+      Y = midY(p); text = w.textAt(Y);
+      w.growCard(w.cardIndexAt(0) - 1, 150); w.flush();
+      live = w.screenYOf(text) - Y;
+    } } });
+    ok("變高的那一刻字不動", Math.abs(live) <= 1, `${live.toFixed(0)} px`);
+    const Y2 = midY(pts);
+    ok("縮到最後字還在手指下", Math.abs(w.screenYOf(text) - Y2) <= 1, `${(w.screenYOf(text) - Y2).toFixed(0)} px`);
+    w.end([pts[1]], [pts[0]]); w.end([], [pts[1]]); w.flush(); w.tick(300);
+    ok("放開後字還在手指下", Math.abs(w.screenYOf(text) - Y2) <= 1, `${(w.screenYOf(text) - Y2).toFixed(0)} px`);
+  },
+  "H9 放大的途中上方變高 150 px、停在放大的狀態：字一直在手指下": () => {
+    const w = makeWorld(root);
+    w.browserScroll(3000); w.tick(1000);
+    let text = null;
+    const pts = pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20, { release: false, during: { at: 10, fn: (p) => {
+      text = w.textAt(midY(p));
+      w.growCard(w.cardIndexAt(0) - 1, 150); w.flush();
+    } } });
+    const Y = midY(pts);
+    ok("縮放中字在手指下", Math.abs(w.screenYOf(text) - Y) <= 1, `${(w.screenYOf(text) - Y).toFixed(0)} px`);
+    w.end([pts[1]], [pts[0]]); w.end([], [pts[1]]); w.flush(); w.tick(300);
+    ok("放開後還是放大的", w.zoom.getZoom() > 1.5, w.zoom.getZoom().toFixed(2));
+    ok("放開後字在手指下", Math.abs(w.screenYOf(text) - Y) <= 1, `${(w.screenYOf(text) - Y).toFixed(0)} px`);
+  },
+  "H10 一指已放開、另一指還在時上方變高 150 px（縮回 100%，和停在放大兩種）：放開後字在手指下": () => {
+    for (const back of [true, false]) {
+      const w = makeWorld(root);
+      w.browserScroll(3000); w.tick(1000);
+      if (back) pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20);
+      w.tick(300);
+      const pts = back
+        ? pinch(w, [[250, 640], [520, 420]], [[360, 560], [420, 520]], 20, { ids: [3, 4], release: false })
+        : pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20, { ids: [3, 4], release: false });
+      const Y = midY(pts);
+      const text = w.textAt(Y);
+      w.end([pts[1]], [pts[0]]); w.tick(40);
+      w.growCard(w.cardIndexAt(0) - 1, 150); w.flush();
+      w.tick(40);
+      w.end([], [pts[1]]); w.flush(); w.tick(300);
+      ok(back ? "縮回 100%：字在手指下" : "停在放大：字在手指下", Math.abs(w.screenYOf(text) - Y) <= 1, `${(w.screenYOf(text) - Y).toFixed(0)} px，縮放 ${w.zoom.getZoom().toFixed(2)}`);
+    }
+  },
+  "H11 上方的卡在放開手指前才變高、尺寸監看還沒跑：放開時一起算進去": () => {
+    const w = makeWorld(root);
+    w.browserScroll(3000); w.tick(1000);
+    pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20);
+    w.tick(300);
+    const pts = pinch(w, [[250, 640], [520, 420]], [[360, 560], [420, 520]], 20, { ids: [3, 4], release: false });
+    const Y = midY(pts);
+    const text = w.textAt(Y);
+    w.growCardQuiet(w.cardIndexAt(0) - 1, 150); // loaded, the size watcher not yet run
+    w.end([pts[1]], [pts[0]]); w.end([], [pts[1]]);
+    w.resized(); w.flush(); w.tick(300);
+    ok("字在手指下", Math.abs(w.screenYOf(text) - Y) <= 1, `${(w.screenYOf(text) - Y).toFixed(0)} px`);
+  },
+  "H12 100% 手指正在往下捲（Safari 自己捲），上方的卡變高 200 px：手指還在、滑行中都不硬拉畫面；捲走了之後也不補拉": () => {
+    const w = makeWorld(root);
+    w.browserScroll(3000); w.tick(1000); w.flush();
+    const t0 = w.T(1, 400, 800);
+    w.start([t0], [t0]);
+    for (const y of line(800, 650, 6)) w.move([w.T(1, 400, y)]);
+    const before = w.appScrolls;
+    w.growCard(w.cardIndexAt(0) - 1, 200); w.flush();
+    ok("手指還在：App 沒有捲頁面", w.appScrolls === before, `${w.appScrolls - before} 次`);
+    let last = null;
+    for (const y of line(650, 300, 8)) { last = w.T(1, 400, y); w.move([last]); }
+    w.end([], [last]);
+    w.glide(400);
+    ok("滑行中：App 沒有捲頁面", w.appScrolls === before, `${w.appScrolls - before} 次`);
+    w.glide(4000); w.tick(1000); w.flush();
+    ok("停下後也沒有補拉（已經捲走了）", w.appScrolls === before, `${w.appScrolls - before} 次`);
+    ok("紀錄寫了沒補拉", has(w, "anchor-skip"));
+  },
+  "H13 正在滑行時上方的卡變高 200 px：滑行不被打斷，停下後也不補拉": () => {
+    const w = makeWorld(root);
+    w.browserScroll(3000); w.tick(1000); w.flush();
+    swipe(w, 1, 800, line(800, 400, 10));
+    w.glide(300);
+    const before = w.appScrolls;
+    const y0 = w.W.scrollY;
+    w.growCard(w.cardIndexAt(0) - 1, 200); w.flush();
+    w.glide(300);
+    ok("滑行還在繼續", w.W.scrollY > y0 + 50, w.W.scrollY - y0);
+    w.glide(4000); w.tick(1000); w.flush();
+    ok("App 沒有捲頁面", w.appScrolls === before, `${w.appScrolls - before} 次`);
+  },
+  "H14 拇指放著不動（沒在捲），上方的卡變高 200 px：手指在時不動，放開後字回到原處": () => {
+    const w = makeWorld(root);
+    w.browserScroll(3000); w.tick(1000); w.flush();
+    const text = w.textAt(500);
+    const t0 = w.T(1, 400, 800, 30);
+    w.start([t0], [t0]);
+    w.tick(300);
+    const before = w.appScrolls;
+    w.growCard(w.cardIndexAt(0) - 1, 200); w.flush();
+    w.tick(300);
+    ok("手指還在：App 沒有捲頁面", w.appScrolls === before, `${w.appScrolls - before} 次`);
+    w.end([], [t0]); w.tick(300); w.flush();
+    ok("放開後字回到原處", Math.abs(w.screenYOf(text) - 500) <= 1, `${(w.screenYOf(text) - 500).toFixed(0)} px`);
+  },
+  "H15 讀到快最後時縮回 100%，下面的卡還沒載入、頁面不夠長：載入後字回到手指下": () => {
+    const w = makeWorld(root);
+    for (let i = 25; i < 30; i++) w.growCard(i, -180); // the last five still loading: 20 px each
+    w.browserScroll(4000); w.tick(1000);
+    pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20);
+    w.tick(300);
+    // Read on to near the bottom of card 24 (the last loaded one), held at 530 on the screen.
+    w.W.scrollTo(0, Math.round(200 + (24 * 200 + 150) * w.zoom.scale - 530)); w.tick(1000); w.flush();
+    const pts = pinch(w, [[250, 640], [520, 420]], [[360, 560], [420, 520]], 20, { ids: [3, 4], release: false });
+    const Y = midY(pts);
+    const text = w.textAt(Y);
+    w.end([pts[1]], [pts[0]]); w.end([], [pts[1]]); w.flush();
+    const atEnd = w.screenYOf(text) - Y;
+    w.tick(200);
+    for (let i = 25; i < 30; i++) w.growCard(i, 180); // they finish loading
+    w.flush(); w.tick(300);
+    const moved = w.screenYOf(text) - Y;
+    ok("（設定）頁面不夠長，字先被往下推", atEnd > 1, `${atEnd.toFixed(0)} px，字在第 ${text.card} 張卡`);
+    ok("載入後字回到手指下", Math.abs(moved) <= 1, `${moved.toFixed(0)} px`);
+  },
+  "H16 100% 閱讀時，正在讀的這張卡裡、閱讀位置上面那一段變高 250 px（例如卡片上方的面板打開）：字不動": () => {
+    const w = makeWorld(root);
+    w.browserScroll(2970); w.tick(1000); w.flush(); // a card's pad sits across the reading line
+    const text = w.textAt(330);
+    ok("（設定）閱讀位置在卡片的筆記區裡", text.part === 1, `part ${text.part}`);
+    w.growPart(text.card, 0, 250); w.flush();
+    ok("字不動", Math.abs(w.screenYOf(text) - 330) <= 1, `${(w.screenYOf(text) - 330).toFixed(0)} px`);
+  },
+  "H17 縮回 100% 後 0.18 秒重畫筆記區時，手指下那張卡上面那一段變高 80 px：字在手指下": () => {
+    const w = makeWorld(root);
+    w.browserScroll(3000); w.tick(1000);
+    pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20);
+    w.tick(300);
+    const pts = pinch(w, [[250, 640], [520, 420]], [[360, 560], [420, 520]], 20, { ids: [3, 4], release: false });
+    const Y = midY(pts);
+    w.end([pts[1]], [pts[0]]); w.end([], [pts[1]]); w.flush();
+    const text = w.textAt(Y);
+    w.zoom.onZoomSettled = () => {
+      if (text.part === 1) w.growPart(text.card, 0, 80); else w.growCard(text.card - 1, 80);
+    };
+    w.tick(250); w.flush();
+    ok("字在手指下", Math.abs(w.screenYOf(text) - Y) <= 1, `${(w.screenYOf(text) - Y).toFixed(0)} px（字在卡的第 ${text.part} 段）`);
+  },
+  "H18 放大時一指拖著移動，途中上方的卡變高 150 px：手指下的字還跟著手指": () => {
+    const w = makeWorld(root);
+    w.browserScroll(3000); w.tick(1000);
+    pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20);
+    w.tick(300); w.flush();
+    const t0 = w.T(7, 400, 700);
+    w.start([t0], [t0]);
+    for (const y of line(700, 600, 5)) w.move([w.T(7, 400, y)]);
+    const text = w.textAt(600);
+    const before = w.appScrolls;
+    w.growCard(w.cardIndexAt(0) - 1, 150); w.flush();
+    let last = null;
+    for (const y of line(600, 500, 5)) { last = w.T(7, 400, y); w.move([last]); }
+    w.end([], [last]); w.tick(300); w.flush();
+    ok("字還在手指下", Math.abs(w.screenYOf(text) - 500) <= 1, `${(w.screenYOf(text) - 500).toFixed(0)} px`);
+    ok("（App 自己在移動頁面，可以補）", w.appScrolls > before);
+  },
+  // ---------- 收合、隱藏、重畫（被藏起來的區塊量起來是 0，不能拿來當位置） ----------
+  "H19 閱讀位置在筆記區裡，筆記區被收起來（沒有點擊）：上面的題目不被往上送": () => {
+    const w = makeWorld(root);
+    w.browserScroll(2970); w.tick(1000); w.flush();
+    const stem = { card: 15, part: 0, within: 0 };
+    const y0 = w.screenYOf(stem);
+    w.setHidden(15, 1, true); w.flush(); w.tick(300); w.flush();
+    ok("題目的位置不變", Math.abs(w.screenYOf(stem) - y0) <= 1, `${y0.toFixed(0)} → ${w.screenYOf(stem).toFixed(0)}`);
+  },
+  "H20 閱讀位置在詳解裡，按詳解上方的「收合詳解」：按鈕留在原處（有點擊、和沒點擊兩種）": () => {
+    for (const tap of [true, false]) {
+      const w = makeWorld(root);
+      w.addPanel(15, [200, 200]);
+      w.browserScroll(3220); w.tick(1000); w.flush();
+      const btn = { card: 15, part: 2, within: 0 };
+      const y0 = w.screenYOf(btn);
+      ok("（設定）閱讀位置在詳解裡", w.textAt(330).part === 3, JSON.stringify(w.textAt(330)));
+      if (tap) w.clickAt(y0 + 20);
+      w.setHidden(15, 3, true); w.flush(); w.tick(300); w.flush();
+      ok(tap ? "點擊收合：按鈕不動" : "沒點擊就收起：按鈕不動", Math.abs(w.screenYOf(btn) - y0) <= 1, `${y0.toFixed(0)} → ${w.screenYOf(btn).toFixed(0)}`);
+    }
+  },
+  "H21 詳解裡的一小段被藏起來：藏的是正在讀的那段，詳解不動；藏的是上面那段，正在讀的字不動": () => {
+    {
+      const w = makeWorld(root);
+      w.addPanel(15, [200, 200]);
+      w.browserScroll(3220 + 200); w.tick(1000); w.flush();
+      const t = w.textAt(330);
+      ok("（設定）閱讀位置在詳解第二段", t.part === 3 && t.sub === 1, JSON.stringify(t));
+      const top = { card: 15, part: 3, sub: 0, within: 0 };
+      const y0 = w.screenYOf(top);
+      w.setHidden(15, 3, true, 1); w.flush(); w.tick(300); w.flush();
+      ok("藏起正在讀的那段：詳解開頭不動", Math.abs(w.screenYOf(top) - y0) <= 1, `${y0.toFixed(0)} → ${w.screenYOf(top).toFixed(0)}`);
+    }
+    {
+      const w = makeWorld(root);
+      w.addPanel(15, [200, 200]);
+      w.browserScroll(3220 + 200); w.tick(1000); w.flush();
+      const t = w.textAt(330);
+      w.setHidden(15, 3, true, 0); w.flush(); w.tick(300); w.flush();
+      ok("藏起上面那段：正在讀的字不動", Math.abs(w.screenYOf(t) - 330) <= 1, `${(w.screenYOf(t) - 330).toFixed(0)} px`);
+    }
+  },
+  "H22 正在讀的那張卡被重畫（換成新的一張），同時上方一張卡變高 120 px：字不動": () => {
+    const w = makeWorld(root);
+    w.browserScroll(2970); w.tick(1000); w.flush();
+    const t = w.textAt(330);
+    w.replaceCard(t.card, { above: t.card - 2, da: 120 }); w.flush(); w.tick(300); w.flush();
+    ok("字不動", Math.abs(w.screenYOf(t) - 330) <= 1, `${(w.screenYOf(t) - 330).toFixed(0)} px`);
+  },
+  "H23 縮回 100% 之後，手指下那一段被收起來：那張卡不被往上送": () => {
+    const w = makeWorld(root);
+    w.browserScroll(3000); w.tick(1000);
+    pinch(w, [[350, 520], [430, 480]], [[250, 600], [530, 400]], 20);
+    w.tick(300);
+    const pts = pinch(w, [[250, 640], [520, 420]], [[360, 560], [420, 520]], 20, { ids: [3, 4], release: false });
+    const Y = midY(pts);
+    w.end([pts[1]], [pts[0]]); w.end([], [pts[1]]); w.flush(); w.tick(250); w.flush();
+    const t = w.textAt(Y);
+    const cardY0 = w.screenYOf({ card: t.card, part: 0, within: 0 });
+    w.setHidden(t.card, t.part, true); w.flush(); w.tick(300); w.flush();
+    const firstShown = t.part === 0 ? 1 : 0;
+    const cardY1 = w.screenYOf({ card: t.card, part: firstShown, within: 0 });
+    ok("那張卡的頂端不動", Math.abs(cardY1 - cardY0) <= 1, `${cardY0.toFixed(0)} → ${cardY1.toFixed(0)}`);
+  },
+  "H24 頁尾最後一題收合詳解：按鈕不動，除非頁面變短、已經到底": () => {
+    const w = makeWorld(root);
+    w.addPanel(29, [300, 300]);
+    w.browserScroll(99999); w.tick(1000); w.flush();
+    const btn = { card: 29, part: 2, within: 0 };
+    const y0 = w.screenYOf(btn);
+    w.clickAt(y0 + 20);
+    w.setHidden(29, 3, true); w.flush(); w.tick(300); w.flush();
+    const y1 = w.screenYOf(btn);
+    ok("按鈕不動，或頁面停在頁尾", Math.abs(y1 - y0) <= 1 || w.W.scrollY === w.maxScroll(), `${y0.toFixed(0)} → ${y1.toFixed(0)}，頁面 ${w.W.scrollY} / ${w.maxScroll()}`);
+    ok("按鈕還在畫面上", y1 > 0 && y1 < w.W.innerHeight, y1.toFixed(0));
+  },
+  "H25 按「展開詳解」（按鈕在閱讀位置上方）：按鈕留在原處，詳解在它下面展開": () => {
+    const w = makeWorld(root);
+    w.addPanel(15, [200, 200], { shown: false });
+    w.browserScroll(3220); w.tick(1000); w.flush();
+    const btn = { card: 15, part: 2, within: 0 };
+    const y0 = w.screenYOf(btn);
+    ok("（設定）閱讀位置在下一張卡", w.textAt(330).card === 16, JSON.stringify(w.textAt(330)));
+    w.clickAt(y0 + 20);
+    w.setHidden(15, 3, false); w.flush(); w.tick(300); w.flush();
+    ok("按鈕不動", Math.abs(w.screenYOf(btn) - y0) <= 1, `${y0.toFixed(0)} → ${w.screenYOf(btn).toFixed(0)}`);
   },
 
   // ---------- 一指捲動：手掌的大力甩動限速，正常滑動不變 ----------
