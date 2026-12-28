@@ -131,6 +131,50 @@ ok("an error keeps the expression to fix", text(s) === "1 ÷ 0" && shown(type("D
 ok("an error does not change Ans", s.ans === null);
 ok("a very long expression stops, no crash", type(Array(200).fill("1 +").join(" ")).tokens.length <= 120);
 
+// --- the running result, shown before "=" is pressed ("" = nothing shown)
+const live = (s) => { const v = C.running(s); return v === null ? "" : C.valueText(v); };
+const runs = (keys, want, name) => { const got = live(type(keys)); ok(`running ${name || keys} → ${want || "nothing"}`, got === want, got); };
+runs("5 + 3", "8");
+runs("5 + 3 *", "8", "5 + 3 × (operator not used yet)");
+runs("5 + 3 * 2", "11");
+runs("0.307 / ( 5.12 * 0.1", "0.599609375", "0.307 ÷ (5.12 × 0.1 with the bracket open");
+runs("0.307 / ( 5.12 *", "0.0599609375");
+runs("0.307 / (", "");
+runs("", "");
+runs("5", "", "5 (a number alone)");
+runs("- 5", "", "−5");
+runs("( 5", "", "(5");
+runs("5 +", "", "5 +");
+runs("1.8 EXP - 5", "", "1.8×10⁻⁵ alone");
+runs("2 * 1.8 EXP", "3.6", "2 × 1.8×10^□");
+runs("2 * 1.8 EXP -", "3.6", "2 × 1.8×10^−□");
+runs("2 * 1.8 EXP - 5", "3.6×10^−5");
+runs("2 + 2 ^", "4", "2 + 2^□");
+runs("2 + 2 ^ -", "4", "2 + 2^−□");
+runs("2 + 2 ^ - 1", "2.5");
+runs("sqrt 9", "3", "√(9");
+runs("sqrt", "", "√(");
+runs("5 + 1 + log", "6", "5 + 1 + log(");
+runs("5 + log 100", "7");
+runs("1 / 0", "", "1 ÷ 0 (no error before =)");
+runs("1 / 0.", "", "1 ÷ 0.");
+runs("1 / 0.5", "2");
+runs("log 0", "", "log(0");
+runs("sqrt - 1", "", "√(−1");
+runs("10 ^ 400", "", "10^400 (too big)");
+runs("2 * 3 =", "", "after = (the answer is there instead)");
+runs("1 / 0 =", "", "after = with an error");
+runs("2 * 3 = +", "6", "2 × 3 = then + (Ans stays in view)");
+runs("2 * 3 = + 4", "10");
+runs("2 * 3 = DEL", "", "2 × after ⌫ on the expression");
+runs("4 + 5 * 3 DEL", "9", "4 + 5 × after ⌫");
+runs("2 * 3 AC", "", "after AC");
+{
+  const a = type("2 * 3 ="), b = type("10 - 1", a);
+  C.running(b);
+  ok("the running result does not change Ans", b.ans === 6 && shown(type("AC Ans =", b)) === "6", b.ans);
+}
+
 // --- random expressions against JavaScript's own arithmetic
 let seed = 7, bad = 0;
 const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
@@ -155,7 +199,12 @@ for (let n = 0; n < 200000 && !broke; n += 1) {
   const k = KEYS[rnd(KEYS.length)];
   try {
     s = C.press(s, k);
-    const h = C.toHtml(s.tokens) + (s.done ? C.valueText(s.value) : "");
+    const run = C.running(s), was = JSON.stringify(s);
+    const h = C.toHtml(s.tokens) + (s.done ? C.valueText(s.value) : "") + (run === null ? "" : C.valueHtml(run));
+    // when "=" gives an answer it is the running result that was on the screen
+    const eq = C.press(s, "=");
+    if (run !== null && eq.done && eq.value !== run) broke = `${k}: ${run} before =, ${eq.value} after`;
+    if (JSON.stringify(s) !== was) broke = `${k}: the running result changed something`;
     if (/undefined|NaN|Infinity|neg|\[object/.test(h)) broke = `${k}: ${h}`;
   } catch (e) { broke = `${k}: ${e.stack}`; }
 }

@@ -53,6 +53,21 @@
     await sleep(100); // a click right after a press belongs to that press
     key("AC").click(); key("7").click();
     ok("keyboard or VoiceOver click", expr() === "7", expr());
+    // the running result, before "="
+    const res = win.querySelector(".calc-result"), color = () => getComputedStyle(res).color;
+    const size0 = [rect(win), rect(key("5"))].join(" / ");
+    type("AC 5 + 3", "touch");
+    const grey = color();
+    ok("the result so far shows before =", result() === "8" && res.classList.contains("running"), result());
+    type("*", "touch");
+    ok("an unfinished end keeps the finished part, no error", result() === "8" && !res.classList.contains("error"), result());
+    type("2 =", "touch");
+    ok("= gives the answer in the full colour", result() === "11" && !res.classList.contains("running") && color() !== grey, `${result()} ${grey} ${color()}`);
+    type("AC 1 / 0", "touch");
+    ok("÷ 0 says nothing before =", result() === "", result());
+    type("AC " + "1 2 3 . 4 5 * ".repeat(6).trim(), "touch");
+    ok("a long running result is not cut off", result() !== "" && res.scrollWidth <= res.clientWidth + 1, `${result()} ${res.scrollWidth} > ${res.clientWidth}`);
+    ok("the window and the keys keep their size and place", [rect(win), rect(key("5"))].join(" / ") === size0, `${size0} → ${[rect(win), rect(key("5"))].join(" / ")}`);
     type("AC 1 / 0 =", "touch");
     ok("1 ÷ 0 says why", result() === "不能除以 0", result());
     type("AC " + "1 2 3 4 5 + ".repeat(14).trim(), "touch");

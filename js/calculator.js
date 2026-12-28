@@ -11,6 +11,8 @@
  *
  * What is shown is what is calculated: a × left out before a bracket is written in, and a number
  * in ×10ⁿ form gets brackets when it is raised to a power.
+ *
+ * Before "=" the running result is shown in a lighter colour (see running() below).
  */
 (function (root) {
   const BIN = ["+", "-", "*", "/", "^"];
@@ -130,11 +132,32 @@
     return { ...next, tokens, done: false, value: null };
   }
 
+  // The brackets still open are closed at the end
+  function closed(t) {
+    let open = 0;
+    t.forEach((k) => { if (isOpen(k)) open += 1; else if (k === ")") open -= 1; });
+    return t.concat(Array(open).fill(")"));
+  }
+
+  // The result so far, before "=" is pressed; null when there is none to show.
+  // What is not finished at the end (an operator, an open bracket, a ×10ⁿ with no n yet) is left out:
+  // 5 + 3 × gives 8. A number on its own is not a calculation, so it is not repeated. Something that
+  // can't be calculated (÷ 0 on the way to ÷ 0.5) gives nothing: only "=" says what is wrong.
+  function running(s) {
+    if (s.done || s.error) return null;
+    let n = s.tokens.length;
+    while (n && !endsValue(s.tokens[n - 1])) n -= 1;
+    const t = s.tokens.slice(0, n);
+    if (!t.some((k) => BIN.includes(k) || k in FUNCS || k === "Ans")) return null;
+    try { return evaluate(closed(t), s.ans); } catch (e) {
+      if (!(e instanceof CalcError)) throw e;
+      return null;
+    }
+  }
+
   function equals(s) {
     if (s.done || !s.tokens.length) return s;
-    let open = 0;
-    s.tokens.forEach((t) => { if (isOpen(t)) open += 1; else if (t === ")") open -= 1; });
-    const tokens = endsValue(s.tokens[s.tokens.length - 1]) ? s.tokens.concat(Array(open).fill(")")) : s.tokens;
+    const tokens = endsValue(s.tokens[s.tokens.length - 1]) ? closed(s.tokens) : s.tokens;
     try {
       const value = evaluate(tokens, s.ans);
       return { ...s, tokens, value, ans: value, done: true };
@@ -272,7 +295,7 @@
   function valueText(v) { const r = round(v); return r.e === null ? minus(r.m) : `${minus(r.m)}×10^${minus(r.e)}`; }
   function valueHtml(v) { const r = round(v); return r.e === null ? minus(r.m) : `${minus(r.m)}×10<sup>${minus(r.e)}</sup>`; }
 
-  const CalcEngine = { start, press, evaluate, toHtml, valueText, valueHtml };
+  const CalcEngine = { start, press, running, evaluate, toHtml, valueText, valueHtml };
   root.CalcEngine = CalcEngine;
   if (typeof module !== "undefined" && module.exports) module.exports = CalcEngine;
   if (typeof document === "undefined") return;
@@ -293,8 +316,11 @@
     exprEl.classList.remove("small");
     if (exprEl.scrollHeight > exprEl.clientHeight + 1) exprEl.classList.add("small");
     exprEl.scrollTop = exprEl.scrollHeight; // a very long one shows its end
+    const soFar = running(calc);
     resEl.classList.toggle("error", Boolean(calc.error));
-    resEl.innerHTML = calc.error ? calc.error : calc.done ? valueHtml(calc.value) : "";
+    resEl.classList.toggle("running", soFar !== null);
+    resEl.setAttribute("aria-live", soFar === null ? "polite" : "off"); // VoiceOver reads the answer, not every step
+    resEl.innerHTML = calc.error ? calc.error : calc.done ? valueHtml(calc.value) : soFar === null ? "" : valueHtml(soFar);
   }
 
   // Free space for the window: below the status bar and clear of the pen toolbar when there is room.
