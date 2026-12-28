@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>科目和章節卡片測試頁</title></head>
+<body><p>載入中…</p>
+<script>
+/*
+  科目大廳、章節大廳、歷屆試題的畫面測試。Opens the real app with made-up subjects and chapters (the
+  app's own __QUIZ_MOCK__ mode): no sign-in, no cloud, nothing kept on the device.
+    ?view=subjects|chapters|past   which page to stop on (subjects)
+    ?role=student                  a student instead of the admin   &subs=1   how many subjects they have
+    ?theme=dark  &scale=1.3        settings to try
+    ?kind=math                     press this subject filter
+    ?css=next/fix.css              another style.css   &app=next/   index.html and app.js from this folder
+    ?check=1                       measure and send the result to grid.html
+*/
+(async () => {
+  const p = new URLSearchParams(location.search);
+  const root = new URL("../../", location.href).href;
+  const here = new URL("./", location.href).href;
+  const safe = (v) => (/^next\/[\w.-]*$/.test(v || "") ? v : "");
+  const app = safe(p.get("app")), css = safe(p.get("css"));
+  const opt = { view: p.get("view") || "subjects", role: p.get("role") === "student" ? "student" : "teacher", subs: Number(p.get("subs")) || 99, theme: p.get("theme") === "dark" ? "dark" : "light", scale: Number(p.get("scale")) || 1, kind: p.get("kind") || "", check: p.get("check") === "1" };
+  function shim(opt) {
+    const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(String(k), String(v)); }, removeItem: (k) => { m.delete(k); }, clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
+    Object.defineProperty(window, "localStorage", { value: mem() });
+    Object.defineProperty(window, "sessionStorage", { value: mem() });
+    try { Object.defineProperty(window, "indexedDB", { value: undefined }); } catch (_) {}
+    try { navigator.serviceWorker.register = () => Promise.reject(new Error("off in the test page")); } catch (_) {}
+    localStorage.setItem("quiz_bank_device_settings_v1", JSON.stringify({ themeMode: opt.theme }));
+    localStorage.setItem("quiz_bank_account_settings_v1::u1", JSON.stringify({ settings: {} }));
+    localStorage.setItem("quiz_dock_tour_seen_v1", "1");
+    // [id, title, subtitle, chapters, questions in each, how many of them 試寫]
+    const all = [
+      ["required_chem", "必修化學", "108 課綱", 5, 6, 6],
+      ["elective_chem_1", "選修化學 I（物質與能量）", "龍騰版・108 課綱", 4, 12, 4],
+      ["elective_phys_1", "選修物理 I（力學一）", "龍騰版・108 課綱", 7, 4, 4],
+      ["elective_chem_2", "選修化學 II（物質構造與反應速率）", "108 課綱", 3, 5, 5],
+      ["elective_phys_2", "選修物理 II（力學二與熱學）", "108 課綱・高二下", 5, 4, 4],
+      ["past_ast_chem", "歷屆試題・分科化學", "大考中心公布試題・附詳解", 1, 6, 6],
+      ["past_ast_phys", "歷屆試題・分科物理", "大考中心公布試題・附詳解", 1, 6, 6],
+      ["bio_req", "必修生物", "高一・108 課綱", 3, 4, 4],
+      ["math_10", "高一數學", "108 課綱・部定必修（10 年級）", 8, 3, 3],
+      ["math_11", "高二數學（數 A、數 B）", "108 課綱・部定必修（11 年級）", 9, 3, 3],
+      ["calc_hs", "微積分（高中數甲）", "高三・108 課綱", 4, 3, 3],
+      ["calc_uni", "微積分（大學）", "大一", 4, 3, 3],
+      ["earth_req", "必修地球科學", "高一・108 課綱", 2, 4, 4],
+      ["new_subject", "以後新增的科目", "還沒有專用圖示的科目，副標題也特別長，看會不會超出卡片", 1, 2, 2]
+    ].slice(0, opt.subs);
+    const subjects = [], chapters = [], rows = [], questions = [], attempts = [];
+    all.forEach(([id, title, subtitle, nc, nq, nd], i) => {
+      subjects.push({ id, title, subtitle, publisher: "", description: "測試用的說明文字，長度跟真的科目差不多：第一個單元、第二個單元、第三個單元，還有第四個單元。", sort_order: i, is_active: true });
+      for (let c = 1; c <= nc; c += 1) {
+        const cid = `${id}_c${c}`;
+        const closed = opt.role === "teacher" && c === 1;
+        chapters.push({ id: cid, subject_id: id, code: `第 ${c} 章`, title: `測試章節 ${c}`, subtitle: "", description: "測試用的章節說明，看卡片裡的字會不會排好。", checks: [], overview: [], sort_order: c, is_active: !closed });
+        rows.push({ id: `${cid}_r`, chapter_id: cid, cat_id: 1, cat_short: "", title: "測試觀念", summary: "", sort_order: 1, is_active: true });
+        for (let n = 1; n <= nq; n += 1) {
+          const qid = `${cid}_q${n}`;
+          questions.push({ id: qid, subject_id: id, chapter_id: cid, row_id: `${cid}_r`, variant_label: "", label: `測試 ${n}`, sort_order: n, question_type: "free_response", has_visual: false, tags: [], stem_html: "測試", given_text: "", svg_markup: "", options: [], answer_text: "1", answer_keys: [], is_active: true, version: 1, is_exam_only: false, review_status: opt.role === "teacher" && n <= nd ? "draft" : "published", solution: { final_answer: "1", prerequisite_concepts: ["測試"], thinking_strategy: ["測試"], core_formulas: [], steps: [{ title: "Step 1", body: "測試" }] } });
+          if (n === 1 && c % 2) attempts.push({ user_id: "u1", question_id: qid, subject_id: id, chapter_id: cid, attempt_count: 1, is_revealed: true, is_correct: true, review_status: "mastered" });
+        }
+      }
+    });
+    window.__QUIZ_MOCK__ = {
+      user: { id: "u1", email: "test@example.com" },
+      profile: { id: "u1", email: "test@example.com", display_name: "測試", role: opt.role, allowed_subjects: null },
+      get remoteVersion() { return window.CHEM_CONFIG?.APP_VERSION; },
+      students: [], attempts, revisions: [], examSessions: [],
+      bundle: { subjects, chapters, concept_rows: rows, questions, mock_exams: [] }
+    };
+    const errors = [];
+    window.addEventListener("error", (e) => errors.push(e.message));
+    window.addEventListener("unhandledrejection", (e) => errors.push(String(e.reason && (e.reason.stack || e.reason)).slice(0, 300)));
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    const wait = async (sel, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { const el = document.querySelector(sel); if (el && el.getClientRects().length) return el; await pause(60); } throw new Error("沒等到 " + sel); };
+    const shown = (sel) => [...document.querySelectorAll(sel)].filter((el) => el.getClientRects().length);
+
+    // Every pill, title and button inside its own card; the page itself never wider than the screen.
+    const measure = (where) => {
+      const out = [];
+      const say = (ok, t) => out.push(`${ok ? "ok" : "FAIL"} ${where}：${t}`);
+      const cards = shown(".hub-card");
+      say(cards.length > 0, `有 ${cards.length} 張卡片`);
+      const over = [];
+      cards.forEach((card) => {
+        const c = card.getBoundingClientRect();
+        card.querySelectorAll(".badge, h3, .btn, .progress-meta span, .subject-icon").forEach((el) => {
+          const r = el.getBoundingClientRect();
+          if (r.right > c.right - 8 || r.left < c.left + 8 || r.bottom > c.bottom) over.push(`${card.querySelector("h3").textContent}「${el.textContent.trim()}」`);
+        });
+      });
+      say(!over.length, over.length ? `超出卡片 ${over.length} 個：${over.slice(0, 4).join("、")}` : "標籤、標題、按鈕都在卡片裡");
+      const w = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+      say(w <= 0, w > 0 ? `頁面比螢幕寬 ${w}px` : "頁面沒有比螢幕寬");
+      return out;
+    };
+
+    window.addEventListener("load", async () => {
+      let out = [];
+      try {
+        await wait(".enter-sub-btn");
+        await pause(300);
+        if (opt.scale !== 1) { document.body.classList.add("ui-scaled"); document.documentElement.style.setProperty("--ui-scale", opt.scale); await pause(100); }
+        const filter = shown("#subjectKinds [data-kind]");
+        if (opt.kind) { (await wait(`#subjectKinds [data-kind="${opt.kind}"]`)).click(); await pause(100); }
+        if (opt.check) {
+          out = out.concat(measure("科目"));
+          if (document.getElementById("subjectKinds") && !opt.kind) {
+            const say = (ok, t) => out.push(`${ok ? "ok" : "FAIL"} 篩選：${t}`);
+            const total = shown("#subjectGrid .hub-card").length;
+            const icons = shown("#subjectGrid .hub-card .subject-icon svg").length;
+            say(icons === total, `${total} 科有 ${icons} 個圖示`);
+            if (total < 4) say(!filter.length, "科目少，不出現篩選");
+            else {
+              let sum = 0;
+              const ids = filter.map((b) => b.dataset.kind).filter(Boolean);
+              for (const k of ids) {
+                shown(`#subjectKinds [data-kind="${k}"]`)[0].click();
+                const btn = shown(`#subjectKinds [data-kind="${k}"]`)[0];
+                const n = shown("#subjectGrid .hub-card").length;
+                sum += n;
+                say(n === Number(btn.querySelector(".quick-chip-count").textContent) && btn.getAttribute("aria-pressed") === "true", `${btn.textContent.trim().replace(/\s+/g, " ")}，出現 ${n} 科`);
+              }
+              say(sum === total, `各類加起來 ${sum} 科，全部 ${total} 科`);
+              // Into a subject and back: the choice stays.
+              const last = shown("#subjectGrid .hub-card").length;
+              shown("#subjectGrid .enter-sub-btn")[0].click();
+              await wait(".enter-ch-btn");
+              document.getElementById("backToSubjectsBtn").click();
+              await wait("#subjectGrid .hub-card"); await pause(200);
+              say(shown("#subjectGrid .hub-card").length === last, "進科目再回來，篩選還在");
+              shown('#subjectKinds [data-kind=""]')[0].click();
+              say(shown("#subjectGrid .hub-card").length === total, "按「全部」回到全部科目");
+              const over = shown("#subjectKinds .quick-chip").filter((b) => b.getBoundingClientRect().right > document.documentElement.clientWidth - 8);
+              say(!over.length, "篩選按鈕都在畫面裡");
+            }
+          }
+        }
+        if (opt.view !== "subjects" || opt.check) {
+          const go = document.querySelector('.enter-sub-btn[data-sub="elective_chem_1"]') || document.querySelector(".enter-sub-btn");
+          if (opt.view !== "past") { go.click(); await wait(".enter-ch-btn"); await pause(200); if (opt.check) out = out.concat(measure("章節")); }
+          if (opt.check && opt.view === "subjects") { document.getElementById("backToSubjectsBtn").click(); await wait("#subPastCard"); await pause(200); }
+          if (opt.view === "past" || (opt.check && opt.view === "subjects" && opt.subs > 7)) { document.getElementById("subPastCard").click(); await wait("#pastContent .hub-card"); await pause(200); if (opt.check) out = out.concat(measure("歷屆試題")); }
+        }
+      } catch (e) { out.push("FAIL " + e.message); }
+      if (errors.length) out.push("FAIL 程式錯誤：" + errors.join("\n"));
+      if (opt.check && parent !== window) parent.postMessage({ hubCheck: out }, "*");
+      else if (out.length) document.title = out.filter((l) => l.startsWith("FAIL")).join(" / ") || `${out.length} ok`;
+    });
+  }
+  let html = await (await fetch(app ? here + app + "index.html" : root + "index.html", { cache: "no-store" })).text();
+  const v = Date.now();
+  html = html.replace(/\?v=[\d.]+/g, `?v=${v}`)
+    .replace(/<head>/, () => `<head><base href="${root}"><script>(${shim.toString()})(${JSON.stringify(opt)})<\/script>`);
+  if (app) html = html.replace("./js/app.js", `./verify/hub/${app}app.js`).replace("./js/subject_kind.js", `./verify/hub/${app}subject_kind.js`).replace("./css/style.css", `./verify/hub/${app}style.css`);
+  if (css) html = html.replace("./css/style.css", `./verify/hub/${css}`);
+  document.open(); document.write(html); document.close();
+})();
+</script></body></html>
