@@ -3809,6 +3809,15 @@
       return this.students;
     }
 
+    // 審題記錄: the latest review of every question at every checkpoint, as
+    // [{ q, c, r, n, s, at, changed }] (supabase/migrations/20261228_question_reviews.sql).
+    async loadQuestionReviews() {
+      if (this.mockMode) return window.__QUIZ_MOCK__.questionReviews || [];
+      const { data, error } = await this.client.rpc("question_review_board");
+      if (error) throw error;
+      return Array.isArray(data) ? data : [];
+    }
+
     async fetchAdminOverview() {
       if (!this.isTeacher()) return { students: [], attempts: [], examSessions: [] };
       if (!this.requireOnline("開啟管理儀表板")) throw new Error("離線模式無法載入管理儀表板");

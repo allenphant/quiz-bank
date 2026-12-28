@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>新增學員入口測試頁</title></head>
+<body><p>載入中…</p>
+<script>
+/*
+  左側選單「新增學員」的畫面測試。The real app with made-up students (mock.js): no sign-in, no cloud,
+  no real account is ever made.
+    ?at=menu|form|admin|done   stop with the practice menu open, the form open, the admin menu open, or an account made
+    ?role=student              a student instead of the admin (stops at the menu)
+    ?theme=dark                ?app=next/   index.html, js and css from that folder instead of the live ones
+    ?show=390x844:at=menu,820x1180:at=form;theme=dark&k=0.5   those screens side by side
+*/
+(async () => {
+  const p = new URLSearchParams(location.search);
+  const show = (p.get("show") || "").split(",").map((x) => x.match(/^(\d+)x(\d+)(?::([\w=.;-]*))?$/)).filter(Boolean);
+  const app = p.get("app") === "next/" ? "next/" : "";
+  if (show.length) {
+    const k = Number(p.get("k")) || 1;
+    document.body.innerHTML = "";
+    document.body.style.cssText = "margin:12px;background:#ccc;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start";
+    for (const [, w, h, s = ""] of show) {
+      const box = document.createElement("div");
+      box.style.cssText = `width:${w * k}px;height:${h * k}px;overflow:hidden;position:relative;border:1px solid #777`;
+      const f = document.createElement("iframe");
+      f.width = w; f.height = h; f.style.cssText = `border:0;position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(${k})`;
+      f.src = `preview.html?${s.replace(/;/g, "&")}${app ? "&app=next/" : ""}`;
+      box.appendChild(f); document.body.appendChild(box);
+    }
+    return;
+  }
+  const root = new URL("../../", location.href).href;
+  const here = new URL("./", location.href).href;
+  const opt = { at: p.get("at") || "form", role: p.get("role") === "student" ? "student" : "teacher", theme: p.get("theme") === "dark" ? "dark" : "light" };
+  function shim(opt) {
+    const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(String(k), String(v)); }, removeItem: (k) => { m.delete(k); }, clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
+    Object.defineProperty(window, "localStorage", { value: mem() });
+    Object.defineProperty(window, "sessionStorage", { value: mem() });
+    try { Object.defineProperty(window, "indexedDB", { value: undefined }); } catch (_) {}
+    try { navigator.serviceWorker.register = () => Promise.reject(new Error("off in the test page")); } catch (_) {}
+    localStorage.setItem("quiz_bank_device_settings_v1", JSON.stringify({ themeMode: opt.theme }));
+    localStorage.setItem("quiz_bank_account_settings_v1::u1", JSON.stringify({ settings: {} }));
+    newStudentMock(opt.role);
+    const wait = async (sel, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { const el = document.querySelector(sel); if (el && el.getClientRects().length) return el; await new Promise((r) => setTimeout(r, 60)); } throw new Error("沒等到 " + sel); };
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    window.addEventListener("load", async () => {
+      try {
+        await wait(".enter-sub-btn"); await pause(300);
+        fakeAccounts(window);
+        (await wait(".view-screen.active .app-menu-btn")).click();
+        if (opt.at === "menu" || opt.role === "student") return;
+        (await wait("#appDrawerNewStudentBtn")).click();
+        const form = await wait("#newStudentForm");
+        await wait("#studentListWrap .stu-table"); await pause(200);
+        if (opt.at === "admin") document.getElementById("mobileMenuBtn").click();
+        if (opt.at === "done") {
+          form.elements.display_name.value = "測試學員三";
+          form.elements.email.value = "s03@example.com";
+          form.querySelector('[type="submit"]').click();
+          await wait(".account-result");
+        }
+      } catch (e) { document.title = "FAIL " + e.message; }
+    });
+  }
+  const mock = await (await fetch("mock.js", { cache: "no-store" })).text();
+  let html = await (await fetch(app ? here + app + "index.html" : root + "index.html", { cache: "no-store" })).text();
+  const v = Date.now();
+  html = html.replace(/\?v=[\d.]+/g, `?v=${v}`)
+    .replace(/<head>/, () => `<head><base href="${root}"><script>${mock}\n(${shim.toString()})(${JSON.stringify(opt)})<\/script>`);
+  if (app) for (const f of ["js/admin.js", "js/app.js", "css/style.css"]) html = html.replace(`./${f}`, `./verify/new_student/${app}${f.split("/")[1]}`);
+  document.open(); document.write(html); document.close();
+})();
+</script></body></html>

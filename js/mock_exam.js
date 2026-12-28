@@ -587,15 +587,23 @@
           if (entry) this.inkControllers.get(entry.question.id)?.expandPad?.();
         });
         bindInstantDockAction(document.getElementById("examDockClear"), (e) => {
-          if (!this.activeInk) return;
+          const Ink = window.QuestionInkController;
+          const active = this.activeInk;
+          const areasOf = (qid) => ({ ink: this.inkControllers.get(qid), sol: this.solInkControllers.get(qid), ...this.assistInkControllers.get(qid) });
+          const qid = [...this.inkControllers.keys()].find((id) => {
+            const a = areasOf(id);
+            return active && (Object.values(a).includes(active) || a.ink.optPeer === active);
+          });
+          if (!qid) return;
+          const areas = areasOf(qid);
+          const scope = Ink.clearScope(areas, active);
+          if (!scope) return;
           const runClear = () => {
-            const ink = this.activeInk;
             UI.confirm({
-              title: this.teacherAnnotateMode ? "清除這題的紅筆批改？" : "清除這題的筆跡？",
-              message: this.teacherAnnotateMode ? "學員原本的筆跡不受影響。清除後可以按「復原」拿回來。" : "清除後可以按「復原」拿回來。",
+              ...Ink.clearText({ name: "這題", sol: scope.sol, marking: this.teacherAnnotateMode, panels: Boolean(areas.concept) }),
               okText: "清除",
               danger: true
-            }).then((yes) => { if (yes) ink?.clearInk(); });
+            }).then((yes) => { if (yes && areas.ink.stageEl.isConnected) Ink.clearTogether(scope.parts); });
           };
           if (e && e.pointerType === "pen") {
             requestAnimationFrame(runClear);

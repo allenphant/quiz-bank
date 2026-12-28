@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "description": "jsdom for verify/new_student/run.js",
+  "dependencies": { "jsdom": "^27.0.0" }
+}
