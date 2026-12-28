@@ -57,7 +57,7 @@
   }
   let backend = null;
   const ready = () => backend || (backend = (async () => {
-    const { PGlite } = await import("https://cdn.jsdelivr.net/npm/@electric-sql/pglite@0.3.14/dist/index.js");
+    const { PGlite } = await import(new URL("verify/student_dryrun/vendor/pglite/index.js", document.baseURI).href);
     const { makeBackend } = await import("data:text/javascript;base64," + window.__DRY_BE__);
     const name = "idb://qb-dry-" + localStorage.getItem(stamp);
     const db = new PGlite(name, { relaxedDurability: true });
