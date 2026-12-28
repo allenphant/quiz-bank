@@ -1,0 +1,63 @@
+/* 教學區 (js/lesson.js). Colours come from the app's own variables, so light and dark both work. */
+.ls-page { max-width: 820px; margin: 0 auto; padding: 18px 14px 56px; font-size: 16px; line-height: 1.8; color: var(--fg); }
+.ls-head { padding: 6px 2px 4px; }
+.ls-head h1 { font-size: 32px; line-height: 1.2; margin: 0 0 8px; }
+.ls-head p { font-size: 17px; margin: 0 0 16px; color: var(--fg-muted); }
+.ls-toc { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ls-toc button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; text-align: left; font: inherit; font-size: 14.5px; line-height: 1.4; color: var(--fg); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
+.ls-toc button:focus-visible, .ls-page summary:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+.ls-toc b, .ls-sec h2 > b { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; font-size: 14px; line-height: 1; background: var(--info-bg); color: var(--info); }
+.ls-sec { margin-top: 18px; padding: 20px 20px 22px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); scroll-margin-top: calc(var(--ws-header-h, 58px) + 12px); }
+.ls-sec h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 21px; line-height: 1.35; }
+.ls-sec h2 > b { width: 32px; height: 32px; font-size: 17px; }
+.ls-sec h2 > em { flex: none; font-style: normal; font-size: 13px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: var(--warn-bg); color: var(--warn); }
+.ls-sec > * + * { margin-top: 18px; }
+.ls-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: center; }
+.ls-split[hidden] { display: none; }
+.ls-side { min-width: 0; }
+.ls-side > * + * { margin-top: 12px; }
+.ls-p + .ls-p { margin-top: 10px; }
+.ls-fig { margin: 0; padding: 12px 10px 10px; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); text-align: center; }
+.ls-fig svg { display: block; width: 100%; max-width: 440px; height: auto; margin: 0 auto; }
+.ls-fig figcaption { margin-top: 8px; font-size: 13.5px; line-height: 1.55; color: #52525b; }
+.ls-page .math-block { margin: 8px 0; }
+.ls-formula { padding: 16px 18px; border-radius: var(--radius); background: var(--info-bg); border: 1px solid var(--info-border); }
+.ls-formula .math-block { margin: 0 0 12px; padding: 4px 0; background: none; border: 0; font-size: 19px; text-align: center; }
+.ls-formula ul, .ls-recap ul { margin: 0; padding-left: 20px; }
+.ls-formula li + li, .ls-recap li + li { margin-top: 6px; }
+.ls-example, .ls-ask { padding: 14px 16px; border-radius: var(--radius); border: 1px solid var(--border-strong); }
+.ls-ask { background: var(--ok-bg); border-color: var(--ok-border); }
+.ls-label { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+.ls-example .ls-label { color: var(--info); }
+.ls-ask .ls-label { color: var(--ok); }
+.ls-page details { margin-top: 10px; }
+.ls-page summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; font-size: 15px; font-weight: 600; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); cursor: pointer; list-style: none; }
+.ls-page summary::-webkit-details-marker { display: none; }
+.ls-when-open, details[open] > summary .ls-when-closed { display: none; }
+details[open] > summary .ls-when-open { display: inline; }
+.ls-page details > :not(summary) { margin-top: 12px; }
+.ls-example ol { margin: 0; padding-left: 22px; }
+.ls-example li + li { margin-top: 12px; }
+.ls-answer { font-weight: 700; }
+.ls-note { padding: 12px 16px; border-radius: var(--radius); background: var(--warn-bg); border: 1px solid var(--warn-border); font-size: 15px; line-height: 1.75; }
+.ls-note > strong { color: var(--warn); }
+.ls-frames { padding: 16px; border-radius: var(--radius); background: var(--surface-muted); }
+.ls-frames-title { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
+.ls-frame-no { font-size: 13.5px; color: var(--fg-muted); }
+.ls-frame-title { font-size: 19px; font-weight: 700; line-height: 1.4; margin-top: 2px !important; }
+.ls-frame-nav { display: flex; gap: 10px; margin-top: 14px; }
+.ls-frame-nav .btn { flex: 1; min-height: 46px; font-size: 15px; }
+.ls-practice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 14.5px; color: var(--fg-muted); }
+.ls-practice .btn { min-height: 40px; padding: 0 14px; font-size: 14.5px; }
+.ls-recap { background: var(--ok-bg); border-color: var(--ok-border); }
+@media (max-width: 699px) {
+  .ls-split { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .ls-toc { grid-template-columns: minmax(0, 1fr); }
+  .ls-sec { padding: 16px 14px 18px; }
+  .ls-head h1 { font-size: 28px; }
+  .ls-frames { padding: 14px 10px; }
+  .ls-page .math-block { padding: 10px 8px; }
+  .ls-page .math-block .katex { font-size: 1.06em; }
+  .ls-example, .ls-ask { padding: 12px; }
+  .ls-example ol { padding-left: 0; list-style-position: inside; }
+}
