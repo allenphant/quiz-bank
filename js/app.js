@@ -370,6 +370,7 @@
         new Promise((r) => setTimeout(r, 2500)),
       ]);
     } catch (_) {}
+    await window.BackGesture?.leave();
     location.reload();
   }
 
@@ -5143,6 +5144,7 @@
           showView("login");
           const url = new URL(window.location.href);
           url.search = "";
+          await window.BackGesture?.leave();
           window.location.replace(url.toString());
         });
       });
@@ -5720,7 +5722,10 @@
       try { rememberViewForReload(); } catch (_) {}
       const url = new URL(window.location.href);
       url.searchParams.set("r", String(Date.now()));
-      const go = () => window.location.replace(url.toString());
+      const go = async () => {
+        await window.BackGesture?.leave(); // no entry of this page may stay under the new one
+        window.location.replace(url.toString());
+      };
       try { timeTracker?.flush(); } catch (_) {}
       // Save what was just written (it also stays in this device's queue if this runs out).
       await settleWithin(() => sync?.flushAllPending(), 4000);
@@ -6495,6 +6500,8 @@
     });
 
     bindEvents();
+    // Back swipe / Android back: one step back inside the app (js/back_gesture.js)
+    window.BackGesture?.start({ getView: () => state.view, isViewingStudent: () => Boolean(sync?.isViewingStudent()) });
 
     try {
       const initRes = await sync.init();
