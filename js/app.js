@@ -5251,7 +5251,7 @@
           if (!sync.requireOnline("返回管理儀表板")) return;
           sync.viewingStudentId = null;
           showView("admin");
-          await admin.open("review");
+          await admin.open(state.wsAdminTab || "review");
         } else if (state.wsReturnView === "filter") {
           renderFilterExplorer();
           showView("filter");
@@ -6334,6 +6334,20 @@
         setTopLoading(true);
         try { await openSubjectHub(); } finally { setTopLoading(false); }
       },
+      // 審題記錄「看這題」: the question as the teacher's own practice page; 返回 goes back to 審題記錄.
+      onOpenQuestion: async (questionId) => {
+        const q = sync.catalog.byQuestionId.get(questionId);
+        if (!q) return;
+        setTopLoading(true);
+        try {
+          sync.viewingStudentId = null;
+          state.wsAdminTab = "checks";
+          state.currentSubjectId = q.subject_id;
+          await openPlaylistWorkspace([q], 0, "admin");
+        } finally {
+          setTopLoading(false);
+        }
+      },
       onInspectExamSession: async (studentId, examId, clientSessionId) => {
         if (!sync.requireOnline("檢視學員模擬考卷")) return;
         setTopLoading(true);
@@ -6346,6 +6360,7 @@
       onJumpToStudentQuestion: async (studentId, questionId) => {
         if (!sync.requireOnline("檢視學員作答")) return;
         setTopLoading(true);
+        state.wsAdminTab = "review";
         try {
           sync.viewingStudentId = studentId;
           sync.detailCache.clear();

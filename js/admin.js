@@ -6,6 +6,7 @@
  *   3. review    — Multi-dimension Review Queue (timing, concept/hint telemetry, 1-click jump to student canvas)
  *   4. questions — Online Question & 7-Block Structured Solution Editor, Soft Archive, 1-Click JSON Import/Export
  *   5. tokens    — 代幣與成就: per-student balance, achievements, ledger, manual adjust
+ *   6. checks    — 審題記錄: what each question passed or failed at the 7 checkpoints (read only)
  */
 (function () {
   const QB_PAGE = 50; // rows of the question list drawn at a time
@@ -54,15 +55,38 @@
     students: "學員管理",
     review: "錯題與批註追蹤",
     questions: "題庫與詳解管理",
-    tokens: "代幣與成就"
+    tokens: "代幣與成就",
+    checks: "審題記錄"
+  };
+
+  // The 7 checkpoints every question is reviewed against (Allen, Dec 28). `id` is
+  // question_reviews.checkpoint in supabase/migrations/20261228_question_reviews.sql.
+  const CHECKPOINTS = [
+    { id: 1, name: "公式顯示", desc: "該排版的都有排，沒有紅字" },
+    { id: 2, name: "答案", desc: "重算一次，再請另一個 AI 不看答案從頭解，兩邊一致" },
+    { id: 3, name: "題目條件", desc: "數值、單位、應選幾項都有，假設也寫清楚" },
+    { id: 4, name: "圖", desc: "圖和題目對得上，「如下圖」的位置正確" },
+    { id: 5, name: "範圍和難度", desc: "在講義範圍內，學生的程度寫得出來，沒有重複題型" },
+    { id: 6, name: "基礎觀念和解題思路", desc: "不打開詳解就看得到要用的公式" },
+    { id: 7, name: "詳解", desc: "單獨看得懂，同一件事不重複寫" }
+  ];
+  // What one checkpoint of one question shows. A result of an older version of the
+  // question counts as 改過 (to review again), whatever it was.
+  const CHECK_STATES = {
+    pass: { mark: "✓", word: "通過", cls: "ok" },
+    na: { mark: "–", word: "不適用", cls: "ok" },
+    issue: { mark: "!", word: "有問題", cls: "err" },
+    changed: { mark: "↻", word: "改過，要重審", cls: "warn" },
+    none: { mark: "○", word: "還沒審", cls: "none" }
   };
 
   class AdminDashboard {
-    constructor({ sync, onJumpToStudentQuestion, onInspectExamSession, onSwitchToPractice, showToast }) {
+    constructor({ sync, onJumpToStudentQuestion, onInspectExamSession, onSwitchToPractice, onOpenQuestion, showToast }) {
       this.sync = sync;
       this.onJumpToStudentQuestion = onJumpToStudentQuestion;
       this.onInspectExamSession = onInspectExamSession;
       this.onSwitchToPractice = onSwitchToPractice;
+      this.onOpenQuestion = onOpenQuestion;
       this.showToast = showToast;
 
       this.activeTab = "overview";
@@ -76,6 +100,10 @@
       this.editingQuestion = null;
       this.tokenData = null;
       this.tokenOpenStudentId = null;
+      this.checkData = null;
+      this.ckFilter = { status: "published", chapterId: "all", checkpoint: 0, result: "all", search: "" };
+      this.ckOpen = new Set();
+      this.ckShown = 0;
       this.attentionSort = { key: "attention", dir: "desc" };
       this.showArchived = false;
       this.newStudentOpen = false;
@@ -223,6 +251,7 @@
       this.populateSubjectSelect();
       this.overviewData = await this.sync.fetchAdminOverview();
       this.tokenData = null;
+      this.checkData = null;
       this.renderActiveTab();
     }
 
@@ -306,10 +335,254 @@
         container.innerHTML = this.buildTokensHtml();
         this.bindTokensEvents();
         if (!this.tokenData) this.loadTokens();
+      } else if (this.activeTab === "checks") {
+        container.innerHTML = this.buildChecksHtml();
+        this.bindChecksEvents();
+        if (!this.checkData) this.loadChecks();
       }
 
       document.getElementById("quickImportSeedBtn")?.addEventListener("click", () => {
         document.getElementById("seedImportFileInput").click();
+      });
+    }
+
+    // ------------------------------------------------------------------------
+    // TAB 6: CHECKS（審題記錄）. Read only: the reviews are written with SQL, and the
+    // table can be read by the teacher alone.
+    // ------------------------------------------------------------------------
+    async loadChecks() {
+      try {
+        const rows = await this.sync.loadQuestionReviews();
+        const byQ = new Map();
+        for (const r of rows) {
+          if (!byQ.has(r.q)) byQ.set(r.q, {});
+          byQ.get(r.q)[r.c] = r;
+        }
+        this.checkData = { byQ, total: rows.length };
+      } catch (err) {
+        this.checkData = { byQ: new Map(), total: 0, error: UI.errorText(err).text };
+      }
+      if (this.activeTab === "checks") this.renderActiveTab();
+    }
+
+    // "pass" | "na" | "issue" | "changed" | "none"
+    checkState(q, checkpoint) {
+      const r = this.checkData?.byQ.get(q.id)?.[checkpoint];
+      if (!r) return "none";
+      if (r.changed) return "changed";
+      return CHECK_STATES[r.r] ? r.r : "none";
+    }
+
+    // One word for the whole question (or for the one checkpoint picked in the filter).
+    // 有問題 wins over 還沒審完: a question can be both, and the problem is what to act on.
+    checkVerdict(q, checkpoint = 0) {
+      const states = (checkpoint ? [checkpoint] : CHECKPOINTS.map((c) => c.id)).map((c) => this.checkState(q, c));
+      if (states.includes("issue")) return "issue";
+      if (states.some((s) => s === "none" || s === "changed")) return "todo";
+      return "ok";
+    }
+
+    // Questions in the chosen subject, release status and chapter (before the result filter).
+    checkScope() {
+      const f = this.ckFilter;
+      return this.getScopedQuestions().filter((q) => q.is_active !== false
+        && !this.sync.isSpareChapter(this.sync.catalog.byChapterId.get(q.chapter_id))
+        && (f.status === "all" || (f.status === "published") === this.sync.isQuestionPublished(q))
+        && (f.chapterId === "all" || q.chapter_id === f.chapterId));
+    }
+
+    buildChecksHtml() {
+      if (!this.checkData) return `<div class="empty-state">載入審題記錄中…</div>`;
+      if (this.checkData.error) {
+        return `<div class="panel-card"><div class="empty-state">審題記錄載入失敗：${F.escapeHtml(this.checkData.error)}<br><button type="button" class="btn sm" id="ckReloadBtn" style="margin-top:10px;">再試一次</button></div></div>`;
+      }
+      const f = this.ckFilter;
+      const esc = F.escapeHtml;
+      const chapters = (this.sync.catalog.chapters || []).filter((c) => !this.sync.isSpareChapter(c)
+        && (this.selectedSubjectId === "all" || c.subject_id === this.selectedSubjectId));
+      if (f.chapterId !== "all" && !chapters.some((c) => c.id === f.chapterId)) f.chapterId = "all";
+      const scope = this.checkScope();
+      const count = { ok: 0, issue: 0, todo: 0 };
+      scope.forEach((q) => { count[this.checkVerdict(q, f.checkpoint)] += 1; });
+      const perCheck = CHECKPOINTS.map((c) => {
+        const n = { ok: 0, issue: 0, todo: 0 };
+        scope.forEach((q) => { n[this.checkVerdict(q, c.id)] += 1; });
+        return { ...c, n };
+      });
+      const picked = CHECKPOINTS.find((c) => c.id === f.checkpoint);
+      const tile = (key, cls, label, hint) => `
+        <button type="button" class="ck-tile ${cls}" data-ck-result="${key}" aria-pressed="${f.result === key}">
+          <span class="ck-tile-num">${count[key]}</span>
+          <span class="ck-tile-label">${label}</span>
+          <span class="ck-tile-hint">${hint}</span>
+        </button>`;
+      return `
+        <div class="panel-card">
+          <div class="panel-head">
+            <div>
+              <h3>${picked ? `檢查點 ${picked.id}・${esc(picked.name)}` : "7 個檢查點"}（共 ${scope.length} 題）</h3>
+              <p>${picked ? esc(picked.desc) : "題目改過之後，會自動變成「要重審」。這一頁只有管理員看得到。"}</p>
+            </div>
+          </div>
+          <div class="ck-filters">
+            <select id="ckStatusSel" class="select" aria-label="發行狀態">
+              <option value="published" ${f.status === "published" ? "selected" : ""}>已發行</option>
+              <option value="trial" ${f.status === "trial" ? "selected" : ""}>還沒發行</option>
+              <option value="all" ${f.status === "all" ? "selected" : ""}>全部題目</option>
+            </select>
+            <select id="ckChapterSel" class="select" aria-label="章節">
+              <option value="all">全部章節</option>
+              ${(this.sync.catalog.subjects || []).map((s) => {
+                const own = chapters.filter((c) => c.subject_id === s.id);
+                return own.length ? `<optgroup label="${esc(s.title)}">${own.map((c) => `<option value="${esc(c.id)}" ${f.chapterId === c.id ? "selected" : ""}>${esc(c.code)} ${esc(c.title)}</option>`).join("")}</optgroup>` : "";
+              }).join("")}
+            </select>
+            <input type="search" id="ckSearchInput" class="input" value="${esc(f.search)}" placeholder="搜尋題目…" aria-label="搜尋題目">
+          </div>
+          <div class="ck-tiles">
+            ${tile("issue", "err", "有問題", "點開看原因")}
+            ${tile("todo", "warn", "還沒審完", "沒審過或改過")}
+            ${tile("ok", "ok", "通過", picked ? "這一點沒問題" : "7 點都沒問題")}
+          </div>
+          <div class="ck-points">
+            ${perCheck.map((c) => `
+              <button type="button" class="ck-point" data-ck-point="${c.id}" aria-pressed="${f.checkpoint === c.id}">
+                <span class="ck-point-name"><b>${c.id}</b> ${esc(c.name)}</span>
+                <span class="ck-point-nums">
+                  <span class="${c.n.issue ? "ck-err" : "ck-zero"}">! ${c.n.issue}</span>
+                  <span class="${c.n.todo ? "ck-warn" : "ck-zero"}">○ ${c.n.todo}</span>
+                  <span class="${c.n.ok ? "ck-ok" : "ck-zero"}">✓ ${c.n.ok}</span>
+                </span>
+              </button>`).join("")}
+          </div>
+          <p class="ck-legend">✓ 通過　! 有問題　↻ 改過要重審　○ 還沒審　– 不適用（例如沒有圖）</p>
+        </div>
+        <div id="ckList">${this.buildCheckListHtml(scope)}</div>
+      `;
+    }
+
+    buildCheckListHtml(scope = this.checkScope()) {
+      const f = this.ckFilter;
+      const esc = F.escapeHtml;
+      const term = f.search.trim().toLowerCase();
+      const list = scope.filter((q) => (f.result === "all" || this.checkVerdict(q, f.checkpoint) === f.result)
+        && (!term || this.searchText(q).includes(term)));
+      if (!list.length) return `<div class="empty-state">沒有符合的題目</div>`;
+      const shown = Math.max(QB_PAGE, this.ckShown || 0);
+      return `
+        ${list.slice(0, shown).map((q) => this.buildCheckCardHtml(q)).join("")}
+        <div class="ck-more">
+          <span>符合 ${list.length} 題${list.length > shown ? `，顯示前 ${shown} 題` : ""}</span>
+          ${list.length > shown ? `<button type="button" class="btn sm" id="ckMoreBtn">再顯示 ${Math.min(QB_PAGE, list.length - shown)} 題</button>` : ""}
+        </div>`;
+    }
+
+    buildCheckCardHtml(q) {
+      const esc = F.escapeHtml;
+      const place = this.sync.questionPlace(q) || {};
+      const open = this.ckOpen.has(q.id);
+      return `
+        <details class="ck-card" data-ck-qid="${esc(q.id)}" ${open ? "open" : ""}>
+          <summary>
+            <div class="ck-card-title">${esc(place.full || q.label || q.id)}${q.is_exam_only ? ` <span class="badge">模擬考</span>` : ""}</div>
+            <div class="ck-card-stem">${F.stemPreviewHtml(q.stem_html)}</div>
+            <div class="ck-chips">
+              ${CHECKPOINTS.map((c) => {
+                const st = CHECK_STATES[this.checkState(q, c.id)];
+                return `<span class="ck-chip ${st.cls}" role="img" aria-label="${c.id} ${esc(c.name)}：${st.word}" title="${esc(c.name)}：${st.word}">${c.id}<i>${st.mark}</i></span>`;
+              }).join("")}
+            </div>
+          </summary>
+          <div class="ck-card-body">${open ? this.buildCheckDetailHtml(q) : ""}</div>
+        </details>`;
+    }
+
+    // The 7 rows of one question; built when the card is opened.
+    buildCheckDetailHtml(q) {
+      const esc = F.escapeHtml;
+      const text = (t) => F.formatRichText(t);
+      const rec = this.checkData.byQ.get(q.id) || {};
+      return `
+        <ul class="ck-rows">
+          ${CHECKPOINTS.map((c) => {
+            const r = rec[c.id];
+            const key = this.checkState(q, c.id);
+            const st = CHECK_STATES[key];
+            const before = key === "changed" ? `上次是「${CHECK_STATES[r.r]?.word || r.r}」` : "";
+            return `
+              <li class="ck-row">
+                <div class="ck-row-head">
+                  <strong>${c.id}. ${esc(c.name)}</strong>
+                  <span class="badge ${st.cls === "none" ? "" : st.cls}">${st.mark} ${st.word}</span>
+                  ${r ? `<span class="ck-date">${before ? `${before}，` : ""}${esc(this.checkDateText(r.at))} 審</span>` : ""}
+                </div>
+                ${r?.n ? `<div class="ck-note">${text(r.n)}</div>` : ""}
+                ${r?.s ? `<div class="ck-fix"><b>建議怎麼改</b>${text(r.s)}</div>` : ""}
+              </li>`;
+          }).join("")}
+        </ul>
+        <div class="ck-actions">
+          ${q.is_exam_only ? "" : `<button type="button" class="btn sm" data-ck-view="${esc(q.id)}">看這題</button>`}
+          <button type="button" class="btn sm" data-ck-edit="${esc(q.id)}">編輯題目</button>
+          <span class="ck-qid">${esc(q.id)}</span>
+        </div>`;
+    }
+
+    checkDateText(iso) {
+      const d = new Date(iso);
+      if (!Number.isFinite(d.getTime())) return "日期不明";
+      const y = d.getFullYear() === new Date().getFullYear() ? "" : `${d.getFullYear()}/`;
+      return `${y}${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    }
+
+    bindChecksEvents() {
+      const f = this.ckFilter;
+      const redraw = () => { this.ckShown = 0; this.renderActiveTab(); };
+      document.getElementById("ckReloadBtn")?.addEventListener("click", () => { this.checkData = null; this.renderActiveTab(); });
+      document.getElementById("ckStatusSel")?.addEventListener("change", (e) => { f.status = e.target.value; redraw(); });
+      document.getElementById("ckChapterSel")?.addEventListener("change", (e) => { f.chapterId = e.target.value; redraw(); });
+      document.querySelectorAll("[data-ck-result]").forEach((btn) => {
+        btn.addEventListener("click", () => { f.result = f.result === btn.dataset.ckResult ? "all" : btn.dataset.ckResult; redraw(); });
+      });
+      document.querySelectorAll("[data-ck-point]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = Number(btn.dataset.ckPoint);
+          f.checkpoint = f.checkpoint === id ? 0 : id;
+          redraw();
+        });
+      });
+      // Only the list is redrawn while typing, so the box keeps its focus and Chinese input works.
+      const list = document.getElementById("ckList");
+      const redrawList = () => { if (list) list.innerHTML = this.buildCheckListHtml(); };
+      const onSearch = (e) => {
+        if (e.isComposing) return;
+        f.search = e.target.value;
+        this.ckShown = 0;
+        redrawList();
+      };
+      const box = document.getElementById("ckSearchInput");
+      box?.addEventListener("input", onSearch);
+      box?.addEventListener("compositionend", (e) => { f.search = e.target.value; this.ckShown = 0; redrawList(); });
+      // `toggle` does not bubble, so listen on the way down.
+      list?.addEventListener("toggle", (e) => {
+        const card = e.target.closest?.("[data-ck-qid]");
+        if (!card) return;
+        const id = card.dataset.ckQid;
+        if (!card.open) { this.ckOpen.delete(id); return; }
+        this.ckOpen.add(id);
+        const body = card.querySelector(".ck-card-body");
+        const q = this.sync.catalog.byQuestionId.get(id);
+        if (body && q && !body.childElementCount) body.innerHTML = this.buildCheckDetailHtml(q);
+      }, true);
+      list?.addEventListener("click", (e) => {
+        const view = e.target.closest("[data-ck-view]");
+        const edit = e.target.closest("[data-ck-edit]");
+        if (view) window.withButtonLoading(view, () => this.onOpenQuestion?.(view.dataset.ckView));
+        else if (edit) this.openQuestionEditor(edit.dataset.ckEdit);
+        else if (e.target.closest("#ckMoreBtn")) {
+          this.ckShown = Math.max(QB_PAGE, this.ckShown || 0) + QB_PAGE;
+          redrawList();
+        }
       });
     }
 
