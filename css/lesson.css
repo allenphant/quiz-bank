@@ -9,7 +9,7 @@
 .ls-head h1 { font-size: 32px; line-height: 1.2; margin: 0 0 8px; }
 .ls-head p { font-size: 17px; margin: 0 0 16px; color: var(--fg-muted); }
 .ls-toc { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.ls-toc button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; text-align: left; font: inherit; font-size: 14.5px; line-height: 1.4; color: var(--fg); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
+.ls-toc button { white-space: normal; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; text-align: left; font: inherit; font-size: 14.5px; line-height: 1.4; color: var(--fg); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
 .ls-toc button:focus-visible, .ls-fold:focus-visible, .ls-blank-add:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
 .ls-toc b, .ls-sec h2 > b { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; font-size: 14px; line-height: 1; background: var(--info-bg); color: var(--info); }
 .ls-sec { margin-top: 18px; padding: 0 0 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); scroll-margin-top: calc(var(--ws-header-h, 58px) + 12px); }
