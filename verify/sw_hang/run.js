@@ -139,6 +139,24 @@ async function ask(world, url, mode = "no-cors", limitMs = 60000) {
     const r = await ask(wNew, "./js/app.js?v=20261208.100");
     return r + "; caches now: " + [...store.keys()].filter((k) => k.includes("shell")).join(", ");
   }]);
+  // v.148 起 KaTeX 和 Supabase 放在自己的 ./lib/
+  const SDK = "./lib/supabase-js@2.120.0/dist/umd/supabase.js", CSS = "./lib/katex@0.16.11/dist/katex.min.css";
+  const oldCdn = () => new Map([["quiz-bank-cdn-v2", new Map([
+    ["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0", "OLD SDK"],
+    ["https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css", "OLD CSS"]])]]);
+  cases.push(["G libraries: installed, then offline", async () => {
+    let off = false;
+    const w = makeWorld(() => (off ? "fail" : "ok"));
+    await lifecycle(w);
+    off = true;
+    return `sdk: ${await ask(w, SDK)}; css: ${await ask(w, CSS)}; asked jsdelivr: ${w.fetchLog.some((u) => u.includes("jsdelivr"))}`;
+  }]);
+  cases.push(["H update from v.147 while ./lib/ can't be reached: the copies on the device are kept", async () => {
+    const w = makeWorld((u) => (u.includes("/lib/") ? "fail" : "ok"), null, oldCdn());
+    await lifecycle(w);
+    return `sdk: ${await ask(w, SDK)}; css: ${await ask(w, CSS)}`;
+  }]);
+  cases.push(["I first visit, libraries not on the device, network hangs", async () => ask(makeWorld(() => "hang"), SDK)]);
   for (const [name, fn] of cases) console.log(`${name}: ${await fn()}`);
   process.exit(0);
 })();
