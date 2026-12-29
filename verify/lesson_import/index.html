@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>匯入教學內容</title>
+<meta name="robots" content="noindex">
+<style>body{font:16px/1.7 -apple-system,"Noto Sans TC",sans-serif;max-width:760px;margin:0 auto;padding:20px 16px;color:#18181b;background:#fafafa}h1{font-size:24px}button,input{font:inherit}button{min-height:44px;padding:0 18px;border-radius:8px;border:0;background:#18181b;color:#fff}button:disabled{opacity:.4}pre{white-space:pre-wrap;font-size:14px;background:#fff;border:1px solid #ddd;border-radius:8px;padding:12px}</style></head>
+<body><h1>匯入教學內容</h1>
+<p id="who">確認登入中…</p>
+<p><label>選教學內容的 JSON 檔 <input type="file" id="file" accept=".json,application/json"></label></p>
+<p><button type="button" id="go" disabled>匯入</button></p>
+<pre id="out">新的單元一律是草稿，學生看不到。已經在題庫裡的單元只更新內容，發行狀態不變。</pre>
+<script src="../../lib/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<script src="../../js/config.js"></script>
+<script>
+/*
+  教學區 (table lessons) import, for any subject. Uses the App's own sign-in on this device; the database
+  only lets the admin write. File: { "lessons": [ { id, row_id, title, lead, sections, recap } ] }.
+  Nothing is stored in this public folder: the content comes from the file that is picked.
+  After writing it reads every lesson back and compares it with the file.
+*/
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  const say = (t) => { $("out").textContent = t; };
+  const cfg = window.CHEM_CONFIG;
+  const db = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+  // Same text for the same content whatever order the keys come back in.
+  const same = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((n) => [n, x[n]])) : x));
+  const partIds = (c) => (c.sections || []).flatMap((s) => (s.blocks || []).map((b) => `${s.id}.${b.id}`));
+  let rows = null;
+
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) { $("who").textContent = "還沒登入。先在題庫登入管理員帳號，再回到這一頁。"; return; }
+  const { data: me } = await db.from("profiles").select("display_name, email, role").eq("id", session.user.id).single();
+  const admin = me?.role === "teacher";
+  $("who").textContent = `${me?.display_name || ""}（${me?.email || ""}）${admin ? "，管理員" : "，不是管理員，不能匯入"}`;
+  if (!admin) return;
+
+  $("file").onchange = async () => {
+    $("go").disabled = true;
+    rows = null;
+    try {
+      const list = JSON.parse(await $("file").files[0].text()).lessons;
+      if (!Array.isArray(list) || !list.length) throw new Error("檔案裡沒有 lessons");
+      const { data: units, error } = await db.from("concept_rows").select("id, subject_id, chapter_id").in("id", list.map((l) => l.row_id));
+      if (error) throw error;
+      const { data: old, error: e2 } = await db.from("lessons").select("id, content, review_status").in("id", list.map((l) => l.id));
+      if (e2) throw e2;
+      const notes = [];
+      rows = list.map((l) => {
+        const unit = units.find((u) => u.id === l.row_id);
+        if (!unit) throw new Error(`找不到單元 ${l.row_id}`);
+        const secs = l.sections || [];
+        const parts = partIds(l);
+        if (!l.id || !l.title || !secs.length) throw new Error(`${l.row_id} 少了 id、title 或 sections`);
+        if (secs.some((s) => !s.id || (s.blocks || []).some((b) => !b.id)) || new Set(secs.map((s) => s.id)).size !== secs.length || new Set(parts).size !== parts.length) throw new Error(`${l.title}：每段每塊都要有自己的 id，不能重複`);
+        const was = old.find((o) => o.id === l.id);
+        const gone = was ? partIds(was.content).filter((p) => !parts.includes(p)) : [];
+        if (gone.length) notes.push(`注意 ${l.title}：少了 ${gone.join("、")}，寫在那裡的筆跡會看不到`);
+        const { id, row_id, subject_id, chapter_id, review_status, ...content } = l; // the unit says where it belongs; a file cannot publish
+        return { id, row_id, subject_id: unit.subject_id, chapter_id: unit.chapter_id, title: l.title, content, isNew: !was };
+      });
+      say([`${rows.length} 個單元：新的 ${rows.filter((r) => r.isNew).length} 個，更新 ${rows.filter((r) => !r.isNew).length} 個`, ...rows.map((r) => `${r.isNew ? "新增" : "更新"}　${r.title}`), ...notes].join("\n"));
+      $("go").disabled = false;
+    } catch (err) { rows = null; say(`不能匯入：${err.message}`); }
+  };
+
+  $("go").onclick = async () => {
+    $("go").disabled = true;
+    const lines = [];
+    let ok = 0;
+    for (const { isNew, ...r } of rows) {
+      const res = isNew ? await db.from("lessons").insert({ ...r, review_status: "draft" }) : await db.from("lessons").update({ title: r.title, content: r.content }).eq("id", r.id);
+      const back = res.error ? null : (await db.from("lessons").select("title, content, review_status").eq("id", r.id).single()).data;
+      const good = Boolean(back) && back.title === r.title && same(back.content) === same(r.content);
+      if (good) ok += 1;
+      lines.push(`${good ? "OK" : "失敗"}　${r.title}　${back ? (back.review_status === "draft" ? "草稿" : "已發行") : res.error?.message || "讀不回來"}`);
+      say(lines.join("\n"));
+    }
+    lines.push(`完成：${ok} / ${rows.length} 個和檔案一致`);
+    say(lines.join("\n"));
+    rows = null;
+  };
+})();
+</script></body></html>
