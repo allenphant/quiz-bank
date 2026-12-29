@@ -71,7 +71,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./lib/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="./css/style.css?v=20261208.154">
+  <link rel="stylesheet" href="./css/style.css?v=20261208.157">
 </head>
 <body>
   <!-- Keeps the iPad home-screen app from blurring under the status bar. Keep it the first child
@@ -826,6 +826,14 @@
         <span>切換到管理後台</span>
       </button>
     </div>
+    <!-- 只有管理員看得到（js/app.js openAppDrawer）：直接打開學員管理的新增表單 -->
+    <div class="sb-switch hidden" id="appDrawerStudents" aria-label="學員">
+      <div class="sb-label">學員</div>
+      <button type="button" class="sb-nav-btn" data-go="newStudent" id="appDrawerNewStudentBtn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M19 8v6"></path><path d="M22 11h-6"></path></svg>
+        <span>新增學員</span>
+      </button>
+    </div>
     <div class="sb-label">導覽</div>
     <nav class="sb-nav" id="appDrawerNav">
       <button type="button" class="sb-nav-btn" data-go="subjects">
@@ -904,6 +912,14 @@
           </button>
         </div>
 
+        <div class="sb-switch" aria-label="學員">
+          <div class="sb-label">學員</div>
+          <button type="button" class="sb-nav-btn" id="adminNewStudentBtn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M19 8v6"></path><path d="M22 11h-6"></path></svg>
+            <span class="sb-hide">新增學員</span>
+          </button>
+        </div>
+
         <div class="sb-subject-wrap sb-hide">
           <div class="sb-label">篩選科目</div>
           <select id="adminSubjectSelect" class="select" style="font-size:13px;"></select>
@@ -926,6 +942,10 @@
           <button type="button" class="sb-nav-btn" data-tab="questions">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path></svg>
             <span class="sb-hide">題庫與詳解管理</span>
+          </button>
+          <button type="button" class="sb-nav-btn" data-tab="checks">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 2 2 4-4"></path><path d="m3 17 2 2 4-4"></path><path d="M13 6h8"></path><path d="M13 12h8"></path><path d="M13 18h8"></path></svg>
+            <span class="sb-hide">審題記錄</span>
           </button>
           <button type="button" class="sb-nav-btn" data-tab="tokens">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5h3.25a1.75 1.75 0 0 1 0 3.5H11a1.75 1.75 0 0 0 0 3.5h3.5"></path><path d="M12 7.5v1.5"></path><path d="M12 16.5V18"></path></svg>
@@ -1169,28 +1189,28 @@
   <!-- Scripts -->
   <script src="./lib/katex@0.16.11/dist/katex.min.js"></script>
   <script src="./lib/supabase-js@2.120.0/dist/umd/supabase.js"></script>
-  <script src="./js/config.js?v=20261208.154"></script>
-  <script src="./js/release_notes.js?v=20261208.154"></script>
-  <script src="./js/settings.js?v=20261208.154"></script>
-  <script src="./js/offline_store.js?v=20261208.154"></script>
-  <script src="./js/formatter.js?v=20261208.154"></script>
-  <script src="./js/ui_kit.js?v=20261208.154"></script>
-  <script src="./js/subject_kind.js?v=20261208.154"></script>
-  <script src="./js/option_layout.js?v=20261208.154"></script>
-  <script src="./js/canvas.js?v=20261208.154"></script>
-  <script src="./js/zoom_pan.js?v=20261208.154"></script>
-  <script src="./js/cue_arrows.js?v=20261208.154"></script>
-  <script src="./js/timer.js?v=20261208.154"></script>
-  <script src="./js/attempt_merge.js?v=20261208.154"></script>
-  <script src="./js/exam_merge.js?v=20261208.154"></script>
-  <script src="./js/supabase_sync.js?v=20261208.154"></script>
-  <script src="./js/mock_exam.js?v=20261208.154"></script>
-  <script src="./js/admin.js?v=20261208.154"></script>
-  <script src="./js/prizes.js?v=20261208.154"></script>
-  <script src="./js/profile.js?v=20261208.154"></script>
-  <script src="./js/vocab.js?v=20261208.154"></script>
-  <script src="./js/calculator.js?v=20261208.154"></script>
-  <script src="./js/back_gesture.js?v=20261208.154"></script>
-  <script src="./js/app.js?v=20261208.154"></script>
+  <script src="./js/config.js?v=20261208.157"></script>
+  <script src="./js/release_notes.js?v=20261208.157"></script>
+  <script src="./js/settings.js?v=20261208.157"></script>
+  <script src="./js/offline_store.js?v=20261208.157"></script>
+  <script src="./js/formatter.js?v=20261208.157"></script>
+  <script src="./js/ui_kit.js?v=20261208.157"></script>
+  <script src="./js/subject_kind.js?v=20261208.157"></script>
+  <script src="./js/option_layout.js?v=20261208.157"></script>
+  <script src="./js/canvas.js?v=20261208.157"></script>
+  <script src="./js/zoom_pan.js?v=20261208.157"></script>
+  <script src="./js/cue_arrows.js?v=20261208.157"></script>
+  <script src="./js/timer.js?v=20261208.157"></script>
+  <script src="./js/attempt_merge.js?v=20261208.157"></script>
+  <script src="./js/exam_merge.js?v=20261208.157"></script>
+  <script src="./js/supabase_sync.js?v=20261208.157"></script>
+  <script src="./js/mock_exam.js?v=20261208.157"></script>
+  <script src="./js/admin.js?v=20261208.157"></script>
+  <script src="./js/prizes.js?v=20261208.157"></script>
+  <script src="./js/profile.js?v=20261208.157"></script>
+  <script src="./js/vocab.js?v=20261208.157"></script>
+  <script src="./js/calculator.js?v=20261208.157"></script>
+  <script src="./js/back_gesture.js?v=20261208.157"></script>
+  <script src="./js/app.js?v=20261208.157"></script>
 </body>
 </html>

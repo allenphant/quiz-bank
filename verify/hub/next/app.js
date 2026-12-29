@@ -1687,6 +1687,12 @@
       showView("admin");
       return admin.open();
     }
+    if (go === "newStudent") {
+      if (!sync.isTeacher() || !sync.requireOnline("新增學員")) return;
+      sync.viewingStudentId = null;
+      showView("admin");
+      return admin.openNewStudent();
+    }
   }
 
   function drawerActiveKey() {
@@ -1717,6 +1723,7 @@
     document.getElementById("appDrawerName").textContent = name;
     document.getElementById("appDrawerSub").textContent = viewing ? "正在看這位學員的畫面" : (sync.user?.email || "");
     document.getElementById("appDrawerSwitch")?.classList.toggle("hidden", !sync.isTeacher());
+    document.getElementById("appDrawerStudents")?.classList.toggle("hidden", !sync.isTeacher());
     drawer.querySelector('[data-go="vocab"]')?.classList.toggle("hidden", !vocabEntryVisible());
     const active = drawerActiveKey();
     drawer.querySelectorAll("[data-go]").forEach((b) => b.classList.toggle("active", b.dataset.go === active));
@@ -5284,7 +5291,7 @@
           if (!sync.requireOnline("返回管理儀表板")) return;
           sync.viewingStudentId = null;
           showView("admin");
-          await admin.open("review");
+          await admin.open(state.wsAdminTab || "review");
         } else if (state.wsReturnView === "filter") {
           renderFilterExplorer();
           showView("filter");
@@ -6356,6 +6363,20 @@
         setTopLoading(true);
         try { await openSubjectHub(); } finally { setTopLoading(false); }
       },
+      // 審題記錄「看這題」: the question as the teacher's own practice page; 返回 goes back to 審題記錄.
+      onOpenQuestion: async (questionId) => {
+        const q = sync.catalog.byQuestionId.get(questionId);
+        if (!q) return;
+        setTopLoading(true);
+        try {
+          sync.viewingStudentId = null;
+          state.wsAdminTab = "checks";
+          state.currentSubjectId = q.subject_id;
+          await openPlaylistWorkspace([q], 0, "admin");
+        } finally {
+          setTopLoading(false);
+        }
+      },
       onInspectExamSession: async (studentId, examId, clientSessionId) => {
         if (!sync.requireOnline("檢視學員模擬考卷")) return;
         setTopLoading(true);
@@ -6368,6 +6389,7 @@
       onJumpToStudentQuestion: async (studentId, questionId) => {
         if (!sync.requireOnline("檢視學員作答")) return;
         setTopLoading(true);
+        state.wsAdminTab = "review";
         try {
           sync.viewingStudentId = studentId;
           sync.detailCache.clear();
