@@ -6288,7 +6288,8 @@
       onReturnHome: async (targetView, subjectId) => {
         if (targetView === "admin") {
           sync.viewingStudentId = null;
-          await openAdminView();
+          showView("admin");
+          await admin.open();
         } else if (targetView === "past") {
           await openPastPapers();
         } else if (targetView === "chapters" && (subjectId || state.currentSubjectId)) {
