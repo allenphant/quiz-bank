@@ -2966,30 +2966,23 @@
   };
 
   // 清除, shared by practice and the exam paper: what one press takes.
-  // The question goes with everything written around it: its options, the writing area, the
-  // 基礎觀念 and 解題思路 panels and the bar with their buttons (Allen, Dec 29: a press used to
-  // take one area only and left the 基礎觀念 notes behind). Notes on 詳解 stay, and are cleared
-  // on their own: when they were written on last, or when nothing else is left on the question.
-  // areas = { ink, bar, concept, hint, sol }. Returns { parts, sol } or null (nothing to clear).
-  QuestionInkController.clearScope = function (areas, active) {
-    const inked = (list) => list.filter((c) => c && c.strokes.length > 0);
-    const card = inked([areas.ink, areas.ink?.optPeer, areas.bar, areas.concept, areas.hint]);
-    const sol = inked([areas.sol]);
-    const takeSol = sol.length > 0 && (active === areas.sol || !card.length);
-    const parts = takeSol ? sol : card;
+  // The question goes with everything written around it, wherever the last stroke was: its options,
+  // the writing area, the 基礎觀念 and 解題思路 panels, the bar with their buttons, and 詳解.
+  // areas = { ink, bar, concept, hint, sol }. Returns the areas to clear, or null (nothing to clear).
+  QuestionInkController.clearScope = function (areas) {
+    const parts = [areas.ink, areas.ink?.optPeer, areas.bar, areas.concept, areas.hint, areas.sol]
+      .filter((c) => c && c.strokes.length > 0);
     if (!parts.length || parts.some((c) => c.previewMode || c.isReadOnly())) return null;
-    return { parts, sol: takeSol };
+    return parts;
   };
 
   // The question 清除 asks. panels: the card shows 基礎觀念, 解題思路 and 詳解 (not while an exam is on).
-  QuestionInkController.clearText = function ({ name, sol, marking, panels = true }) {
-    const what = marking ? "紅筆批改" : "筆跡";
+  QuestionInkController.clearText = function ({ name, marking, panels = true }) {
     return {
-      title: sol ? `清除${name}詳解的${what}？` : `清除${name}的${what}？`,
+      title: `清除${name}的${marking ? "紅筆批改" : "筆跡"}？`,
       message: [
-        sol ? "只清詳解這一區，其他地方的不受影響。"
-          : panels ? "題目、選項、作答區、基礎觀念和解題思路上的會一起清掉，詳解的不受影響。" : "",
-        marking ? "學員原本的筆跡也不受影響。" : "",
+        panels ? "題目、選項、作答區、基礎觀念、解題思路和詳解上的會一起清掉。" : "",
+        marking ? "學員原本的筆跡不受影響。" : "",
         "清除後可以按「復原」拿回來。"
       ].join("")
     };

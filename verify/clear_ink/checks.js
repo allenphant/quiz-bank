@@ -46,8 +46,8 @@
     await pressClear();
     ok("Pencil on 清除: it asks", Boolean(box()));
     ok("title says which question", title() === `清除第 1 題的${word}？`, title());
-    ok("says 復原 brings it back", body().includes("復原") && body().includes("詳解的不受影響"), body());
-    if (teacher) ok("says the student's ink stays", body().includes("學員原本的筆跡也不受影響"), body());
+    ok("says 復原 brings it back", body().includes("復原"), body());
+    if (teacher) ok("says the student's ink stays", body().includes("學員原本的筆跡不受影響"), body());
     ok("nothing is cleared before the answer", inked(main) === drawn, inked(main));
     out.push(`     ${title()} ${body().trim()}`);
     await answer(false);
@@ -80,7 +80,7 @@
     const m1 = inked(main), s1 = n();
     await pressClear();
     ok("written on the question last: title says the question", title() === `清除第 1 題的${word}？`, title());
-    ok("says 基礎觀念 and 解題思路 go too", body().includes("基礎觀念和解題思路上的會一起清掉"), body());
+    ok("says 基礎觀念, 解題思路 and 詳解 go too", body().includes("基礎觀念、解題思路和詳解上的會一起清掉"), body());
     await answer(true);
     ok("基礎觀念 and 解題思路 are cleared with it", inked(cc) <= 2 && inked(hc) <= 2 && Math.abs(inked(main) - base) <= 2, `${inked(cc)} ${inked(hc)} ${base} → ${inked(main)}`);
     ok("the dots on the two buttons go away", !dot("concept") && !dot("hint"));
@@ -124,24 +124,42 @@
     await answer(true);
     ok("and they are cleared", n("::concept") === 0, n("::concept"));
 
-    // 詳解 is a step of its own
+    // The notes on 詳解 go with the question too, wherever the last stroke was
+    const sc = canvasOf(".sol-ink-stage", q1);
     await write(".q-stage", q1, 60, ".q-pad");
     $('.q-footer [data-action="reveal"]', q1).click(); await sleep(900);
     if ($("[data-sol-panel]", q1).classList.contains("hidden")) { $('[data-action="reveal-confirm"]', q1)?.click(); await sleep(900); }
     await write(".sol-ink-stage", q1, 200);
+    const d1 = inked(sc);
+    ok("the Pencil writes on 詳解", d1 > 20 && counts() === "1,0,0,1", `${d1} ${counts()}`);
     await pressClear();
-    ok("written on 詳解 last: title says 詳解", title() === `清除第 1 題詳解的${word}？`, title());
-    ok("says only 詳解", body().includes("只清詳解這一區"), body());
-    out.push(`     ${title()} ${body().trim()}`);
+    ok("written on 詳解 last: title says the question", title() === `清除第 1 題的${word}？`, title());
+    ok("says 詳解 goes too", body().includes("詳解上的會一起清掉"), body());
     await answer(true);
-    ok("only 詳解 is cleared", counts() === "1,0,0,0", counts());
+    ok("written on 詳解 last: all of it is cleared", counts() === "0,0,0,0" && inked(sc) <= 2, `${counts()} ${inked(sc)}`);
     await undoOnce();
-    ok("復原 brings 詳解 back", counts() === "1,0,0,1", counts());
+    ok("one 復原 brings all of it back, 詳解 too", counts() === "1,0,0,1" && Math.abs(inked(sc) - d1) <= 2, `${counts()} ${d1} → ${inked(sc)}`);
+    $("#dockRedo").click(); await sleep(300);
+    ok("重做 clears 詳解 again too", counts() === "0,0,0,0", counts());
+    await undoOnce();
     await write(".q-stage", q1, 160, ".q-pad");
     await pressClear(); await answer(true);
-    ok("clearing the question leaves 詳解", counts() === "0,0,0,1", counts());
+    ok("written on the question last: 詳解 is cleared with it", counts() === "0,0,0,0" && inked(sc) <= 2, `${counts()} ${inked(sc)}`);
     await undoOnce();
-    ok("and 復原 brings the question back", counts() === "2,0,0,1", counts());
+    ok("and one 復原 brings 詳解 back with it", counts() === "2,0,0,1" && Math.abs(inked(sc) - d1) <= 2, `${counts()} ${d1} → ${inked(sc)}`);
+
+    // 詳解 closed: its notes still go, and 復原 puts them back where they were
+    $('.q-footer [data-action="reveal"]', q1).click(); await sleep(900);
+    ok("詳解 is closed", $("[data-sol-panel]", q1).classList.contains("hidden"));
+    await pressClear(); await answer(true);
+    ok("詳解 is cleared while closed", counts() === "0,0,0,0", counts());
+    await sleep(2500);
+    ok("the saved answer has no 詳解 notes left", saved() === 0, saved());
+    await undoOnce();
+    await sleep(2500);
+    ok("復原: 詳解 is saved again", counts() === "2,0,0,1" && saved() === 3, `${counts()} ${saved()}`);
+    $('.q-footer [data-action="reveal"]', q1).click(); await sleep(900);
+    ok("opened again: the notes on 詳解 are there", Math.abs(inked(sc) - d1) <= 2 && !q1.querySelector(".ink-broken, .ink-broken-retry"), `${d1} → ${inked(sc)}`);
 
     // Question 2 has its options below the writing area: one question, two canvases
     const m2 = canvasOf(".q-stage", q2), o2 = canvasOf("[data-opt-ink]", q2);
@@ -186,7 +204,7 @@
       ok("paper, nothing written: it does not ask", !box());
       await write(".q-stage", ex, 60, ".q-pad");
       await press();
-      ok("paper still on: asks, and does not speak of panels", title() === "清除這題的筆跡？" && !body().includes("基礎觀念"), `${title()} ${body()}`);
+      ok("paper still on: asks, and does not speak of panels", title() === "清除這題的筆跡？" && !body().includes("基礎觀念") && !body().includes("詳解"), `${title()} ${body()}`);
       await answer(true);
       ok("paper: cleared", n("", "e:px:t1") === 0, n("", "e:px:t1"));
       examUndo.click(); await sleep(300);
@@ -195,12 +213,15 @@
       $('[data-assist-toggle="concept"]', ex).click(); await sleep(600);
       await write('[data-assist-ink="concept"]', ex, 40);
       await write(".q-stage", ex, 60, ".q-pad");
+      if ($("[data-exam-sol-panel]", ex).classList.contains("hidden")) { $("[data-exam-toggle-sol]", ex).click(); await sleep(900); }
+      await write(".sol-ink-stage", ex, 200);
+      ok("handed-in paper: the Pencil writes on 詳解", counts("e:py:t1") === "1,1,0,1", counts("e:py:t1"));
       await press();
-      ok("handed-in paper: says 基礎觀念 goes too", body().includes("基礎觀念"), body());
+      ok("handed-in paper: says 基礎觀念 and 詳解 go too", title() === "清除這題的筆跡？" && body().includes("基礎觀念") && body().includes("詳解上的會一起清掉"), `${title()} ${body()}`);
       await answer(true);
-      ok("handed-in paper: 基礎觀念 is cleared with the question", counts("e:py:t1") === "0,0,0,0", counts("e:py:t1"));
+      ok("handed-in paper: 基礎觀念 and 詳解 are cleared with the question", counts("e:py:t1") === "0,0,0,0", counts("e:py:t1"));
       examUndo.click(); await sleep(300);
-      ok("handed-in paper: one 復原 brings both back", counts("e:py:t1") === "1,1,0,0", counts("e:py:t1"));
+      ok("handed-in paper: one 復原 brings all of it back", counts("e:py:t1") === "1,1,0,1", counts("e:py:t1"));
     }
   } catch (e) { out.push("FAIL " + (e.stack || e)); }
   if (parent !== window) parent.postMessage({ calcCheck: out }, "*");

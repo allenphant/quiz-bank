@@ -212,7 +212,7 @@ const cases = {
     const sent = cloud.log.map((x) => x.keys.join()).join(" ; ");
     return [sent === "review_seconds", "送出的欄位：" + sent];
   },
-  "24 清除整題（連基礎觀念、解題思路）：重開、舊的那台存檔都不會跑回來，復原會存回去": async () => {
+  "24 清除整題（連基礎觀念、解題思路、詳解）：重開、舊的那台存檔都不會跑回來，復原會存回去": async () => {
     const { ipad, phone, row } = await pair();
     const on = (name, layer) => ({ tool: "pen", color: name, width: 2, ...(layer ? { layer } : {}), pts: [{ nx: 0.1, y: 10, p: 0.5 }, { nx: 0.2, y: 20, p: 0.5 }] });
     const all = [on("a"), on("s", "sol"), on("r", "assist_bar"), on("c", "concept"), on("h", "hint")];
@@ -221,15 +221,15 @@ const cases = {
     const before = inkOf(row());
     // js/canvas.js clearTogether saves after each area it clears
     let left = all;
-    for (const layer of [undefined, "assist_bar", "concept", "hint"]) { left = left.filter((s) => s.layer !== layer); ipad.ink(Q, left); }
+    for (const layer of [undefined, "assist_bar", "concept", "hint", "sol"]) { left = left.filter((s) => s.layer !== layer); ipad.ink(Q, left); }
     await ipad.syncNow();
     phone.tick(Q); await phone.syncNow();
     phone.ink(Q, [...phone.att(Q).strokes, on("p")]); await phone.syncNow();
     await ipad.start(); await ipad.open(Q);
     const cleared = inkOf(ipad.att(Q));
-    ipad.ink(Q, [...ipad.att(Q).strokes, ...all.filter((s) => s.layer !== "sol")]); await ipad.syncNow();
+    ipad.ink(Q, [...ipad.att(Q).strokes, ...all]); await ipad.syncNow();
     const back = inkOf(row()).split("").sort().join("");
-    return [before === "asrch" && cleared === "sp" && back === "achprs", `${before} → 清除後重開 ${cleared} → 復原後 ${back}`];
+    return [before === "asrch" && cleared === "p" && back === "achprs", `${before} → 清除後重開 ${cleared} → 復原後 ${back}`];
   },
   "20 手機自己後來重新作答（資料是新的）照常存": async () => {
     const { ipad, phone, row } = await pair();

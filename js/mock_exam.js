@@ -596,14 +596,14 @@
           });
           if (!qid) return;
           const areas = areasOf(qid);
-          const scope = Ink.clearScope(areas, active);
-          if (!scope) return;
+          const parts = Ink.clearScope(areas);
+          if (!parts) return;
           const runClear = () => {
             UI.confirm({
-              ...Ink.clearText({ name: "這題", sol: scope.sol, marking: this.teacherAnnotateMode, panels: Boolean(areas.concept) }),
+              ...Ink.clearText({ name: "這題", marking: this.teacherAnnotateMode, panels: Boolean(areas.concept) }),
               okText: "清除",
               danger: true
-            }).then((yes) => { if (yes && areas.ink.stageEl.isConnected) Ink.clearTogether(scope.parts); });
+            }).then((yes) => { if (yes && areas.ink.stageEl.isConnected) Ink.clearTogether(parts); });
           };
           if (e && e.pointerType === "pen") {
             requestAnimationFrame(runClear);

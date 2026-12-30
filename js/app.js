@@ -5629,18 +5629,18 @@
       const qId = active ? String(active.key).split("::")[0] : getActiveQuestion()?.id;
       const areas = { ink: state.inkControllers.get(qId), sol: state.solInkControllers.get(qId), ...state.assistInkControllers.get(qId) };
       const Ink = window.QuestionInkController;
-      const scope = Ink.clearScope(areas, active);
-      if (!scope) return;
+      const parts = Ink.clearScope(areas);
+      if (!parts) return;
       clearAsking = true;
       const n = state.wsMode === "chapter" ? getCurrentSlides().findIndex((q) => q.id === qId) + 1 : 0;
-      const text = Ink.clearText({ name: n ? `第 ${n} 題` : "這題", sol: scope.sol, marking: sync.isViewingStudent() });
+      const text = Ink.clearText({ name: n ? `第 ${n} 題` : "這題", marking: sync.isViewingStudent() });
       const ask = async () => {
         try {
           const yes = await UI.confirm({ ...text, okText: "清除", danger: true });
           if (!yes) return;
           // The question was drawn again meanwhile (a newer answer came in from another device)
           if (!areas.ink?.stageEl.isConnected) showToast("題目剛剛更新了，請再按一次「清除」");
-          else Ink.clearTogether(scope.parts);
+          else Ink.clearTogether(parts);
         } finally { clearAsking = false; }
       };
       // The Pencil acts on touch: let that press end before the question opens under it
