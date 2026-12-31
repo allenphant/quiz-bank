@@ -1546,6 +1546,22 @@ button {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
 }
+/* A table written as a bare <table> gets lines and padding here. One with its own class
+   or style (.mini-tbl, inline borders) keeps its own look. */
+.rt-table-scroll > table:not([class]):not([style]) {
+  border-collapse: collapse;
+  margin: 8px 0;
+  font-size: 0.95em;
+  line-height: 1.55;
+}
+.rt-table-scroll > table:not([class]):not([style]) th,
+.rt-table-scroll > table:not([class]):not([style]) td {
+  border: 1px solid var(--border-strong);
+  padding: 5px 10px;
+  text-align: center;
+  vertical-align: middle;
+}
+.rt-table-scroll > table:not([class]):not([style]) th { background: var(--surface-muted); font-weight: 600; }
 .q-given {
   margin-top: 8px;
   padding: 6px 10px;
