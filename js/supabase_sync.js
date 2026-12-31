@@ -242,6 +242,9 @@
       this.offlineReady = false;
       this.isOnline = typeof navigator !== "undefined" ? navigator.onLine !== false : true;
 
+      // 教學區: its list, contents and ink (js/lesson_sync.js).
+      this.lessons = window.LessonSync ? new window.LessonSync(this) : null;
+
       this.onStatusChange = () => {};
       this.onBeforeCatalogSwap = null;
       // Fast start: page drawn from this device's copy until the background refresh ends.
@@ -366,8 +369,10 @@
         this.emitConnectivity();
         return 0;
       }
+      await this.lessons?.ready();
+      if (!this.user) return 0;
       const stored = await this.store.countPending(this.user.id);
-      this.pendingCount = Math.max(0, stored - this.writeAheadKeys.size) + this.teacherInkPendingCount();
+      this.pendingCount = Math.max(0, stored - this.writeAheadKeys.size) + this.teacherInkPendingCount() + (this.lessons?.pendingCount() || 0);
       if (this.pendingCount === 0) {
         this.lastSyncError = null;
         this.retryCount = 0;
@@ -480,6 +485,7 @@
         this._teacherInkQueue = {};
         this.writeTeacherInkQueue();
       }
+      await this.lessons?.dropPending();
       this.lastSyncError = null;
       this.retryCount = 0;
       await this.refreshPendingCount();
@@ -771,6 +777,7 @@
       }
       await this.store?.delKV("last_auth_session");
       await this.dropCatalogCopy();
+      await this.lessons?.signOut();
       this.fastBoot = false;
       this.authExpired = false;
       this.user = null;
@@ -1042,6 +1049,8 @@
         byQuestionId,
         byMockExamId
       };
+      // In the background, never waited for: without it everything else works the same.
+      this.lessons?.loadList();
     }
 
     // 歷屆試題 subjects (大考中心 past papers) have ids starting with "past_", e.g.
@@ -2381,6 +2390,7 @@
       for (const sid of examKeys) {
         await this.commitMockExamSession(sid);
       }
+      await this.lessons?.flush();
     }
 
     // Saved on this device by an app older than MIN_COMPAT_VERSION (js/config.js): kept on the
@@ -2407,14 +2417,16 @@
         if (go === false) return 0;
       }
       if (this.isTeacher() && this.teacherInkPendingCount() > 0) await this.flushTeacherInk();
+      await this.lessons?.flush();
+      if (!this.user) return 0;
 
       const uid = this.user.id;
       const pendingRevs = await this.store.getPendingRevisions(uid);
       const pendingAtts = await this.store.getPendingAttempts(uid);
       const pendingExams = await this.store.getPendingExamSessions(uid);
       if (pendingRevs.length === 0 && pendingAtts.length === 0 && pendingExams.length === 0) {
-        this.pendingCount = 0;
-        this.lastSyncError = null;
+        this.pendingCount = this.lessons?.pendingCount() || 0;
+        this.lastSyncError = (this.pendingCount && this.lessons.error) || null;
         this.emitConnectivity();
         return 0;
       }
@@ -2577,7 +2589,7 @@
         } else if (firstHardError) {
           this.lastSyncError = this.formatSyncError(firstHardError);
         } else {
-          this.lastSyncError = null;
+          this.lastSyncError = (this.lessons?.pendingCount() && this.lessons.error) || null;
           this.retryCount = 0;
         }
         await this.refreshPendingCount();

@@ -22,9 +22,10 @@
     vocab: { depth: 1, back: "vocabBackBtn" },
     admin: { depth: 1, back: "adminToPracticeBtn" },
     workspace: { depth: 2, back: "wsBackBtn" },
+    lesson: { depth: 2, back: "lessonBackBtn" },
     examPaper: { depth: 2, back: "examPaperBackBtn" }
   };
-  const INK_VIEWS = ["workspace", "examPaper"];
+  const INK_VIEWS = ["workspace", "examPaper", "lesson"];
   const PEN_REST_MS = 700;   // a back swipe this soon after the Pencil is a hand on the edge
   const SETTLE_MS = 1200;    // time a page gets to open before the levels are counted again
   const GO_MS = 2500;        // longest wait for the browser's answer to our own history.go()
@@ -37,6 +38,7 @@
 
   let getView = () => "";
   let isViewingStudent = () => false;
+  let extraDepth = () => 0; // pages opened on top of each other: a lesson from a question, a question from a lesson
   let editorTouched = false; // something was typed in the question editor since it opened
 
   // Text typed into the back office and not saved yet (search boxes don't count).
@@ -87,7 +89,7 @@
     { open: () => getView() === "workspace" && Boolean(root.Calculator?.isOpen?.()), close: () => root.Calculator.close() }
   ];
 
-  const viewDepth = () => (VIEWS[getView()]?.depth || 0) + (getView() !== "admin" && getView() !== "login" && isViewingStudent() ? 1 : 0);
+  const viewDepth = () => (VIEWS[getView()]?.depth || 0) + extraDepth() + (getView() !== "admin" && getView() !== "login" && isViewingStudent() ? 1 : 0);
   const depth = () => viewDepth() + LAYERS.filter((l) => l.open()).length;
 
   function goBackOnce() {
@@ -182,6 +184,7 @@
     if (!opts || started || typeof history?.pushState !== "function") return;
     getView = opts.getView;
     isViewingStudent = opts.isViewingStudent || isViewingStudent;
+    extraDepth = opts.extraDepth || extraDepth;
     started = true;
     stopped = false;
     try { history.scrollRestoration = "manual"; } catch (_) {}

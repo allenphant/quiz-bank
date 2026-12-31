@@ -71,7 +71,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./lib/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="./css/style.css?v=20261208.161">
+  <link rel="stylesheet" href="./css/style.css?v=20261208.162">
+  <link rel="stylesheet" href="./css/lesson.css?v=20261208.162">
 </head>
 <body>
   <!-- Keeps the iPad home-screen app from blurring under the status bar. Keep it the first child
@@ -306,6 +307,7 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13"></path><path d="M8 12h13"></path><path d="M8 18h13"></path><path d="M3 6h.01"></path><path d="M3 12h.01"></path><path d="M3 18h.01"></path></svg>
               <span class="ws-nav-toc-text">目錄</span>
             </button>
+            <button type="button" class="ws-nav-toc ws-nav-lesson hidden" id="wsLessonBtn" title="這個單元的教學區"></button>
           </div>
           <div class="topbar-actions ws-topbar-actions">
             <button type="button" class="clock-pill hidden" id="wsClockPill" title="點擊暫停／繼續計時">
@@ -491,6 +493,41 @@
       </div>
       <!-- Chapter mode: shown under the last question of a set (js renderNextSetCard) -->
       <div class="ws-next-set hidden" id="wsNextSet"></div>
+    </main>
+  </section>
+
+  <!-- ======================================================================
+       VIEW 5A: 教學區 — one unit's lesson, with writing on it (js/lesson_page.js).
+       The pen toolbar (#pencilBarWrap) moves here from the question page while this is open.
+       ====================================================================== -->
+  <section id="viewLesson" class="view-screen">
+    <header class="topbar ws-topbar">
+      <div class="topbar-inner ws-topbar-inner">
+        <button type="button" class="btn ws-back" id="lessonBackBtn" aria-label="返回">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>
+          <span id="lessonBackLabel">章節</span>
+        </button>
+        <div class="ws-cluster">
+          <div class="topbar-actions ws-topbar-actions">
+            <button type="button" class="btn sm hidden" id="lessonPaperBtn">手寫版面</button>
+            <button type="button" class="status-pill sync-pill" title="點擊查看同步狀態" aria-label="同步狀態" aria-expanded="false"><span class="status-dot"></span></button>
+          </div>
+        </div>
+        <div class="ws-title-stack">
+          <div class="brand-title"><span id="lessonDraftBadge" class="badge warn hidden" title="只有你看得到">試寫</span> <span id="lessonChapter"></span>教學區</div>
+          <div class="brand-sub ws-concept-sub" id="lessonSub"></div>
+        </div>
+      </div>
+    </header>
+    <button type="button" class="zoom-reset-pill hidden" id="lessonZoomResetPill" title="點擊還原 100% 大小">
+      <span id="lessonZoomResetText">150%</span>
+      <span class="zoom-reset-sep">・</span>
+      <span>還原</span>
+    </button>
+    <main class="lesson-main">
+      <div class="lesson-note hidden" id="lessonNote" role="status"></div>
+      <div class="q-doc-zoom-host" id="lessonHost"><div class="q-doc-stack" id="lessonStack"></div></div>
+      <div id="lessonRead"></div>
     </main>
   </section>
 
@@ -1189,28 +1226,32 @@
   <!-- Scripts -->
   <script src="./lib/katex@0.16.11/dist/katex.min.js"></script>
   <script src="./lib/supabase-js@2.120.0/dist/umd/supabase.js"></script>
-  <script src="./js/config.js?v=20261208.161"></script>
-  <script src="./js/release_notes.js?v=20261208.161"></script>
-  <script src="./js/settings.js?v=20261208.161"></script>
-  <script src="./js/offline_store.js?v=20261208.161"></script>
-  <script src="./js/formatter.js?v=20261208.161"></script>
-  <script src="./js/ui_kit.js?v=20261208.161"></script>
-  <script src="./js/subject_kind.js?v=20261208.161"></script>
-  <script src="./js/option_layout.js?v=20261208.161"></script>
-  <script src="./js/canvas.js?v=20261208.161"></script>
-  <script src="./js/zoom_pan.js?v=20261208.161"></script>
-  <script src="./js/cue_arrows.js?v=20261208.161"></script>
-  <script src="./js/timer.js?v=20261208.161"></script>
-  <script src="./js/attempt_merge.js?v=20261208.161"></script>
-  <script src="./js/exam_merge.js?v=20261208.161"></script>
-  <script src="./js/supabase_sync.js?v=20261208.161"></script>
-  <script src="./js/mock_exam.js?v=20261208.161"></script>
-  <script src="./js/admin.js?v=20261208.161"></script>
-  <script src="./js/prizes.js?v=20261208.161"></script>
-  <script src="./js/profile.js?v=20261208.161"></script>
-  <script src="./js/vocab.js?v=20261208.161"></script>
-  <script src="./js/calculator.js?v=20261208.161"></script>
-  <script src="./js/back_gesture.js?v=20261208.161"></script>
-  <script src="./js/app.js?v=20261208.161"></script>
+  <script src="./js/config.js?v=20261208.162"></script>
+  <script src="./js/release_notes.js?v=20261208.162"></script>
+  <script src="./js/settings.js?v=20261208.162"></script>
+  <script src="./js/offline_store.js?v=20261208.162"></script>
+  <script src="./js/formatter.js?v=20261208.162"></script>
+  <script src="./js/ui_kit.js?v=20261208.162"></script>
+  <script src="./js/subject_kind.js?v=20261208.162"></script>
+  <script src="./js/option_layout.js?v=20261208.162"></script>
+  <script src="./js/canvas.js?v=20261208.162"></script>
+  <script src="./js/zoom_pan.js?v=20261208.162"></script>
+  <script src="./js/cue_arrows.js?v=20261208.162"></script>
+  <script src="./js/timer.js?v=20261208.162"></script>
+  <script src="./js/attempt_merge.js?v=20261208.162"></script>
+  <script src="./js/exam_merge.js?v=20261208.162"></script>
+  <script src="./js/lesson_sync.js?v=20261208.162"></script>
+  <script src="./js/supabase_sync.js?v=20261208.162"></script>
+  <script src="./js/mock_exam.js?v=20261208.162"></script>
+  <script src="./js/admin.js?v=20261208.162"></script>
+  <script src="./js/prizes.js?v=20261208.162"></script>
+  <script src="./js/profile.js?v=20261208.162"></script>
+  <script src="./js/vocab.js?v=20261208.162"></script>
+  <script src="./js/calculator.js?v=20261208.162"></script>
+  <script src="./js/lesson.js?v=20261208.162"></script>
+  <script src="./js/lesson_ink.js?v=20261208.162"></script>
+  <script src="./js/lesson_page.js?v=20261208.162"></script>
+  <script src="./js/back_gesture.js?v=20261208.162"></script>
+  <script src="./js/app.js?v=20261208.162"></script>
 </body>
 </html>

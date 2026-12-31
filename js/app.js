@@ -79,6 +79,7 @@
       if (group.concept) fn(group.concept);
       if (group.hint) fn(group.hint);
     });
+    lessonPage?.areas().forEach(fn);
   }
 
   let sync = null;
@@ -86,6 +87,7 @@
   let mockExam = null;
   let profilePage = null;
   let vocabPage = null;
+  let lessonPage = null;
   let timeTracker = null;
   let practiceClock = null;
   let cardZoomPan = null;
@@ -384,6 +386,7 @@
         view: state.view,
         subjectId: state.currentSubjectId,
         chapterId: state.currentChapterId,
+        lessonRow: state.view === "lesson" ? lessonPage?.lesson?.row_id : null,
         wsMode: state.wsMode,
         rowIndex: state.rowIndex,
         variantIndex: state.variantIndex,
@@ -407,6 +410,10 @@
         && back.chapterId && sync.catalog.byChapterId.has(back.chapterId)) {
         await openChapterHub(back.subjectId);
         await openChapterWorkspace(back.chapterId, back.rowIndex || 0, back.variantIndex || 0);
+      } else if (back.view === "lesson" && subjectOk) {
+        await openChapterHub(back.subjectId);
+        await sync.lessons?.ready();
+        await openLesson(back.lessonRow);
       } else if (back.view === "past") {
         await openPastPapers();
       } else if (back.view === "admin" && sync.isTeacher?.()) {
@@ -498,6 +505,9 @@
     if (state.view === "examPaper" && viewName !== "examPaper") {
       mockExam?.cleanupPaper();
     }
+    // A lesson stays as it is under a question opened from it; anywhere else closes it.
+    if (viewName !== "lesson" && !(viewName === "workspace" && state.wsReturnView === "lesson")) lessonPage?.close();
+    placePencilBar(viewName);
     state.view = viewName;
     const map = {
       login: "viewLogin",
@@ -505,6 +515,7 @@
       chapters: "viewChapters",
       filter: "viewFilter",
       workspace: "viewWorkspace",
+      lesson: "viewLesson",
       exams: "viewExams",
       past: "viewPast",
       examPaper: "viewExamPaper",
@@ -521,6 +532,15 @@
     window.QuestionInkController?.clearRemoteLaser?.();
     syncClassroomConnection(viewName);
     window.scrollTo(0, 0);
+  }
+
+  // One pen toolbar for the question page and 教學區: it moves to the page that is open.
+  function placePencilBar(viewName) {
+    const bar = document.getElementById("pencilBarWrap");
+    const home = document.getElementById(viewName === "lesson" ? "viewLesson" : "viewWorkspace");
+    if (!bar || !home || bar.parentNode === home) return;
+    (home.querySelector(":scope > .teacher-banner") || home.querySelector(":scope > .topbar")).after(bar);
+    state.activeInk = null;
   }
 
   function syncClassroomConnection(viewName = state.view) {
@@ -2931,9 +2951,15 @@
           <div class="hub-card-actions">
             <button type="button" class="btn primary enter-ch-btn" data-ch="${F.escapeHtml(ch.id)}"${chapterHasQuestions(ch) ? "" : " disabled"}>${chapterHasQuestions(ch) ? resume.label : "題目還沒開放"}</button>
             ${trialN ? `<button type="button" class="btn publish-ch-btn" data-ch="${F.escapeHtml(ch.id)}">整章發行</button>` : ""}
+            <button type="button" class="btn hidden" data-lesson-ch="${F.escapeHtml(ch.id)}"></button>
           </div>
         </article>`;
     }).join("");
+
+    grid.querySelectorAll("[data-lesson-ch]").forEach((btn) => {
+      btn.addEventListener("click", () => openLessonList(btn.dataset.lessonCh));
+    });
+    paintLessonButtons();
 
     grid.querySelectorAll(".publish-ch-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -2961,6 +2987,104 @@
         window.withButtonLoading(btn, () => openChapterWorkspace(btn.dataset.ch, resume.rowIdx, resume.variantIdx));
       });
     });
+  }
+
+  // --------------------------------------------------------------------------
+  // 教學區 (js/lesson_page.js): one lesson per unit. Ways in: the chapter's card, the button at the top
+  // of the question page and the 目錄. A unit without one has no button.
+  // --------------------------------------------------------------------------
+  const LESSON_ICON = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14"></path><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"></path></svg>`;
+  const lessonOf = (rowId) => sync.lessons?.forRow(rowId) || null;
+  const lessonDraftBadge = (l) => (l.review_status === "published" ? "" : `<span class="badge warn" title="只有你看得到">試寫</span>`);
+
+  function currentRow() {
+    return state.wsMode === "chapter" ? sync.catalog.byChapterId.get(state.currentChapterId)?.rows?.[state.rowIndex] || null : null;
+  }
+
+  // Also called when the list of lessons arrives, which can be after the page was drawn.
+  function paintLessonButtons() {
+    document.querySelectorAll("[data-lesson-ch]").forEach((btn) => {
+      const has = (sync.catalog.byChapterId.get(btn.dataset.lessonCh)?.rows || []).map((r) => lessonOf(r.id)).filter(Boolean);
+      btn.classList.toggle("hidden", !has.length);
+      btn.innerHTML = has.length ? `${LESSON_ICON}<span>教學區（${has.length}）</span>${lessonDraftBadge(has.find((l) => l.review_status !== "published") || has[0])}` : "";
+    });
+    const btn = document.getElementById("wsLessonBtn");
+    const row = currentRow();
+    const l = row && lessonOf(row.id);
+    btn.classList.toggle("hidden", !l);
+    btn.innerHTML = l ? `${LESSON_ICON}<span>教學區</span>${lessonDraftBadge(l)}` : "";
+  }
+
+  // The chapter's units that have a lesson, in the same side panel as the 目錄.
+  function openLessonList(chapterId) {
+    const ch = sync.catalog.byChapterId.get(chapterId);
+    if (!ch) return;
+    document.getElementById("drawerTitle").textContent = `${ch.code} 教學區`;
+    const body = document.getElementById("drawerBody");
+    body.innerHTML = ch.rows.map((r, idx) => {
+      const l = lessonOf(r.id);
+      return l ? `
+          <button type="button" class="btn lesson-list-btn" data-open-lesson="${F.escapeHtml(r.id)}">
+            <span class="toc-num">${idx + 1}</span>
+            <div style="flex:1; min-width:0;">
+              <div style="font-size:11.5px; opacity:0.75;">${F.escapeHtml(r.cat_short)}</div>
+              <div style="font-weight:600; font-size:13.5px;">${F.escapeHtml(r.title)}</div>
+            </div>
+            ${lessonDraftBadge(l)}
+          </button>` : "";
+    }).join("");
+    bindLessonLinks(body);
+    document.getElementById("conceptDrawer").classList.add("open");
+  }
+
+  function bindLessonLinks(body) {
+    body.querySelectorAll("[data-open-lesson]").forEach((btn) => {
+      btn.addEventListener("click", () => window.withButtonLoading(btn, async () => {
+        document.getElementById("conceptDrawer").classList.remove("open");
+        await openLesson(btn.dataset.openLesson);
+      }));
+    });
+  }
+
+  async function openLesson(rowId) {
+    const l = lessonOf(rowId);
+    if (!l || !lessonPage) return;
+    const fromQuestion = state.view === "workspace";
+    const back = fromQuestion && state.wsReturnView === "lesson" && lessonPage.isOpen();
+    if (back && lessonPage.lesson.id === l.id) { lessonPage.resume(); return; }
+    // From a question that was itself opened from a lesson: keep the way back out, don't stack them.
+    const origin = back ? lessonPage.origin
+      : fromQuestion ? { view: "workspace", rowId: currentRow()?.id, variantIndex: state.variantIndex, returnView: state.wsReturnView }
+      : { view: "chapters" };
+    await lessonPage.open(l, origin);
+  }
+
+  // For the back gesture: how many more pages are under this one than under a usual question page.
+  function lessonDepth() {
+    const inLesson = state.view === "lesson";
+    if (!lessonPage?.isOpen() || !(inLesson || (state.view === "workspace" && state.wsReturnView === "lesson"))) return 0;
+    return (inLesson ? 0 : 1) + (lessonPage.origin?.view === "workspace" ? 1 : 0);
+  }
+
+  // Opens the question page at a unit's nth question. False when the unit is not there (any more).
+  async function openUnit(rowId, variantIndex, returnView) {
+    const row = sync.catalog.byRowId.get(rowId);
+    const rowIndex = sync.catalog.byChapterId.get(row?.chapter_id)?.rows.findIndex((r) => r.id === rowId) ?? -1;
+    if (rowIndex < 0 || !row.questions.length) return false;
+    await openChapterWorkspace(row.chapter_id, rowIndex, variantIndex, returnView);
+    return true;
+  }
+
+  async function leaveLesson(origin) {
+    if (origin?.view === "workspace" && await openUnit(origin.rowId, origin.variantIndex, origin.returnView)) return;
+    if (state.currentSubjectId) await openChapterHub(state.currentSubjectId);
+    else await openSubjectHub();
+  }
+
+  async function openLessonQuestion(qId) {
+    const q = sync.catalog.byQuestionId.get(qId);
+    const at = sync.catalog.byRowId.get(q?.row_id)?.questions.findIndex((x) => x.id === qId) ?? -1;
+    if (at < 0 || !await openUnit(q.row_id, at, "lesson")) showToast("這一題目前無法作答");
   }
 
   // Teacher only: this chapter opens for students when something in it is published.
@@ -3629,6 +3753,7 @@
 
       document.getElementById("wsBackLabel").textContent =
         state.wsReturnView === "admin" ? "管理後台"
+          : state.wsReturnView === "lesson" ? "教學區"
           : state.wsReturnView === "subjects" ? "首頁"
           : state.wsReturnView === "past" ? "歷屆試題" : "章節";
     } else {
@@ -3639,6 +3764,7 @@
 
     updateWorkspaceHeaderSub();
     renderWorkspacePageDots();
+    paintLessonButtons();
 
     const slides = getCurrentSlides();
     docStack.innerHTML = slides
@@ -5076,8 +5202,9 @@
               <div style="font-weight:600; font-size:13.5px;">${F.escapeHtml(r.title)}</div>
             </div>
             <span class="badge">${done}/${r.questions.length}</span>
-          </button>${tocReviewStripHtml(r)}`;
+          </button>${lessonOf(r.id) ? `<button type="button" class="btn sm toc-lesson" data-open-lesson="${F.escapeHtml(r.id)}">${LESSON_ICON}<span>教學區</span>${lessonDraftBadge(lessonOf(r.id))}</button>` : ""}${tocReviewStripHtml(r)}`;
       }).join("");
+      bindLessonLinks(body);
       body.querySelectorAll("[data-publish-row]").forEach((btn) => {
         btn.addEventListener("click", () => publishUnitFromToc(btn));
       });
@@ -5292,6 +5419,8 @@
           sync.viewingStudentId = null;
           showView("admin");
           await admin.open(state.wsAdminTab || "review");
+        } else if (state.wsReturnView === "lesson" && lessonOf(lessonPage?.lesson?.row_id)) {
+          lessonPage.resume();
         } else if (state.wsReturnView === "filter") {
           renderFilterExplorer();
           showView("filter");
@@ -5583,6 +5712,7 @@
     });
 
     bindInstantDockAction(document.getElementById("dockUndo"), () => {
+      if (state.view === "lesson") { lessonPage.undo(); return; }
       const undone = window.QuestionInkController.undoFromHistory(state.undoHistory, state.redoHistory);
       if (undone) {
         state.activeInk = undone;
@@ -5612,10 +5742,12 @@
       }
     });
     bindInstantDockAction(document.getElementById("dockRedo"), () => {
+      if (state.view === "lesson") { lessonPage.redo(); return; }
       const redone = window.QuestionInkController.redoFromHistory(state.redoHistory, state.undoHistory);
       if (redone) state.activeInk = redone;
     });
     bindInstantDockAction(document.getElementById("dockExpand"), () => {
+      if (state.view === "lesson") { lessonPage.expand(); return; }
       if (state.activeInk?.expandPad?.()) return;
       const activeQ = getActiveQuestion();
       if (activeQ) state.inkControllers.get(activeQ.id)?.expandPad?.();
@@ -5624,6 +5756,13 @@
     let clearAsking = false;
     bindInstantDockAction(document.getElementById("dockClear"), (e) => {
       if (clearAsking) return;
+      if (state.view === "lesson") {
+        clearAsking = true;
+        const askLesson = () => lessonPage.askClear().finally(() => { clearAsking = false; });
+        if (e?.pointerType === "pen") requestAnimationFrame(askLesson);
+        else askLesson();
+        return;
+      }
       // The question in use when the button is pressed: scrolling behind the dialog can't change it
       const active = state.activeInk;
       const qId = active ? String(active.key).split("::")[0] : getActiveQuestion()?.id;
@@ -5656,6 +5795,8 @@
 
     // Directory drawer modal
     document.getElementById("openDrawerBtn").addEventListener("click", () => openDirectoryDrawer());
+    const wsLessonBtn = document.getElementById("wsLessonBtn");
+    wsLessonBtn.addEventListener("click", () => window.withButtonLoading(wsLessonBtn, () => openLesson(currentRow()?.id)));
     document.getElementById("closeDrawerBtn").addEventListener("click", () => document.getElementById("conceptDrawer").classList.remove("open"));
     document.getElementById("conceptDrawer").addEventListener("click", (e) => {
       if (e.target.id === "conceptDrawer") e.target.classList.remove("open");
@@ -5902,6 +6043,7 @@
       else if (activeId === "viewChapters") renderChapterHub();
       else if (activeId === "viewFilter") renderFilterExplorer();
       else if (activeId === "viewWorkspace") await renderWorkspace();
+      else if (activeId === "viewLesson") lessonPage.check();
     };
 
     const handleManualRefresh = async (btn) => {
@@ -6200,6 +6342,7 @@
   function initStickyPencilBars() {
     const pairs = [
       ["viewWorkspace", "#viewWorkspace .ws-topbar", "pencilBarWrap"],
+      ["viewLesson", "#viewLesson .ws-topbar", "pencilBarWrap"],
       ["viewExamPaper", "#viewExamPaper .ws-topbar", "examPencilBarWrap"]
     ];
     pairs.forEach(([viewId, headerSel, barId]) => {
@@ -6308,6 +6451,26 @@
         celebrate: (o) => celebrateVocabToken(o),
         onBack: () => openSubjectHub()
       });
+    }
+
+    if (window.LessonPage && sync.lessons) {
+      lessonPage = new window.LessonPage({
+        sync,
+        tool: state.tool,
+        showView,
+        showToast,
+        onBack: leaveLesson,
+        onQuestion: openLessonQuestion,
+        onActivate: (ctrl) => { state.activeInk = ctrl; }
+      });
+      sync.lessons.onList = () => {
+        paintLessonButtons();
+        const open = lessonPage.lesson;
+        if (open && state.view === "lesson" && lessonOf(open.row_id)?.id !== open.id) {
+          showToast("這份教學區目前沒有開放");
+          leaveLesson(lessonPage.origin);
+        }
+      };
     }
 
     profilePage = new window.ProfilePage({
@@ -6500,6 +6663,7 @@
         danger: true
       })) return;
       await sync?.clearAllPendingQueue();
+      await lessonPage?.reloadInk();
       showToast(`已刪除 ${n} 筆未上傳的暫存`);
     });
 
@@ -6546,7 +6710,7 @@
 
     bindEvents();
     // Back swipe / Android back: one step back inside the app (js/back_gesture.js)
-    window.BackGesture?.start({ getView: () => state.view, isViewingStudent: () => Boolean(sync?.isViewingStudent()) });
+    window.BackGesture?.start({ getView: () => state.view, isViewingStudent: () => Boolean(sync?.isViewingStudent()), extraDepth: lessonDepth });
 
     try {
       const initRes = await sync.init();

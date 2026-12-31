@@ -164,7 +164,7 @@ class Device {
     };
     win.localStorage = localStorage; win.navigator = ctx.navigator; ctx.globalThis = ctx;
     vm.createContext(ctx);
-    for (const f of ["offline_store.js", "attempt_merge.js", "exam_merge.js", "supabase_sync.js"]) {
+    for (const f of ["offline_store.js", "attempt_merge.js", "exam_merge.js", "lesson_sync.js", "supabase_sync.js"]) {
       const p = path.join(this.root, "js", f);
       if (fs.existsSync(p)) vm.runInContext(fs.readFileSync(p, "utf8"), ctx, { filename: f });
     }

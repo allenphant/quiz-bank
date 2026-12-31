@@ -5,7 +5,7 @@
  * - Cache-First (with network fill) for files that never change: ./lib/ (KaTeX, Supabase SDK) and Google Fonts
  * - NEVER caches version.json or Supabase API requests (handled by IndexedDB OfflineStore)
  */
-const SW_VERSION = "2026.12.08.161";
+const SW_VERSION = "2026.12.08.162";
 const SHELL_CACHE = `quiz-bank-shell-${SW_VERSION}`;
 // index.html asks for ./js/app.js?v=20261208.36 etc. Same number, without the first dots.
 const ASSET_V = SW_VERSION.replace(/^(\d{4})\.(\d{2})\.(\d{2})\./, "$1$2$3.");
@@ -17,6 +17,7 @@ const LOCAL_SHELL_ASSETS = [
   "./index.html",
   "./manifest.webmanifest",
   "./css/style.css",
+  "./css/lesson.css",
   "./js/config.js",
   "./js/release_notes.js",
   "./js/settings.js",
@@ -31,6 +32,7 @@ const LOCAL_SHELL_ASSETS = [
   "./js/timer.js",
   "./js/attempt_merge.js",
   "./js/exam_merge.js",
+  "./js/lesson_sync.js",
   "./js/supabase_sync.js",
   "./js/mock_exam.js",
   "./js/admin.js",
@@ -38,6 +40,9 @@ const LOCAL_SHELL_ASSETS = [
   "./js/profile.js",
   "./js/vocab.js",
   "./js/calculator.js",
+  "./js/lesson.js",
+  "./js/lesson_ink.js",
+  "./js/lesson_page.js",
   "./js/back_gesture.js",
   "./js/app.js"
 ];
